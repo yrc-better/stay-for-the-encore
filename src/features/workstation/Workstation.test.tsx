@@ -28,11 +28,12 @@ describe("后台工作站", () => {
     vi.unstubAllGlobals();
   });
 
-  it("展示乐队档案并执行月内只能一次的行动", async () => {
+  it("展示乐队档案、生涯阶段，并内联非阻塞执行普通行动", async () => {
     const user = userEvent.setup();
     render(<Workstation />);
 
     expect(screen.getAllByText("潮汐背面").length).toBeGreaterThan(0);
+    expect(screen.getByText("初创期")).toBeInTheDocument();
     expect(
       screen.getByText(
         (_, element) =>
@@ -51,16 +52,18 @@ describe("后台工作站", () => {
       }),
     );
 
-    const resultDialog = screen.getByRole("dialog", { name: "兼职" });
-    expect(resultDialog).toHaveTextContent("兼职收入存入乐队公共账户");
-    expect(resultDialog).toHaveTextContent("资金+¥3,000");
-    expect(resultDialog).toHaveTextContent("林遥 状态-1级");
-    expect(resultDialog).not.toHaveTextContent("乐队全员 状态");
+    // 普通行动不弹出强阻塞 ActionResultDialog，直接在右栏实时动态流中反馈
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    const liveFeed = screen.getByRole("region", { name: "本月实时动态" });
+    expect(liveFeed).toHaveTextContent("兼职");
+    expect(liveFeed).toHaveTextContent("兼职收入存入乐队公共账户");
+    expect(liveFeed).toHaveTextContent("资金+¥3,000");
+    expect(liveFeed).toHaveTextContent("林遥 状态-1级");
+    expect(liveFeed).not.toHaveTextContent("乐队全员 状态");
+
     expect(useGameStore.getState().game?.band.funds).toBe(13_000);
     expect(useGameStore.getState().game?.month.actionPointsRemaining).toBe(2);
-    await user.click(
-      within(resultDialog).getByRole("button", { name: "继续本月" }),
-    );
     expect(
       within(partTimeCard as HTMLElement).getByRole("button", {
         name: "本月已执行",
@@ -68,18 +71,75 @@ describe("后台工作站", () => {
     ).toBeDisabled();
   });
 
-  it("月末结算会推进月份、扣运营费并重置行动", async () => {
+  it("左栏点击阵容速览成员会跳转到成员页并完整展示主角五维", async () => {
+    const user = userEvent.setup();
+    render(<Workstation />);
+
+    const rosterStrip = screen.getByRole("region", { name: "乐队阵容速览" });
+    await user.click(
+      within(rosterStrip).getByRole("button", { name: /查看成员 林遥/ }),
+    );
+
+    expect(screen.getByRole("tab", { name: /成员/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByText("队长档案 · 主角五维")).toBeInTheDocument();
+    const playerStats = screen.getByLabelText("林遥的五维能力");
+    expect(within(playerStats).getByText("专业")).toBeInTheDocument();
+    expect(within(playerStats).getByText("创作")).toBeInTheDocument();
+    expect(within(playerStats).getByText("表现")).toBeInTheDocument();
+    expect(within(playerStats).getByText("热度")).toBeInTheDocument();
+    expect(within(playerStats).getByText("归属感")).toBeInTheDocument();
+  });
+
+  it("剩余行动点大于 0 时弹出确认弹窗，结算后展示上月账单小票", async () => {
     const user = userEvent.setup();
     render(<Workstation />);
 
     await user.click(screen.getByRole("button", { name: "结束本月" }));
-    await user.click(screen.getByRole("button", { name: "确认结算" }));
+    const confirmDialog = screen.getByRole("dialog", { name: "结束本月" });
+    expect(confirmDialog).toHaveTextContent("3 点，将在月末用于恢复主角状态");
+
+    await user.click(
+      within(confirmDialog).getByRole("button", { name: "确认结算" }),
+    );
 
     const game = useGameStore.getState().game;
     expect(game?.calendar.month).toBe(2);
     expect(game?.band.funds).toBe(9_000);
     expect(game?.month.actionPointsRemaining).toBe(3);
     expect(game?.month.usedActions).toEqual([]);
+
+    const receipt = screen.getByRole("region", { name: "上月账单小票" });
+    expect(receipt).toHaveTextContent("第 1 月");
+    expect(receipt).toHaveTextContent("-¥1,000");
+    expect(receipt).toHaveTextContent("¥9,000");
+    expect(receipt).toHaveTextContent("主角 +2级 / 队友 +1级");
+  });
+
+  it("剩余行动点为 0 时点击结束本月直接结算，不弹出额外确认弹窗", async () => {
+    const user = userEvent.setup();
+    const base = createTestGame();
+    useGameStore.setState({
+      game: {
+        ...base,
+        month: {
+          ...base.month,
+          actionPointsRemaining: 0,
+        },
+      },
+    });
+    render(<Workstation />);
+
+    await user.click(screen.getByRole("button", { name: "结束本月" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(useGameStore.getState().game?.calendar.month).toBe(2);
+    expect(useGameStore.getState().game?.band.funds).toBe(9_000);
+    expect(
+      screen.getByRole("region", { name: "上月账单小票" }),
+    ).toBeInTheDocument();
   });
 
   it("完整展示行动的固定收益、状态代价和资金成本", () => {
@@ -108,7 +168,176 @@ describe("后台工作站", () => {
     ).toBeInTheDocument();
   });
 
-  it("成员训练完成后会禁用所有成员页训练入口", async () => {
+  it("右栏通告板支持一键跳转到演出页或经营页，也可按需打开详情弹窗", async () => {
+    const user = userEvent.setup();
+    const base = createTestGame();
+    useGameStore.setState({
+      game: {
+        ...base,
+        month: {
+          ...base.month,
+          opportunitiesPrepared: true,
+          performanceInvitations: [
+            {
+              id: "inv-live",
+              venueId: "small-livehouse",
+              venueName: "夜航 Livehouse",
+              title: "夜航拼盘专场",
+              venueLevel: 1,
+              fee: 3_200,
+              basePopularity: 2,
+              actionPointCost: 2,
+              difficulty: 28,
+              expiresAtMonth: 1,
+            },
+          ],
+          commercialOffers: [
+            {
+              id: "comm-1",
+              kind: "brandPromotion",
+              title: "独立咖啡品牌联动",
+              description: "在社交平台分享排练日常。",
+              payout: 6_000,
+              popularityGain: 1,
+              belongingChange: 0,
+              expiresAtMonth: 1,
+            },
+          ],
+          contractOffers: [
+            {
+              id: "contract-1",
+              kind: "smallLabel",
+              title: "海风独立厂牌邀约",
+              signingBonus: 18_000,
+              durationMonths: 18,
+              albumsRequired: 1,
+              expiresAtMonth: 1,
+            },
+          ],
+        },
+      },
+    });
+    render(<Workstation />);
+
+    const noticeBoard = screen.getByRole("region", { name: "本月通告" });
+    expect(within(noticeBoard).getByText("3 条")).toBeInTheDocument();
+
+    await user.click(
+      within(noticeBoard).getByRole("button", {
+        name: "前往演出处理夜航拼盘专场",
+      }),
+    );
+    expect(screen.getByRole("tab", { name: /演出/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    await user.click(
+      within(noticeBoard).getByRole("button", {
+        name: "前往经营处理独立咖啡品牌联动",
+      }),
+    );
+    expect(screen.getByRole("tab", { name: /经营/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    await user.click(
+      within(noticeBoard).getByRole("button", { name: "详情" }),
+    );
+    const opportunityDialog = screen.getByRole("dialog", { name: "本月机会" });
+    expect(
+      within(opportunityDialog).getByText("海风独立厂牌邀约"),
+    ).toBeInTheDocument();
+    await user.click(
+      within(opportunityDialog).getByRole("button", { name: "返回工作台" }),
+    );
+    expect(
+      screen.queryByRole("dialog", { name: "本月机会" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("支持键盘快捷键 1-5 切换工作页和 E 结束本月，在输入或弹窗打开时自动忽略", async () => {
+    const user = userEvent.setup();
+    render(<Workstation />);
+
+    await user.keyboard("2");
+    expect(screen.getByRole("tab", { name: /成员/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    await user.keyboard("3");
+    expect(screen.getByRole("tab", { name: /专辑/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    await user.keyboard("4");
+    expect(screen.getByRole("tab", { name: /演出/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    await user.keyboard("5");
+    expect(screen.getByRole("tab", { name: /经营/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    await user.keyboard("1");
+    expect(screen.getByRole("tab", { name: /总览/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+
+    // 打开设置弹窗并在输入框中输入 2 和 e，不应触发切页或结束本月
+    await user.click(screen.getByRole("button", { name: "设置" }));
+    const settingsDialog = screen.getByRole("dialog", { name: "设置" });
+    const textarea = within(settingsDialog).getByRole("textbox", {
+      name: "反馈内容",
+    });
+    await user.type(textarea, "2e");
+    expect(textarea).toHaveValue("2e");
+    expect(screen.getByRole("tab", { name: /总览/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(
+      screen.queryByRole("dialog", { name: "结束本月" }),
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      within(settingsDialog).getByRole("button", { name: "关闭设置" }),
+    );
+
+    // 关闭弹窗后按 e（AP > 0）弹出结算确认
+    await user.keyboard("e");
+    const confirmDialog = screen.getByRole("dialog", { name: "结束本月" });
+    await user.click(
+      within(confirmDialog).getByRole("button", { name: "继续安排" }),
+    );
+
+    // AP = 0 时按 e 直接结算本月
+    act(() => {
+      const current = useGameStore.getState().game!;
+      useGameStore.setState({
+        game: {
+          ...current,
+          month: {
+            ...current.month,
+            actionPointsRemaining: 0,
+          },
+        },
+      });
+    });
+
+    await user.keyboard("e");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(useGameStore.getState().game?.calendar.month).toBe(2);
+  });
+
+  it("成员训练完成后直接内联结算并禁用所有成员页训练入口", async () => {
     const user = userEvent.setup();
     render(<Workstation />);
 
@@ -121,11 +350,10 @@ describe("后台工作站", () => {
       }),
     );
 
-    const resultDialog = screen.getByRole("dialog", { name: "成员训练" });
-    expect(resultDialog).toHaveTextContent("状态变化");
-    await user.click(
-      within(resultDialog).getByRole("button", { name: "继续本月" }),
-    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    const liveFeed = screen.getByRole("region", { name: "本月实时动态" });
+    expect(liveFeed).toHaveTextContent("成员训练");
 
     const usedButtons = screen.getAllByRole("button", { name: "本月已执行" });
     expect(usedButtons).toHaveLength(4);
@@ -171,38 +399,57 @@ describe("后台工作站", () => {
     expect(within(dialog).getByText("第 0 月")).toBeInTheDocument();
   });
 
-  it("本月机会和本月动态通过弹窗回看", async () => {
+  it("专辑达到关键检查点时弹出高影响结果弹窗，普通推进则内联反馈", async () => {
     const user = userEvent.setup();
     render(<Workstation />);
 
-    await user.click(screen.getByRole("button", { name: /本月机会/ }));
-    const opportunityDialog = screen.getByRole("dialog", {
-      name: "本月机会",
-    });
-    expect(opportunityDialog).toHaveTextContent("这个月没有新的邀约");
+    // 0% -> 10% 普通制作：内联反馈，不弹 ActionResultDialog
+    await user.click(screen.getByRole("tab", { name: /专辑/ }));
+    await user.click(screen.getByRole("button", { name: "推进制作" }));
     await user.click(
-      within(opportunityDialog).getByRole("button", { name: "返回工作台" }),
-    );
-
-    const partTimeCard = screen.getByRole("heading", { name: "兼职" }).closest(
-      "article",
-    );
-    await user.click(
-      within(partTimeCard as HTMLElement).getByRole("button", {
-        name: "执行",
-      }),
-    );
-    await user.click(
-      within(screen.getByRole("dialog", { name: "兼职" })).getByRole(
+      within(screen.getByRole("dialog", { name: "制作专辑" })).getByRole(
         "button",
-        { name: "继续本月" },
+        { name: /普通制作/ },
+      ),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "本月实时动态" }),
+    ).toHaveTextContent("制作专辑");
+
+    // 模拟已推进至 30%，再次推进跨过 40% 创作成型节点 -> 弹出 ActionResultDialog
+    act(() => {
+      const current = useGameStore.getState().game!;
+      useGameStore.setState({
+        game: {
+          ...current,
+          month: {
+            ...current.month,
+            usedActions: [],
+            actionPointsRemaining: 3,
+          },
+          activeAlbum: {
+            ...current.activeAlbum!,
+            progress: 30,
+          },
+        },
+      });
+    });
+
+    await user.click(screen.getByRole("button", { name: "推进制作" }));
+    await user.click(
+      within(screen.getByRole("dialog", { name: "制作专辑" })).getByRole(
+        "button",
+        { name: /普通制作/ },
       ),
     );
 
-    await user.click(screen.getByRole("button", { name: /本月动态/ }));
-    const dynamicsDialog = screen.getByRole("dialog", { name: "本月动态" });
-    expect(within(dynamicsDialog).getByText("兼职")).toBeInTheDocument();
-    expect(dynamicsDialog).toHaveTextContent("资金+¥3,000");
+    const checkpointDialog = screen.getByRole("dialog", { name: "制作专辑" });
+    expect(checkpointDialog).toHaveTextContent("专辑创作成型");
+    await user.click(
+      within(checkpointDialog).getByRole("button", { name: "继续本月" }),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("演出完成后弹出剧情并展示全部成员变化", async () => {
@@ -229,17 +476,12 @@ describe("后台工作站", () => {
     await user.click(
       within(resultDialog).getByRole("button", { name: "继续本月" }),
     );
-    await user.click(screen.getByRole("button", { name: /本月动态/ }));
-    const dynamicsDialog = screen.getByRole("dialog", { name: "本月动态" });
-    expect(
-      within(dynamicsDialog).getByText("乐队全员 状态"),
-    ).toBeInTheDocument();
-    expect(
-      within(dynamicsDialog).queryByText("林遥 状态"),
-    ).not.toBeInTheDocument();
+    const liveFeed = screen.getByRole("region", { name: "本月实时动态" });
+    expect(within(liveFeed).getByText("乐队全员 状态")).toBeInTheDocument();
+    expect(within(liveFeed).queryByText("林遥 状态")).not.toBeInTheDocument();
   });
 
-  it("乐队全员统一恢复状态时合并为一条正向变化", async () => {
+  it("乐队全员统一恢复状态时在内联动态流合并为一条正向变化", async () => {
     const user = userEvent.setup();
     render(<Workstation />);
 
@@ -253,11 +495,11 @@ describe("后台工作站", () => {
       }),
     );
 
-    const resultDialog = screen.getByRole("dialog", { name: "团建" });
-    const changes = within(resultDialog).getByRole("list");
-    expect(within(changes).getByText("乐队全员 状态")).toBeInTheDocument();
-    expect(within(changes).getByText("+1级")).toBeInTheDocument();
-    expect(within(changes).queryByText("林遥 状态")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const liveFeed = screen.getByRole("region", { name: "本月实时动态" });
+    expect(within(liveFeed).getByText("乐队全员 状态")).toBeInTheDocument();
+    expect(within(liveFeed).getByText("+1级")).toBeInTheDocument();
+    expect(within(liveFeed).queryByText("林遥 状态")).not.toBeInTheDocument();
   });
 
   it("成员触及状态边界时保留逐人变化，不误报乐队全员", async () => {
@@ -276,23 +518,30 @@ describe("后台工作站", () => {
       }),
     );
 
-    const resultDialog = screen.getByRole("dialog", { name: "团建" });
-    const changes = within(resultDialog).getByRole("list");
-    expect(within(changes).queryByText("乐队全员 状态")).not.toBeInTheDocument();
-    expect(within(changes).queryByText("林遥 状态")).not.toBeInTheDocument();
-    expect(within(changes).getAllByText(/状态$/)).toHaveLength(4);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    const liveFeed = screen.getByRole("region", { name: "本月实时动态" });
+    expect(within(liveFeed).queryByText("乐队全员 状态")).not.toBeInTheDocument();
+    expect(within(liveFeed).queryByText("林遥 状态")).not.toBeInTheDocument();
+    expect(within(liveFeed).getAllByText(/状态$/)).toHaveLength(4);
   });
 
-  it("从任意工作页保存后都会显示全局存档提示", async () => {
+  it("支持顶栏快捷保存以及在设置内手动保存并显示全局存档提示", async () => {
     const user = userEvent.setup();
     render(<Workstation />);
 
     await user.click(screen.getByRole("tab", { name: /专辑/ }));
-    const settingsButton = screen.getByRole("button", { name: "设置" });
+    await user.click(screen.getByRole("button", { name: "快捷保存" }));
+
+    let status = screen.getByRole("region", { name: "存档状态" });
+    expect(within(status).getByText("当前进度已保存。")).toBeInTheDocument();
+    await user.click(
+      within(status).getByRole("button", { name: "关闭通知" }),
+    );
     expect(
-      screen.queryByRole("button", { name: "保存" }),
+      screen.queryByRole("region", { name: "存档状态" }),
     ).not.toBeInTheDocument();
 
+    const settingsButton = screen.getByRole("button", { name: "设置" });
     await user.click(settingsButton);
     const settingsDialog = screen.getByRole("dialog", { name: "设置" });
     expect(within(settingsDialog).getByText("本地存档")).toBeInTheDocument();
@@ -304,7 +553,7 @@ describe("后台工作站", () => {
       within(settingsDialog).getByRole("button", { name: "手动保存" }),
     );
 
-    const status = screen.getByRole("region", { name: "存档状态" });
+    status = screen.getByRole("region", { name: "存档状态" });
     expect(within(status).getByText("当前进度已保存。")).toBeInTheDocument();
 
     await user.click(
@@ -443,9 +692,7 @@ describe("后台工作站", () => {
     ).toBeDisabled();
     expect(feedbackInput).toBeDisabled();
 
-    resolveFetch(
-      Response.json({ ok: true }, { status: 202 }),
-    );
+    resolveFetch(Response.json({ ok: true }, { status: 202 }));
     await waitFor(() => {
       expect(
         within(settingsDialog).getByRole("status"),

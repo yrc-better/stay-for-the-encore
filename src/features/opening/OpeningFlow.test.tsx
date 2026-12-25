@@ -1,5 +1,11 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { CANDIDATES_BY_ROLE } from "../../data/candidates";
+import {
+  calculateBandAttributes,
+  PROTAGONIST_INITIAL_STATS,
+  type Member,
+} from "../../domain";
 import { OpeningFlow } from "./OpeningFlow";
 
 describe("OpeningFlow", () => {
@@ -65,6 +71,92 @@ describe("OpeningFlow", () => {
     );
   });
 
+  it("renders a live lineup preview and projected band attributes during recruitment steps", async () => {
+    const user = userEvent.setup();
+    render(
+      <OpeningFlow
+        onComplete={vi.fn()}
+        initialState={{
+          step: "leadGuitar",
+          protagonistName: "林遥",
+          protagonistAvatarId: "player-midnight",
+          genre: "indie",
+        }}
+      />,
+    );
+
+    const preview = screen.getByRole("region", {
+      name: "已选阵容与乐队初态预测",
+    });
+    expect(within(preview).getByText("1 / 5 人")).toBeInTheDocument();
+    expect(within(preview).getByText("林遥")).toBeInTheDocument();
+
+    const firstGuitarist = CANDIDATES_BY_ROLE.leadGuitar[0];
+    await user.click(
+      screen.getByRole("button", { name: new RegExp(firstGuitarist.name) }),
+    );
+
+    expect(within(preview).getByText("2 / 5 人")).toBeInTheDocument();
+    expect(within(preview).getByText(firstGuitarist.name)).toBeInTheDocument();
+
+    const expectedMembers: Member[] = [
+      {
+        id: "player",
+        name: "林遥",
+        age: 22,
+        role: "leader",
+        avatarId: "player-midnight",
+        biography: "",
+        quote: "",
+        traits: [],
+        stats: { ...PROTAGONIST_INITIAL_STATS },
+        isPlayer: true,
+        status: "normal",
+        hiddenTags: [],
+      },
+      {
+        id: firstGuitarist.id,
+        name: firstGuitarist.name,
+        age: firstGuitarist.age,
+        role: firstGuitarist.role,
+        avatarId: firstGuitarist.id,
+        biography: firstGuitarist.biography,
+        quote: firstGuitarist.quote,
+        traits: firstGuitarist.tags.map((tag) => tag.label),
+        stats: {
+          professional: firstGuitarist.stats.professional,
+          creativity: firstGuitarist.stats.creation,
+          performance: firstGuitarist.stats.performance,
+          popularity: firstGuitarist.stats.heat,
+          belonging: firstGuitarist.stats.belonging,
+        },
+        isPlayer: false,
+        status: "normal",
+        hiddenTags: [],
+      },
+    ];
+    const expected = calculateBandAttributes(expectedMembers, {
+      basePopularity: 0,
+      funds: 10_000,
+      conflictPenalty: 0,
+      temporaryTeamBonus: 0,
+    });
+
+    const forecast = within(preview).getByLabelText("预计乐队四维");
+    expect(
+      within(forecast).getByRole("progressbar", { name: "创作力" }),
+    ).toHaveAttribute("aria-valuenow", String(expected.creativity));
+    expect(
+      within(forecast).getByRole("progressbar", { name: "演奏力" }),
+    ).toHaveAttribute("aria-valuenow", String(expected.musicianship));
+    expect(
+      within(forecast).getByRole("progressbar", { name: "舞台力" }),
+    ).toHaveAttribute("aria-valuenow", String(expected.stagecraft));
+    expect(
+      within(forecast).getByRole("progressbar", { name: "团魂" }),
+    ).toHaveAttribute("aria-valuenow", String(expected.teamSpirit));
+  });
+
   it("supports going back from a restored opening state", async () => {
     const user = userEvent.setup();
     render(
@@ -77,6 +169,10 @@ describe("OpeningFlow", () => {
         }}
       />,
     );
+
+    expect(
+      screen.queryByRole("region", { name: "已选阵容与乐队初态预测" }),
+    ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "返回" }));
 

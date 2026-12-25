@@ -1,15 +1,11 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { EVENTS } from "../data";
 import type { EventContent } from "../data/types";
+import { selectBandAttributes } from "../domain";
 import { useGameStore } from "../store";
 import { HomeScreen } from "./HomeScreen";
 import { MonthEventDialog } from "./MonthEventDialog";
-import {
-  countMonthOpportunities,
-  MonthOpportunityDialog,
-} from "./MonthOpportunityDialog";
 import { RulesDialog } from "./RulesDialog";
-import { selectBandAttributes } from "../domain";
 import "./app.css";
 
 type AppView = "home" | "opening" | "workstation";
@@ -37,9 +33,6 @@ export function App() {
   const loadSavedGame = useGameStore((state) => state.loadSavedGame);
   const startNewGame = useGameStore((state) => state.startNewGame);
   const prepareEvent = useGameStore((state) => state.prepareEvent);
-  const acknowledgeOpportunities = useGameStore(
-    (state) => state.acknowledgeOpportunities,
-  );
   const lastError = useGameStore((state) => state.lastError);
   const clearSavedGame = useGameStore((state) => state.clearSavedGame);
   const clearCurrentGame = useGameStore((state) => state.clearCurrentGame);
@@ -47,7 +40,6 @@ export function App() {
   const importSave = useGameStore((state) => state.importSave);
   const [view, setView] = useState<AppView>("home");
   const [rulesOpen, setRulesOpen] = useState(false);
-  const [eventPresentationOpen, setEventPresentationOpen] = useState(false);
 
   useEffect(() => {
     if (!hydrated) {
@@ -72,66 +64,68 @@ export function App() {
         .map((event) => event.eventId),
     );
     const eventCatalog: readonly EventContent[] = EVENTS;
-    const eligibleEventIds = eventCatalog.filter((event) => {
-      if (scheduledIds.has(event.id)) {
+    const eligibleEventIds = eventCatalog
+      .filter((event) => {
+        if (scheduledIds.has(event.id)) {
+          return true;
+        }
+        if (event.minMonth && currentMonth < event.minMonth) {
+          return false;
+        }
+        if (event.maxMonth && currentMonth > event.maxMonth) {
+          return false;
+        }
+        if (event.genres && !event.genres.includes(game.band.genre)) {
+          return false;
+        }
+        if (
+          event.minPopularity !== undefined &&
+          attributes.popularity < event.minPopularity
+        ) {
+          return false;
+        }
+        if (
+          event.maxPopularity !== undefined &&
+          attributes.popularity > event.maxPopularity
+        ) {
+          return false;
+        }
+        if (
+          event.minReleasedAlbums !== undefined &&
+          game.releasedAlbums.length < event.minReleasedAlbums
+        ) {
+          return false;
+        }
+        if (
+          event.minVenueLevel !== undefined &&
+          game.band.unlockedVenueLevel < event.minVenueLevel
+        ) {
+          return false;
+        }
+        if (
+          event.requiresMemberIds &&
+          !event.requiresMemberIds.some((memberId) => memberIds.has(memberId))
+        ) {
+          return false;
+        }
+        if (
+          event.requiresTags &&
+          !event.requiresTags.every((tag) => storyTags.has(tag))
+        ) {
+          return false;
+        }
+        if (
+          event.excludesTags &&
+          event.excludesTags.some((tag) => storyTags.has(tag))
+        ) {
+          return false;
+        }
+        if (event.requiresActiveAlbum && !game.activeAlbum) {
+          return false;
+        }
         return true;
-      }
-      if (event.minMonth && currentMonth < event.minMonth) {
-        return false;
-      }
-      if (event.maxMonth && currentMonth > event.maxMonth) {
-        return false;
-      }
-      if (event.genres && !event.genres.includes(game.band.genre)) {
-        return false;
-      }
-      if (
-        event.minPopularity !== undefined &&
-        attributes.popularity < event.minPopularity
-      ) {
-        return false;
-      }
-      if (
-        event.maxPopularity !== undefined &&
-        attributes.popularity > event.maxPopularity
-      ) {
-        return false;
-      }
-      if (
-        event.minReleasedAlbums !== undefined &&
-        game.releasedAlbums.length < event.minReleasedAlbums
-      ) {
-        return false;
-      }
-      if (
-        event.minVenueLevel !== undefined &&
-        game.band.unlockedVenueLevel < event.minVenueLevel
-      ) {
-        return false;
-      }
-      if (
-        event.requiresMemberIds &&
-        !event.requiresMemberIds.some((memberId) => memberIds.has(memberId))
-      ) {
-        return false;
-      }
-      if (
-        event.requiresTags &&
-        !event.requiresTags.every((tag) => storyTags.has(tag))
-      ) {
-        return false;
-      }
-      if (
-        event.excludesTags &&
-        event.excludesTags.some((tag) => storyTags.has(tag))
-      ) {
-        return false;
-      }
-      if (event.requiresActiveAlbum && !game.activeAlbum) {
-        return false;
-      }
-      return true;
-    }).map((event) => event.id);
+      })
+      .map((event) => event.id);
 
     prepareEvent(eligibleEventIds);
   }, [
@@ -143,12 +137,6 @@ export function App() {
     prepareEvent,
     view,
   ]);
-
-  useLayoutEffect(() => {
-    if (view === "workstation" && game?.pendingEvent) {
-      setEventPresentationOpen(true);
-    }
-  }, [game?.pendingEvent, view]);
 
   if (view === "opening") {
     return (
@@ -172,24 +160,7 @@ export function App() {
           onOpenRules={() => setRulesOpen(true)}
           onReturnHome={() => setView("home")}
         />
-        <MonthEventDialog
-          game={game}
-          onPresentationComplete={() => setEventPresentationOpen(false)}
-        />
-        <MonthOpportunityDialog
-          game={game}
-          open={
-            game.month.opportunitiesPrepared &&
-            !game.month.opportunitiesAcknowledged &&
-            countMonthOpportunities(game) > 0 &&
-            game.pendingEvent === null &&
-            !eventPresentationOpen
-          }
-          required
-          onClose={() => {
-            acknowledgeOpportunities();
-          }}
-        />
+        <MonthEventDialog game={game} />
         <RulesDialog open={rulesOpen} onClose={() => setRulesOpen(false)} />
       </Suspense>
     );

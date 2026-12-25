@@ -40,10 +40,13 @@ import type {
   PortraitResource,
   RecruitableRole,
 } from "../../data/types";
-import type {
-  Genre,
-  MemberSeed,
-  NewGameInput,
+import {
+  calculateBandAttributes,
+  PROTAGONIST_INITIAL_STATS,
+  type Genre,
+  type Member,
+  type MemberSeed,
+  type NewGameInput,
 } from "../../domain";
 import "./opening.css";
 
@@ -53,6 +56,13 @@ const RECRUITMENT_ORDER = [
   "drums",
   "keyboard",
 ] as const satisfies readonly RecruitableRole[];
+
+const RECRUITMENT_SHORT_LABELS: Readonly<Record<RecruitableRole, string>> = {
+  leadGuitar: "主音",
+  bass: "贝斯",
+  drums: "鼓手",
+  keyboard: "键盘",
+};
 
 const ALL_CANDIDATES: readonly CandidateContent[] = CANDIDATES;
 
@@ -319,6 +329,180 @@ function CandidateCard({
         ))}
       </div>
     </button>
+  );
+}
+
+function LineupForecastStrip({
+  protagonistName,
+  protagonistAvatarId,
+  protagonistPortrait,
+  selectedMemberIds,
+  currentRole,
+}: {
+  protagonistName: string;
+  protagonistAvatarId: string;
+  protagonistPortrait: PortraitResource;
+  selectedMemberIds: Partial<Record<RecruitableRole, string>>;
+  currentRole: RecruitableRole;
+}) {
+  const displayProtagonistName = protagonistName.trim() || "你";
+
+  const previewMembers = useMemo<Member[]>(() => {
+    const protagonist: Member = {
+      id: "player",
+      name: displayProtagonistName,
+      age: 22,
+      role: "leader",
+      avatarId: protagonistAvatarId,
+      biography: "",
+      quote: "",
+      traits: [],
+      stats: { ...PROTAGONIST_INITIAL_STATS },
+      isPlayer: true,
+      status: "normal",
+      hiddenTags: [],
+    };
+
+    const teammates: Member[] = RECRUITMENT_ORDER.flatMap((role) => {
+      const candidateId = selectedMemberIds[role];
+      const candidate = ALL_CANDIDATES.find((item) => item.id === candidateId);
+      if (!candidate) {
+        return [];
+      }
+      return [
+        {
+          ...candidateToMemberSeed(candidate),
+          isPlayer: false,
+          status: "normal" as const,
+          hiddenTags: [],
+        },
+      ];
+    });
+
+    return [protagonist, ...teammates];
+  }, [displayProtagonistName, protagonistAvatarId, selectedMemberIds]);
+
+  const projected = useMemo(
+    () =>
+      calculateBandAttributes(previewMembers, {
+        basePopularity: 0,
+        funds: 10_000,
+        conflictPenalty: 0,
+        temporaryTeamBonus: 0,
+      }),
+    [previewMembers],
+  );
+
+  const formatScore = (value: number) =>
+    Number.isInteger(value) ? String(value) : value.toFixed(1);
+
+  return (
+    <section
+      className="opening-lineup-preview"
+      aria-label="已选阵容与乐队初态预测"
+    >
+      <div className="opening-lineup-preview__roster">
+        <div className="opening-lineup-preview__header">
+          <span>当前阵容</span>
+          <StatusBadge tone="accent" showIcon={false}>
+            {previewMembers.length} / 5 人
+          </StatusBadge>
+        </div>
+        <ol className="opening-lineup-preview__slots">
+          <li className="opening-lineup-slot" data-filled="true">
+            <OpeningPortrait
+              portrait={protagonistPortrait}
+              name={displayProtagonistName}
+              size="compact"
+              decorative
+            />
+            <div>
+              <strong>{displayProtagonistName}</strong>
+              <small>队长</small>
+            </div>
+          </li>
+          {RECRUITMENT_ORDER.map((role) => {
+            const candidate = ALL_CANDIDATES.find(
+              (item) => item.id === selectedMemberIds[role],
+            );
+            const isCurrent = role === currentRole;
+            return (
+              <li
+                key={role}
+                className="opening-lineup-slot"
+                data-filled={Boolean(candidate)}
+                data-current={isCurrent}
+              >
+                {candidate ? (
+                  <>
+                    <OpeningPortrait
+                      portrait={candidate.portrait}
+                      name={candidate.name}
+                      size="compact"
+                      decorative
+                    />
+                    <div>
+                      <strong>{candidate.name}</strong>
+                      <small>{RECRUITMENT_SHORT_LABELS[role]}</small>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <span
+                      className="opening-lineup-slot__empty"
+                      aria-hidden="true"
+                    >
+                      ?
+                    </span>
+                    <div>
+                      <strong>待邀请</strong>
+                      <small>{RECRUITMENT_SHORT_LABELS[role]}</small>
+                    </div>
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+
+      <div
+        className="opening-lineup-preview__forecast"
+        aria-label="预计乐队四维"
+      >
+        <div className="opening-lineup-preview__header">
+          <span>乐队初态预测</span>
+          <small>随选择实时更新</small>
+        </div>
+        <div className="opening-lineup-preview__meters">
+          <AttributeMeter
+            label="创作力"
+            value={projected.creativity}
+            size="compact"
+            valueFormatter={formatScore}
+          />
+          <AttributeMeter
+            label="演奏力"
+            value={projected.musicianship}
+            size="compact"
+            valueFormatter={formatScore}
+          />
+          <AttributeMeter
+            label="舞台力"
+            value={projected.stagecraft}
+            size="compact"
+            valueFormatter={formatScore}
+          />
+          <AttributeMeter
+            label="团魂"
+            value={projected.teamSpirit}
+            size="compact"
+            tone="positive"
+            valueFormatter={formatScore}
+          />
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -610,6 +794,13 @@ export function OpeningFlow({
           这三个人都愿意接受你的邀请。选择会决定固定阵容，
           乐队成立后不能更换成员。
         </StepMessage>
+        <LineupForecastStrip
+          protagonistName={protagonistName}
+          protagonistAvatarId={protagonistAvatarId}
+          protagonistPortrait={selectedAvatar.portrait}
+          selectedMemberIds={selectedMemberIds}
+          currentRole={currentRecruitmentRole}
+        />
         <div className="opening-candidate-grid">
           {candidates.map((candidate) => (
             <CandidateCard
