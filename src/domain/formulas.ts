@@ -1,3 +1,4 @@
+import { summarizeBandChemistryBonuses } from "./chemistry";
 import { MAX_ATTRIBUTE, MIN_ATTRIBUTE } from "./constants";
 import type {
   BandAttributes,
@@ -5,6 +6,7 @@ import type {
   Member,
   MemberStats,
   MemberStatus,
+  PerformanceRating,
 } from "./types";
 
 export function clamp(value: number, min = MIN_ATTRIBUTE, max = MAX_ATTRIBUTE): number {
@@ -66,8 +68,10 @@ export function calculateBandAttributes(
     (creationValues[0] ?? 0) * 0.6 +
     (creationValues[1] ?? creationValues[0] ?? 0) * 0.3 +
     average(creationValues) * 0.1;
+  const conflictReduction = summarizeBandChemistryBonuses(members).conflictReduction;
+  const effectiveConflictPenalty = band.conflictPenalty * (1 - conflictReduction);
   const teamSpirit = clamp(
-    average(belongingValues) - band.conflictPenalty + band.temporaryTeamBonus,
+    average(belongingValues) - effectiveConflictPenalty + band.temporaryTeamBonus,
   );
   const stagecraft =
     player.stats.performance * 0.4 +
@@ -124,4 +128,46 @@ export function qualityFromCreativity(creativity: number): number {
 
 export function clampAlbumQuality(quality: number): number {
   return Math.round(clamp(quality, 0.5, 5) * 2) / 2;
+}
+
+export const PERFORMANCE_RATING_ORDER: readonly PerformanceRating[] = [
+  "accident",
+  "barelyCompleted",
+  "steady",
+  "crowdIgnited",
+  "legendary",
+] as const;
+
+export function performanceRatingFromDifference(
+  difference: number,
+): PerformanceRating {
+  if (difference <= -20) return "accident";
+  if (difference <= -6) return "barelyCompleted";
+  if (difference <= 9) return "steady";
+  if (difference <= 24) return "crowdIgnited";
+  return "legendary";
+}
+
+export function shiftPerformanceRating(
+  rating: PerformanceRating,
+  delta: number,
+): PerformanceRating {
+  const index = PERFORMANCE_RATING_ORDER.indexOf(rating);
+  const nextIndex = clamp(
+    index + delta,
+    0,
+    PERFORMANCE_RATING_ORDER.length - 1,
+  );
+  return PERFORMANCE_RATING_ORDER[nextIndex];
+}
+
+export function performanceRatingLabel(rating: PerformanceRating): string {
+  const labels: Record<PerformanceRating, string> = {
+    accident: "演出事故",
+    barelyCompleted: "勉强完成",
+    steady: "稳定发挥",
+    crowdIgnited: "全场沸腾",
+    legendary: "传奇现场",
+  };
+  return labels[rating];
 }

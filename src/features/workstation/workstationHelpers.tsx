@@ -231,6 +231,10 @@ function effectLabel(effect: EffectRecord, game: GameState): string {
     funds: "资金",
     basePopularity: "基础人气",
     albumProgress: "专辑进度",
+    socialContacts: "人脉",
+    albumInspirationBonus: "专辑灵感",
+    temporaryTeamBonus: "临时团魂",
+    conflictPenalty: "乐队摩擦",
   };
   const target = game.members.find((member) => member.id === effect.target);
   const prefix = target ? `${target.name} ` : "";

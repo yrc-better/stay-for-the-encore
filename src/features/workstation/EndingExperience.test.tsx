@@ -36,6 +36,11 @@ function createEndedGame(): GameState {
         listeners: 128_000,
         grossRevenue: 98_000,
         netRevenue: 74_000,
+        direction: "artistic",
+        criticScore: 9.1,
+        criticBlurb: "独立摇滚代表作，情绪克制而充满穿透力。",
+        royaltyMonthsRemaining: 0,
+        totalRoyalties: 48_000,
       },
     ],
     performanceRecords: [

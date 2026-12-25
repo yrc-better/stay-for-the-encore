@@ -457,3 +457,144 @@ export function migrateLegacyHeadSave(input: unknown): MigrationCandidate | null
     },
   };
 }
+
+function defaultCriticScoreFromQuality(quality: unknown): number {
+  const numeric = finiteNumber(quality, 2.5);
+  return Math.round(clamp(numeric * 1.8 + 0.6, 1, 10) * 10) / 10;
+}
+
+/**
+ * Upgrades a v2 envelope (`{ saveVersion: 2, savedAt, state }`) or raw v2
+ * GameState to v3 by backfilling additive v3 fields with safe defaults while
+ * preserving malformed fields so the strict v3 schema still rejects corruption.
+ */
+export function migrateV2State(input: unknown): MigrationCandidate | null {
+  if (!isRecord(input)) {
+    return null;
+  }
+
+  let rawState: unknown = input;
+  let savedAt: string | undefined;
+
+  if ("saveVersion" in input) {
+    if (input.saveVersion !== 2 || !isRecord(input.state)) {
+      return null;
+    }
+    rawState = input.state;
+    savedAt = validTimestamp(input.savedAt);
+  }
+
+  if (!isRecord(rawState) || rawState.version !== 2) {
+    return null;
+  }
+
+  const band = isRecord(rawState.band) ? rawState.band : null;
+  const month = isRecord(rawState.month) ? rawState.month : null;
+  if (!band || !month) {
+    return null;
+  }
+
+  const activeAlbum =
+    rawState.activeAlbum === null || rawState.activeAlbum === undefined
+      ? null
+      : isRecord(rawState.activeAlbum)
+        ? {
+            ...rawState.activeAlbum,
+            direction: valueOrDefault(
+              rawState.activeAlbum,
+              "direction",
+              "artistic",
+            ),
+            eventQualityDelta: valueOrDefault(
+              rawState.activeAlbum,
+              "eventQualityDelta",
+              0,
+            ),
+          }
+        : rawState.activeAlbum;
+
+  const releasedAlbums = Array.isArray(rawState.releasedAlbums)
+    ? rawState.releasedAlbums.map((entry) => {
+        if (!isRecord(entry)) {
+          return entry;
+        }
+        return {
+          ...entry,
+          direction: valueOrDefault(entry, "direction", "artistic"),
+          criticScore: valueOrDefault(
+            entry,
+            "criticScore",
+            defaultCriticScoreFromQuality(entry.quality),
+          ),
+          criticBlurb: valueOrDefault(
+            entry,
+            "criticBlurb",
+            "早期存档迁移作品，在独立乐迷之间保留着稳定口碑。",
+          ),
+          royaltyMonthsRemaining: valueOrDefault(
+            entry,
+            "royaltyMonthsRemaining",
+            0,
+          ),
+          totalRoyalties: valueOrDefault(entry, "totalRoyalties", 0),
+        };
+      })
+    : rawState.releasedAlbums;
+
+  return {
+    savedAt,
+    state: {
+      ...rawState,
+      version: 3,
+      specialEndingMeta: valueOrDefault(rawState, "specialEndingMeta", null),
+      band: {
+        ...band,
+        socialContacts: valueOrDefault(band, "socialContacts", 0),
+        albumInspirationBonus: valueOrDefault(band, "albumInspirationBonus", 0),
+      },
+      month: {
+        ...month,
+        opportunitiesAcknowledged: valueOrDefault(
+          month,
+          "opportunitiesAcknowledged",
+          false,
+        ),
+        activePerformance: valueOrDefault(month, "activePerformance", null),
+      },
+      activeAlbum,
+      releasedAlbums,
+    },
+  };
+}
+
+export function migrateV1ToV3(input: unknown): MigrationCandidate | null {
+  const v2 = migrateV1State(input);
+  if (!v2) {
+    return null;
+  }
+  const v3 = migrateV2State(v2.state);
+  if (!v3) {
+    return null;
+  }
+  return {
+    savedAt: v3.savedAt ?? v2.savedAt,
+    state: v3.state,
+  };
+}
+
+export function migrateLegacyHeadToV3(
+  input: unknown,
+): MigrationCandidate | null {
+  const v2 = migrateLegacyHeadSave(input);
+  if (!v2) {
+    return null;
+  }
+  const v3 = migrateV2State(v2.state);
+  if (!v3) {
+    return null;
+  }
+  return {
+    savedAt: v2.savedAt ?? v3.savedAt,
+    state: v3.state,
+  };
+}

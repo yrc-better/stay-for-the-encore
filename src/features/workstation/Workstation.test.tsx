@@ -959,6 +959,8 @@ describe("后台工作站", () => {
           workingTitle: "午夜回声",
           progress: 100,
           quality: 4.5,
+          direction: "artistic",
+          eventQualityDelta: 0,
           coverId: null,
           startedInMonth: 1,
           creationCheckpointResolved: true,
