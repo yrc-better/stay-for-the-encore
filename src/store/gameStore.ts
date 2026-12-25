@@ -11,16 +11,20 @@ import {
   acceptCommercialOffer,
   advanceMonth,
   buyEquipment,
+  choosePerformanceApproach as chooseDomainPerformanceApproach,
   createInitialGameState,
   declineCommercialOffer,
   declineContractOffer,
   executeAction,
   finishCareer,
+  finishPerformanceSession as finishDomainPerformanceSession,
   prepareMonthOpportunities,
   prepareMonthEvent,
   resolveEvent as resolveDomainEvent,
+  resolvePerformanceMoment as resolveDomainPerformanceMoment,
   sellEquipment,
   signContract,
+  startPerformanceSession as startDomainPerformanceSession,
   type ActionCommand,
   type ActionExecution,
   type ActionFeedback,
@@ -34,6 +38,10 @@ import {
   type CareerMutationResult,
   type EquipmentSlot,
   type EquipmentTier,
+  type PerformanceApproach,
+  type PerformancePlan,
+  type PerformanceSessionResult,
+  type WeightedEventCandidate,
 } from "../domain";
 import {
   clearSavedGame,
@@ -110,7 +118,21 @@ export interface GameStoreState {
   lastError: string | null;
   startNewGame(input: NewGameInput): GameState;
   performAction(command: ActionCommand): ActionExecution | null;
-  prepareEvent(candidateIds: readonly string[]): string | null;
+  startPerformanceSession(
+    plan: PerformancePlan,
+  ): PerformanceSessionResult | null;
+  choosePerformanceApproach(
+    approach: PerformanceApproach,
+  ): PerformanceSessionResult | null;
+  resolvePerformanceMoment(
+    optionId: string,
+  ): PerformanceSessionResult | null;
+  finishPerformanceSession(
+    attemptEncore: boolean,
+  ): PerformanceSessionResult | null;
+  prepareEvent(
+    candidateIds: readonly string[] | readonly WeightedEventCandidate[],
+  ): string | null;
   acknowledgeOpportunities(): GameState | null;
   resolveEvent(selection: EventChoiceSelection): EventResolutionResult | null;
   acceptCommercialOffer(offerId: string): CareerMutationResult | null;
@@ -176,6 +198,88 @@ function createStoreState(
       set({
         game: result.state,
         lastFeedback: result.feedback,
+        lastError: null,
+      });
+      return result;
+    },
+
+    startPerformanceSession(plan) {
+      const game = get().game;
+      if (!game) {
+        set({ lastError: "请先创建或载入游戏" });
+        return null;
+      }
+
+      const result = startDomainPerformanceSession(game, plan);
+      if (!result.ok) {
+        set({ lastError: result.error.message });
+        return result;
+      }
+
+      set({
+        game: result.state,
+        lastError: null,
+      });
+      return result;
+    },
+
+    choosePerformanceApproach(approach) {
+      const game = get().game;
+      if (!game) {
+        set({ lastError: "请先创建或载入游戏" });
+        return null;
+      }
+
+      const result = chooseDomainPerformanceApproach(game, approach);
+      if (!result.ok) {
+        set({ lastError: result.error.message });
+        return result;
+      }
+
+      set({
+        game: result.state,
+        lastError: null,
+      });
+      return result;
+    },
+
+    resolvePerformanceMoment(optionId) {
+      const game = get().game;
+      if (!game) {
+        set({ lastError: "请先创建或载入游戏" });
+        return null;
+      }
+
+      const result = resolveDomainPerformanceMoment(game, optionId);
+      if (!result.ok) {
+        set({ lastError: result.error.message });
+        return result;
+      }
+
+      set({
+        game: result.state,
+        ...(result.feedback ? { lastFeedback: result.feedback } : {}),
+        lastError: null,
+      });
+      return result;
+    },
+
+    finishPerformanceSession(attemptEncore) {
+      const game = get().game;
+      if (!game) {
+        set({ lastError: "请先创建或载入游戏" });
+        return null;
+      }
+
+      const result = finishDomainPerformanceSession(game, attemptEncore);
+      if (!result.ok) {
+        set({ lastError: result.error.message });
+        return result;
+      }
+
+      set({
+        game: result.state,
+        ...(result.feedback ? { lastFeedback: result.feedback } : {}),
         lastError: null,
       });
       return result;

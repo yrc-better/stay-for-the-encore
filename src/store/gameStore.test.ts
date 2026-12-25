@@ -63,4 +63,49 @@ describe("game store 事件入口", () => {
     });
     expect(store.getState().lastError).toBeNull();
   });
+
+  it("通过 store 驱动完整的 3 步 Encore 现场演出会话", () => {
+    const store = createGameStore(null);
+    store.getState().startNewGame({
+      bandName: "潮汐背面",
+      genre: "punk",
+      protagonist: { name: "陈默", avatarId: "player" },
+      selectedMembers: members,
+      seed: 101,
+      gameId: "store-live-session",
+      createdAt: "2026-07-16T00:00:00.000Z",
+    });
+
+    const started = store.getState().startPerformanceSession({
+      kind: "invited",
+      venueLevel: 1,
+      fee: 3_000,
+      basePopularity: 2,
+      actionPointCost: 2,
+      title: "地下酒吧演出",
+    });
+    expect(started?.ok).toBe(true);
+    expect(store.getState().game?.month.activePerformance?.stage).toBe("approach");
+
+    const approached = store.getState().choosePerformanceApproach("steadySetlist");
+    expect(approached?.ok).toBe(true);
+    const momentOptions =
+      store.getState().game?.month.activePerformance?.momentOptions ?? [];
+    expect(momentOptions).toHaveLength(2);
+
+    const resolved = store
+      .getState()
+      .resolvePerformanceMoment(momentOptions[0].id);
+    expect(resolved?.ok).toBe(true);
+
+    if (store.getState().game?.month.activePerformance?.stage === "encore") {
+      const finished = store.getState().finishPerformanceSession(true);
+      expect(finished?.ok).toBe(true);
+    }
+
+    expect(store.getState().game?.month.activePerformance).toBeNull();
+    expect(store.getState().game?.performanceRecords).toHaveLength(1);
+    expect(store.getState().lastFeedback?.actionId).toBe("performance");
+    expect(store.getState().lastError).toBeNull();
+  });
 });

@@ -79,12 +79,13 @@ export function createInitialGameState(input: NewGameInput): GameState {
   }));
 
   return {
-    version: 2,
+    version: 3,
     id: gameId,
     createdAt,
     status: "active",
     endingReason: null,
     endingSummary: null,
+    specialEndingMeta: null,
     rng: createRng(seed),
     calendar: {
       completedMonths: 0,
@@ -101,6 +102,8 @@ export function createInitialGameState(input: NewGameInput): GameState {
       temporaryTeamBonus: 0,
       publicInactivityMonths: 0,
       unlockedVenueLevel: 1,
+      socialContacts: 0,
+      albumInspirationBonus: 0,
     },
     members: [protagonist, ...teammates],
     month: {
@@ -114,6 +117,7 @@ export function createInitialGameState(input: NewGameInput): GameState {
       performanceInvitations: [],
       commercialOffers: [],
       contractOffers: [],
+      activePerformance: null,
     },
     activeAlbum: null,
     releasedAlbums: [],

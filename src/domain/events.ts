@@ -1,19 +1,38 @@
+import { summarizeBandChemistryBonuses } from "./chemistry";
 import { cloneGameState } from "./clone";
-import { clamp, shiftStatus } from "./formulas";
+import { finishCareer } from "./endings";
+import { clamp, clampAlbumQuality, shiftStatus } from "./formulas";
 import { nextRandom, randomInteger } from "./rng";
 import type {
-  EventEffect,
   EventChoiceResolution,
+  EventEffect,
   EventHistoryEntry,
   EventMemberTarget,
   EventOutcomeCandidate,
   EventResolutionResult,
   GameState,
   Member,
+  SpecialEndingMeta,
+  WeightedEventCandidate,
 } from "./types";
 
-function uniqueCandidateIds(candidateIds: readonly string[]): string[] {
-  return [...new Set(candidateIds.map((id) => id.trim()).filter(Boolean))];
+function normalizeCandidates(
+  candidatesInput: readonly (string | WeightedEventCandidate)[],
+): WeightedEventCandidate[] {
+  const byId = new Map<string, number>();
+  for (const item of candidatesInput) {
+    const id = (typeof item === "string" ? item : item.id).trim();
+    if (!id) continue;
+    const rawWeight = typeof item === "string" ? 1 : item.weight;
+    const weight =
+      Number.isFinite(rawWeight) && rawWeight > 0 ? rawWeight : 0;
+    if (weight <= 0) continue;
+    const existing = byId.get(id);
+    if (existing === undefined || weight > existing) {
+      byId.set(id, weight);
+    }
+  }
+  return [...byId.entries()].map(([id, weight]) => ({ id, weight }));
 }
 
 function triggerProbability(cooldownMonths: number): number {
@@ -29,14 +48,31 @@ function triggerProbability(cooldownMonths: number): number {
   return 1;
 }
 
+function selectWeightedCandidateId(
+  state: GameState,
+  candidates: readonly WeightedEventCandidate[],
+): string {
+  const totalWeight = candidates.reduce((sum, item) => sum + item.weight, 0);
+  const roll = nextRandom(state.rng);
+  state.rng = roll.rng;
+  let cursor = roll.value * totalWeight;
+  for (const candidate of candidates) {
+    cursor -= candidate.weight;
+    if (cursor < 0) {
+      return candidate.id;
+    }
+  }
+  return candidates[candidates.length - 1].id;
+}
+
 /**
- * Prepares at most one event for the current month. Content filtering stays in
- * the data/application layer: the domain only receives IDs that are eligible
- * for this month and selects one through the serializable RNG.
+ * Prepares at most one event for the current month. Accepts either plain IDs
+ * or weighted candidates (`{ id, weight }`) and draws deterministically through
+ * the serializable RNG.
  */
 export function prepareMonthEvent(
   state: GameState,
-  candidateIds: readonly string[],
+  candidateInput: readonly string[] | readonly WeightedEventCandidate[],
 ): GameState {
   if (
     state.status !== "active" ||
@@ -46,16 +82,18 @@ export function prepareMonthEvent(
     return state;
   }
 
+  const normalized = normalizeCandidates(candidateInput);
+  const candidateIdSet = new Set(normalized.map((item) => item.id));
   const currentMonth = state.calendar.completedMonths + 1;
   const dueScheduled = state.scheduledEvents.find(
     (scheduled) =>
       scheduled.dueMonth <= currentMonth &&
-      candidateIds.includes(scheduled.eventId),
+      candidateIdSet.has(scheduled.eventId),
   );
-  const candidates = uniqueCandidateIds(candidateIds).filter(
-    (eventId) =>
-      !state.completedEventIds.includes(eventId) &&
-      (state.eventCooldowns[eventId] ?? 0) <= 0,
+  const candidates = normalized.filter(
+    (item) =>
+      !state.completedEventIds.includes(item.id) &&
+      (state.eventCooldowns[item.id] ?? 0) <= 0,
   );
   if (candidates.length === 0) {
     return state;
@@ -104,14 +142,13 @@ export function prepareMonthEvent(
     return nextState;
   }
 
-  const selection = randomInteger(nextState.rng, 0, candidates.length - 1);
-  nextState.rng = selection.rng;
-  nextState.pendingEvent = candidates[selection.value];
+  nextState.pendingEvent = selectWeightedCandidateId(nextState, candidates);
   return nextState;
 }
 
 interface EventResolutionContext {
   randomBandmate: Member | null | undefined;
+  specialEnding: SpecialEndingMeta | null;
 }
 
 function resolveTargetMembers(
@@ -194,6 +231,72 @@ function applyEffect(
           );
         }
       }
+      return;
+    case "albumQuality":
+      if (state.activeAlbum) {
+        state.activeAlbum.eventQualityDelta = clamp(
+          state.activeAlbum.eventQualityDelta + effect.delta,
+          -2,
+          2,
+        );
+        if (state.activeAlbum.quality !== null) {
+          state.activeAlbum.quality = clampAlbumQuality(
+            state.activeAlbum.quality + effect.delta,
+          );
+        }
+      }
+      return;
+    case "bandModifier": {
+      switch (effect.field) {
+        case "conflictPenalty": {
+          const reduction =
+            effect.amount > 0
+              ? summarizeBandChemistryBonuses(state.members).conflictReduction
+              : 0;
+          const adjusted =
+            effect.amount > 0
+              ? Math.max(1, Math.round(effect.amount * (1 - reduction)))
+              : effect.amount;
+          state.band.conflictPenalty = clamp(
+            state.band.conflictPenalty + adjusted,
+            0,
+            30,
+          );
+          break;
+        }
+        case "temporaryTeamBonus":
+          state.band.temporaryTeamBonus = clamp(
+            state.band.temporaryTeamBonus + effect.amount,
+            0,
+            20,
+          );
+          break;
+        case "socialContacts":
+          state.band.socialContacts = clamp(
+            state.band.socialContacts + effect.amount,
+            0,
+            100,
+          );
+          break;
+        case "albumInspirationBonus":
+          state.band.albumInspirationBonus = clamp(
+            state.band.albumInspirationBonus + effect.amount,
+            0,
+            12,
+          );
+          break;
+      }
+      return;
+    }
+    case "triggerSpecialEnding": {
+      const meta: SpecialEndingMeta = {
+        title: effect.title.trim() || "特别终章",
+        summary: effect.summary.trim(),
+      };
+      state.specialEndingMeta = meta;
+      context.specialEnding = meta;
+      return;
+    }
   }
 }
 
@@ -273,6 +376,7 @@ export function resolveEvent(
 
   const context: EventResolutionContext = {
     randomBandmate: undefined,
+    specialEnding: null,
   };
   for (const effect of outcome.effects) {
     applyEffect(nextState, effect, context);
@@ -311,9 +415,13 @@ export function resolveEvent(
     description: `${resolution.choiceLabel}：${outcome.title}。${outcome.text}`,
   });
 
+  const finalState = context.specialEnding
+    ? finishCareer(nextState, "specialStory")
+    : nextState;
+
   return {
     ok: true,
-    state: nextState,
+    state: finalState,
     record,
   };
 }

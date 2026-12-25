@@ -5,6 +5,7 @@ import {
   RECORD_CONTRACTS,
 } from "../data/career";
 import { cloneGameState } from "./clone";
+import { STYLE_MODIFIERS } from "./constants";
 import { clamp } from "./formulas";
 import { nextRandom, randomInteger } from "./rng";
 import { selectAbsoluteMonth, selectBandAttributes } from "./selectors";
@@ -16,7 +17,6 @@ import type {
   EquipmentTier,
   GameState,
   PerformanceInvitation,
-  VenueLevel,
 } from "./types";
 
 export type CareerMutationResult =
@@ -30,7 +30,7 @@ function mutationFailure(
   return { ok: false, state, error };
 }
 
-function invitationPool(state: GameState): typeof CAREER_VENUE_LEVELS[number][] {
+function invitationPool(state: GameState): (typeof CAREER_VENUE_LEVELS)[number][] {
   const popularity = selectBandAttributes(state).popularity;
   return CAREER_VENUE_LEVELS.filter(
     (venue) =>
@@ -40,11 +40,66 @@ function invitationPool(state: GameState): typeof CAREER_VENUE_LEVELS[number][] 
   );
 }
 
+function createInvitationFromPool(
+  state: GameState,
+  id: string,
+  extraFeeMultiplier = 1,
+): PerformanceInvitation {
+  const currentMonth = selectAbsoluteMonth(state);
+  const venues = invitationPool(state);
+  const weightedVenues = venues.flatMap((venue) => {
+    const majorLabelBonus =
+      state.activeContract?.kind === "majorLabel" && venue.level >= 4 ? 4 : 0;
+    const contactsVenueBonus =
+      state.band.socialContacts >= 40 && venue.level >= 2 ? 1 : 0;
+    return Array.from(
+      { length: venue.level + majorLabelBonus + contactsVenueBonus },
+      () => venue,
+    );
+  });
+  const venueRoll = randomInteger(state.rng, 0, weightedVenues.length - 1);
+  state.rng = venueRoll.rng;
+  const venue = weightedVenues[venueRoll.value];
+  const feeRoll = randomInteger(
+    state.rng,
+    venue.invitationFeeRange[0],
+    venue.invitationFeeRange[1],
+  );
+  state.rng = feeRoll.rng;
+  const contactFeeMultiplier =
+    1 + Math.min(0.2, state.band.socialContacts * 0.002);
+  const adjustedFee =
+    Math.round((feeRoll.value * contactFeeMultiplier * extraFeeMultiplier) / 500) *
+    500;
+
+  return {
+    id,
+    venueId: venue.id,
+    venueName: venue.name,
+    title:
+      venue.level >= 5
+        ? "全国巡演邀约"
+        : venue.level >= 4
+          ? "大型舞台邀约"
+          : `${venue.name}演出邀约`,
+    venueLevel: venue.level,
+    fee: Math.max(venue.invitationFeeRange[0], adjustedFee),
+    basePopularity: venue.basePopularityGain,
+    actionPointCost: venue.actionPointCost,
+    difficulty: venue.difficulty,
+    expiresAtMonth: currentMonth,
+  };
+}
+
 function buildInvitations(state: GameState): PerformanceInvitation[] {
   const popularity = selectBandAttributes(state).popularity;
   const currentMonth = selectAbsoluteMonth(state);
   const storyTags = new Set(
     state.members.flatMap((member) => member.hiddenTags),
+  );
+  const contactAvailabilityBonus = Math.min(
+    0.15,
+    state.band.socialContacts * 0.002,
   );
   const availabilityChance = Math.min(
     0.97,
@@ -52,6 +107,7 @@ function buildInvitations(state: GameState): PerformanceInvitation[] {
       0.35,
       0.72 +
         Math.min(0.15, popularity * 0.0015) +
+        contactAvailabilityBonus +
         (state.activeContract?.kind === "majorLabel" ? 0.07 : 0) +
         (state.band.genre === "pop"
           ? 0.03
@@ -69,57 +125,27 @@ function buildInvitations(state: GameState): PerformanceInvitation[] {
   }
 
   let count = 1;
+  const contactsExtraChance = state.band.socialContacts >= 40 ? 0.15 : 0;
 
-  if (popularity >= 10) {
+  if (popularity >= 10 || state.band.socialContacts >= 30) {
     const roll = nextRandom(state.rng);
     state.rng = roll.rng;
-    if (roll.value < 0.55) count += 1;
+    if (roll.value < 0.55 + contactsExtraChance) count += 1;
   }
-  if (popularity >= 35) {
+  if (popularity >= 35 || state.band.socialContacts >= 65) {
     const roll = nextRandom(state.rng);
     state.rng = roll.rng;
-    if (roll.value < 0.45) count += 1;
+    if (roll.value < 0.45 + contactsExtraChance) count += 1;
   }
 
-  const venues = invitationPool(state);
-  const weightedVenues = venues.flatMap((venue) => {
-    const majorLabelBonus =
-      state.activeContract?.kind === "majorLabel" && venue.level >= 4 ? 4 : 0;
-    return Array.from({ length: venue.level + majorLabelBonus }, () => venue);
-  });
   const invitations: PerformanceInvitation[] = [];
-
   for (let index = 0; index < Math.min(3, count); index += 1) {
-    const venueRoll = randomInteger(
-      state.rng,
-      0,
-      weightedVenues.length - 1,
+    invitations.push(
+      createInvitationFromPool(
+        state,
+        `invite-${currentMonth}-${index}-${invitations.length + 1}`,
+      ),
     );
-    state.rng = venueRoll.rng;
-    const venue = weightedVenues[venueRoll.value];
-    const feeRoll = randomInteger(
-      state.rng,
-      venue.invitationFeeRange[0],
-      venue.invitationFeeRange[1],
-    );
-    state.rng = feeRoll.rng;
-    invitations.push({
-      id: `invite-${currentMonth}-${index}-${venue.level}`,
-      venueId: venue.id,
-      venueName: venue.name,
-      title:
-        venue.level >= 5
-          ? "全国巡演邀约"
-          : venue.level >= 4
-            ? "大型舞台邀约"
-            : `${venue.name}演出邀约`,
-      venueLevel: venue.level,
-      fee: Math.round(feeRoll.value / 500) * 500,
-      basePopularity: venue.basePopularityGain,
-      actionPointCost: venue.actionPointCost,
-      difficulty: venue.difficulty,
-      expiresAtMonth: currentMonth,
-    });
   }
 
   return invitations;
@@ -127,7 +153,7 @@ function buildInvitations(state: GameState): PerformanceInvitation[] {
 
 const COMMERCIAL_KIND_MAP: Readonly<
   Record<
-    typeof COMMERCIAL_COLLABORATION_TEMPLATES[number]["id"],
+    (typeof COMMERCIAL_COLLABORATION_TEMPLATES)[number]["id"],
     CommercialOfferKind
   >
 > = {
@@ -137,15 +163,12 @@ const COMMERCIAL_KIND_MAP: Readonly<
   customCollaboration: "customCommission",
 };
 
-function maybeCommercialOffer(state: GameState): CommercialOffer[] {
+function createCommercialOfferInstance(
+  state: GameState,
+  idPrefix: string,
+): CommercialOffer {
   const currentMonth = selectAbsoluteMonth(state);
   const popularity = selectBandAttributes(state).popularity;
-  if (popularity < 10) return [];
-
-  const chance = nextRandom(state.rng);
-  state.rng = chance.rng;
-  if (chance.value >= 0.35 && currentMonth % 4 !== 0) return [];
-
   const eligible = COMMERCIAL_COLLABORATION_TEMPLATES.filter(
     (template) =>
       !template.requiresReleasedAlbum || state.releasedAlbums.length > 0,
@@ -154,7 +177,12 @@ function maybeCommercialOffer(state: GameState): CommercialOffer[] {
   state.rng = selection.rng;
   const template = eligible[selection.value];
   const scale = popularity >= 60 ? 3 : popularity >= 30 ? 2 : 1;
-  const payout = (4_000 + template.id.length * 250) * scale;
+  const basePayout = (4_000 + template.id.length * 250) * scale;
+  const genreMultiplier =
+    STYLE_MODIFIERS[state.band.genre].commercialPayoutMultiplier;
+  const contactsMultiplier =
+    1 + Math.min(0.25, state.band.socialContacts * 0.0025);
+  const payout = Math.round(basePayout * genreMultiplier * contactsMultiplier);
   const tone: Record<
     typeof template.id,
     { popularity: number; belonging: number }
@@ -165,18 +193,62 @@ function maybeCommercialOffer(state: GameState): CommercialOffer[] {
     customCollaboration: { popularity: 1, belonging: 1 },
   };
 
-  return [
-    {
-      id: `commercial-${currentMonth}-${template.id}`,
-      kind: COMMERCIAL_KIND_MAP[template.id],
-      title: template.displayName,
-      description: template.description,
-      payout,
-      popularityGain: tone[template.id].popularity,
-      belongingChange: tone[template.id].belonging,
-      expiresAtMonth: currentMonth,
-    },
-  ];
+  return {
+    id: `${idPrefix}-${currentMonth}-${template.id}`,
+    kind: COMMERCIAL_KIND_MAP[template.id],
+    title: template.displayName,
+    description: template.description,
+    payout,
+    popularityGain: tone[template.id].popularity,
+    belongingChange: tone[template.id].belonging,
+    expiresAtMonth: currentMonth,
+  };
+}
+
+function maybeCommercialOffer(state: GameState): CommercialOffer[] {
+  const currentMonth = selectAbsoluteMonth(state);
+  const popularity = selectBandAttributes(state).popularity;
+  if (popularity < 10) return [];
+
+  const genreChanceMultiplier =
+    STYLE_MODIFIERS[state.band.genre].commercialOfferChanceMultiplier;
+  const contactsChanceBonus = Math.min(
+    0.15,
+    state.band.socialContacts * 0.0015,
+  );
+  const effectiveChance = clamp(
+    0.35 * genreChanceMultiplier + contactsChanceBonus,
+    0.05,
+    0.85,
+  );
+  const periodicInterval = state.band.genre === "indie" ? 6 : 4;
+  const chance = nextRandom(state.rng);
+  state.rng = chance.rng;
+  if (chance.value >= effectiveChance && currentMonth % periodicInterval !== 0) {
+    return [];
+  }
+
+  return [createCommercialOfferInstance(state, "commercial")];
+}
+
+export function createSocialBonusInvitation(
+  state: GameState,
+): PerformanceInvitation {
+  const currentMonth = selectAbsoluteMonth(state);
+  return createInvitationFromPool(
+    state,
+    `invite-social-${currentMonth}-${state.month.performanceInvitations.length + 1}`,
+    1.1,
+  );
+}
+
+export function createSocialBonusCommercialOffer(
+  state: GameState,
+): CommercialOffer {
+  return createCommercialOfferInstance(
+    state,
+    `commercial-social-${state.month.commercialOffers.length + 1}`,
+  );
 }
 
 function maybeContractOffer(state: GameState): ContractOffer[] {
@@ -213,10 +285,7 @@ function maybeContractOffer(state: GameState): ContractOffer[] {
 }
 
 export function prepareMonthOpportunities(state: GameState): GameState {
-  if (
-    state.status !== "active" ||
-    state.month.opportunitiesPrepared
-  ) {
+  if (state.status !== "active" || state.month.opportunitiesPrepared) {
     return state;
   }
 
@@ -248,9 +317,11 @@ export function acceptCommercialOffer(
     }
   }
   nextState.month.hadPublicActivity = true;
-  nextState.month.commercialOffers = [];
+  nextState.month.commercialOffers = nextState.month.commercialOffers.filter(
+    (item) => item.id !== offerId,
+  );
   nextState.history.push({
-    id: `commercial-${selectAbsoluteMonth(nextState)}-${offer.kind}`,
+    id: `commercial-${selectAbsoluteMonth(nextState)}-${offer.kind}-${nextState.history.length}`,
     month: selectAbsoluteMonth(nextState),
     type: "commercial",
     title: `完成${offer.title}`,
@@ -403,15 +474,17 @@ export function equipmentModifier(
   state: GameState,
   key: "albumCheckBonus" | "performanceCheckBonus" | "trainingCheckBonus",
 ): number {
-  return (Object.keys(state.equipment) as EquipmentSlot[]).reduce(
+  const baseTotal = (Object.keys(state.equipment) as EquipmentSlot[]).reduce(
     (total, slot) => {
       const option = EQUIPMENT_CATALOG.find(
-        (item) =>
-          item.slot === slot && item.tier === state.equipment[slot],
+        (item) => item.slot === slot && item.tier === state.equipment[slot],
       );
       return total + (option?.hiddenModifiers[key] ?? 0);
     },
     0,
+  );
+  return (
+    baseTotal * STYLE_MODIFIERS[state.band.genre].equipmentModifierMultiplier
   );
 }
 

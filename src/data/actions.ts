@@ -16,10 +16,10 @@ export const ACTIONS = [
     id: "social",
     category: "personal",
     label: "社交",
-    description: "去看演出、参加聚会或经营社交账号，认识圈内的新面孔。",
+    description: "去看演出、参加聚会或经营社交账号，积累人脉并撬动新的演出与商业机会。",
     actionPoints: 1,
     oncePerMonth: true,
-    fixedEffectPreview: ["主角热度 +1", "可能获得人脉标签或后续机会"],
+    fixedEffectPreview: ["主角热度 +1", "乐队人脉 +8，35% 概率立刻触发额外邀约或人脉标签"],
   },
   {
     id: "partTime",

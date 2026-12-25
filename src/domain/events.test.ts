@@ -302,4 +302,136 @@ describe("月初事件引擎", () => {
     expect(guaranteed.pendingEvent).toBe("new-event");
     expect(guaranteed.rng.draws).toBe(1);
   });
+
+  it("支持按权重抽取候选事件", () => {
+    let heavyCount = 0;
+    let lightCount = 0;
+
+    for (let seed = 1; seed <= 120; seed += 1) {
+      const base = initialState();
+      const prepared = prepareMonthEvent(
+        {
+          ...base,
+          rng: { seed, state: Math.imul(seed, 2_654_435_761) >>> 0, draws: 0 },
+          calendar: { ...base.calendar, completedMonths: 4, month: 5 },
+          month: { ...base.month, eventPrepared: false },
+        },
+        [
+          { id: "heavy-event", weight: 9 },
+          { id: "light-event", weight: 1 },
+        ],
+      );
+      if (prepared.pendingEvent === "heavy-event") heavyCount += 1;
+      if (prepared.pendingEvent === "light-event") lightCount += 1;
+    }
+
+    expect(heavyCount + lightCount).toBe(120);
+    expect(heavyCount).toBeGreaterThan(85);
+    expect(lightCount).toBeGreaterThan(0);
+  });
+
+  it("支持 albumQuality、bandModifier 和 triggerSpecialEnding 新效果并生成富媒体结局小传", () => {
+    let state = initialState();
+    state.members[1].traits = ["创作脑"];
+    state.members[2].traits = ["创作脑"];
+    state.members[0].hiddenTags.push("共同创作");
+    state.activeAlbum = {
+      id: "album-in-progress",
+      workingTitle: "风暴前夜",
+      coverId: null,
+      startedInMonth: 1,
+      progress: 50,
+      quality: 3.5,
+      direction: "artistic",
+      eventQualityDelta: 0,
+      creationCheckpointResolved: true,
+      arrangementCheckpointResolved: false,
+      recordingCheckpointResolved: false,
+    };
+    state.releasedAlbums = [
+      {
+        id: "rel-1",
+        title: "旧城慢车",
+        coverId: "indie-night-route",
+        quality: 4.5,
+        releasedInMonth: 1,
+        listeners: 80_000,
+        grossRevenue: 50_000,
+        netRevenue: 45_000,
+        direction: "artistic",
+        criticScore: 9.2,
+        criticBlurb: "独立摇滚杰作。",
+        royaltyMonthsRemaining: 6,
+        totalRoyalties: 28_500,
+      },
+    ];
+    state.performanceRecords = [
+      {
+        id: "show-encore",
+        month: 2,
+        title: "夏夜返场专场",
+        kind: "invited",
+        venueLevel: 4,
+        rating: "legendary",
+        difference: 29,
+        grossPayment: 90_000,
+        upfrontCost: 0,
+        netPayment: 90_000,
+        popularityChange: 14,
+        excellent: true,
+        encoreAttempted: true,
+        encoreSucceeded: true,
+      },
+    ];
+    state = advanceMonth(state).state;
+    state = advanceMonth(state).state;
+    state = startMonth(state, ["v3-effects"]);
+
+    const result = resolveEvent(state, {
+      eventId: "v3-effects",
+      eventTitle: "巅峰谢幕之夜",
+      choiceId: "bow-out",
+      choiceLabel: "在最高点谢幕",
+      outcomes: [
+        {
+          id: "legendary-farewell",
+          weight: 1,
+          title: "传奇定格",
+          text: "最后一曲落幕后，五个人相视一笑。",
+          effects: [
+            { type: "albumQuality", delta: 0.5 },
+            { type: "bandModifier", field: "socialContacts", amount: 15 },
+            { type: "bandModifier", field: "albumInspirationBonus", amount: 4 },
+            { type: "bandModifier", field: "temporaryTeamBonus", amount: 5 },
+            { type: "bandModifier", field: "conflictPenalty", amount: 3 },
+            {
+              type: "triggerSpecialEnding",
+              title: "巅峰告别",
+              summary: "潮汐背面选择在万人合唱的最高点定格传奇，转身走向各自的下一程。",
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    expect(result.state.activeAlbum?.quality).toBe(4);
+    expect(result.state.activeAlbum?.eventQualityDelta).toBe(0.5);
+    expect(result.state.band.socialContacts).toBe(15);
+    expect(result.state.band.albumInspirationBonus).toBe(4);
+    expect(result.state.band.temporaryTeamBonus).toBe(5);
+    expect(result.state.band.conflictPenalty).toBe(3);
+
+    expect(result.state.status).toBe("ended");
+    expect(result.state.endingReason).toBe("specialStory");
+    expect(result.state.endingSummary?.title).toBe("巅峰告别");
+    expect(result.state.endingSummary?.biography).toContain("在万人合唱的最高点定格传奇");
+    expect(result.state.endingSummary?.biography).toContain("双脑共振");
+    expect(result.state.endingSummary?.biography).toContain("9.2/10");
+    expect(result.state.endingSummary?.biography).toContain("长尾流媒体版税");
+    expect(result.state.endingSummary?.biography).toContain("返场加演");
+    expect(result.state.endingSummary?.biography).toContain("排练笔记");
+  });
 });

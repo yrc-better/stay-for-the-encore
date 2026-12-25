@@ -8,7 +8,9 @@ import {
   BACKUP_KEY,
   LEGACY_HEAD_SAVE_KEY,
   LEGACY_V1_SAVE_KEY,
+  LEGACY_V2_SAVE_KEY,
   SAVE_KEY,
+  SAVE_VERSION,
   clearSavedGame,
   exportSavedGame,
   hasSavedGame,
@@ -78,9 +80,57 @@ function jsonClone(value: unknown): Record<string, unknown> {
   return JSON.parse(JSON.stringify(value)) as Record<string, unknown>;
 }
 
+function createV2RawState(state = createState("legacy-v2")) {
+  const v2 = jsonClone(state);
+  v2.version = 2;
+  delete v2.specialEndingMeta;
+
+  const band = v2.band as Record<string, unknown>;
+  delete band.socialContacts;
+  delete band.albumInspirationBonus;
+
+  const month = v2.month as Record<string, unknown>;
+  delete month.activePerformance;
+
+  v2.activeAlbum = {
+    id: "v2-active-album",
+    workingTitle: "旧版在制专辑",
+    coverId: null,
+    startedInMonth: 2,
+    progress: 50,
+    quality: 3.5,
+    creationCheckpointResolved: true,
+    arrangementCheckpointResolved: false,
+    recordingCheckpointResolved: false,
+  };
+  v2.releasedAlbums = [
+    {
+      id: "v2-released-album",
+      title: "旧版代表作",
+      coverId: "indie-stage-light",
+      quality: 4,
+      releasedInMonth: 1,
+      listeners: 32_000,
+      grossRevenue: 24_000,
+      netRevenue: 19_000,
+    },
+  ];
+  return v2;
+}
+
+function createV2Envelope(state = createState("legacy-v2")) {
+  return {
+    saveVersion: 2,
+    savedAt: "2026-07-16T00:00:00.000Z",
+    state: createV2RawState(state),
+  };
+}
+
 function createV1Save(state = createState("legacy-v1")) {
-  const legacy = jsonClone(state);
+  const legacy = createV2RawState(state);
   legacy.version = 1;
+  legacy.activeAlbum = null;
+  legacy.releasedAlbums = [];
   delete legacy.endingSummary;
   delete legacy.activeContract;
   delete legacy.performanceRecords;
@@ -92,6 +142,7 @@ function createV1Save(state = createState("legacy-v1")) {
   const month = legacy.month as Record<string, unknown>;
   delete month.eventPrepared;
   delete month.opportunitiesPrepared;
+  delete month.opportunitiesAcknowledged;
   delete month.performanceInvitations;
   delete month.commercialOffers;
   delete month.contractOffers;
@@ -168,47 +219,70 @@ function createOldHeadSave() {
   };
 }
 
-describe("本地存档 v2", () => {
-  it("使用版本化 envelope 保存并完整载入一局游戏", () => {
+describe("本地存档 v3 与全链路迁移", () => {
+  it("使用版本化 v3 envelope 保存并完整载入一局游戏", () => {
     const storage = new MemoryStorage();
     const state = createState();
 
+    expect(SAVE_VERSION).toBe(3);
+    expect(SAVE_KEY).toBe("band-backstage-simulator.save.v3");
+    expect(LEGACY_V2_SAVE_KEY).toBe("band-backstage-simulator.save.v2");
     expect(saveGame(state, storage)).toEqual({ ok: true });
 
     const raw = storage.getItem(SAVE_KEY);
     expect(raw).not.toBeNull();
     const envelope = JSON.parse(raw as string);
     expect(envelope).toMatchObject({
-      saveVersion: 2,
+      saveVersion: 3,
       state,
     });
     expect(Number.isNaN(Date.parse(envelope.savedAt))).toBe(false);
     expect(loadGame(storage)).toEqual({ status: "loaded", state });
   });
 
-  it("载入缺少机会确认字段的既有 v2 存档时补齐默认值", () => {
+  it("自动备份并无损迁移 v2 存档（含在制专辑、已发专辑与缺失字段）至 v3", () => {
     const storage = new MemoryStorage();
-    const state = jsonClone(createState("existing-v2"));
-    const month = state.month as Record<string, unknown>;
+    const v2Envelope = createV2Envelope();
+    const month = (v2Envelope.state as Record<string, unknown>).month as Record<
+      string,
+      unknown
+    >;
     delete month.opportunitiesAcknowledged;
-    storage.setItem(
-      SAVE_KEY,
-      JSON.stringify({
-        saveVersion: 2,
-        savedAt: "2026-07-16T00:00:00.000Z",
-        state,
-      }),
-    );
+    const raw = JSON.stringify(v2Envelope);
+    storage.setItem(LEGACY_V2_SAVE_KEY, raw);
 
     const result = loadGame(storage);
     expect(result.status).toBe("loaded");
     if (result.status !== "loaded") return;
+
+    expect(result.state.version).toBe(3);
+    expect(result.state.specialEndingMeta).toBeNull();
+    expect(result.state.band.socialContacts).toBe(0);
+    expect(result.state.band.albumInspirationBonus).toBe(0);
     expect(result.state.month.opportunitiesAcknowledged).toBe(false);
+    expect(result.state.month.activePerformance).toBeNull();
+    expect(result.state.activeAlbum).toMatchObject({
+      id: "v2-active-album",
+      direction: "artistic",
+      eventQualityDelta: 0,
+    });
+    expect(result.state.releasedAlbums[0]).toMatchObject({
+      id: "v2-released-album",
+      direction: "artistic",
+      criticScore: 7.8,
+      royaltyMonthsRemaining: 0,
+      totalRoyalties: 0,
+    });
+    expect(result.state.releasedAlbums[0].criticBlurb.length).toBeGreaterThan(0);
+
+    expect(storage.getItem(BACKUP_KEY)).toBe(raw);
+    expect(storage.getItem(LEGACY_V2_SAVE_KEY)).toBe(raw);
+    expect(storage.getItem(SAVE_KEY)).not.toBeNull();
   });
 
-  it("拒绝损坏、未知版本和伪装成 v2 的裸状态", () => {
+  it("拒绝损坏、未知版本和伪装成 v3 的裸状态", () => {
     const corrupted = new MemoryStorage();
-    corrupted.setItem(SAVE_KEY, '{"saveVersion":2,"savedAt":"bad","state":{}}');
+    corrupted.setItem(SAVE_KEY, '{"saveVersion":3,"savedAt":"bad","state":{}}');
     expect(loadGame(corrupted)).toMatchObject({ status: "invalid" });
 
     const unknown = new MemoryStorage();
@@ -226,7 +300,7 @@ describe("本地存档 v2", () => {
     });
   });
 
-  it("迁移 v1 裸状态，补齐安全默认值并保留原文备份", () => {
+  it("链路迁移 v1 -> v2 -> v3，补齐安全默认值并保留原文备份", () => {
     const storage = new MemoryStorage();
     const legacy = createV1Save();
     const raw = JSON.stringify(legacy);
@@ -236,8 +310,11 @@ describe("本地存档 v2", () => {
     expect(result.status).toBe("loaded");
     if (result.status !== "loaded") return;
 
-    expect(result.state.version).toBe(2);
+    expect(result.state.version).toBe(3);
     expect(result.state.endingSummary).toBeNull();
+    expect(result.state.specialEndingMeta).toBeNull();
+    expect(result.state.band.socialContacts).toBe(0);
+    expect(result.state.band.albumInspirationBonus).toBe(0);
     expect(result.state.month).toMatchObject({
       eventPrepared: false,
       opportunitiesPrepared: false,
@@ -245,6 +322,7 @@ describe("本地存档 v2", () => {
       performanceInvitations: [],
       commercialOffers: [],
       contractOffers: [],
+      activePerformance: null,
     });
     expect(result.state.activeContract).toBeNull();
     expect(result.state.performanceRecords).toEqual([]);
@@ -260,31 +338,43 @@ describe("本地存档 v2", () => {
     expect(storage.getItem(SAVE_KEY)).not.toBeNull();
   });
 
-  it("v1 迁移失败时保留原存档且不写入 v2", () => {
-    const storage = new MemoryStorage();
-    const raw = JSON.stringify({ version: 1, month: {} });
-    storage.setItem(LEGACY_V1_SAVE_KEY, raw);
+  it("v1 与 v2 迁移失败时保留原存档且不写入 v3", () => {
+    const v1Storage = new MemoryStorage();
+    const rawV1 = JSON.stringify({ version: 1, month: {} });
+    v1Storage.setItem(LEGACY_V1_SAVE_KEY, rawV1);
 
-    expect(loadGame(storage)).toMatchObject({ status: "invalid" });
-    expect(storage.getItem(BACKUP_KEY)).toBe(raw);
-    expect(storage.getItem(LEGACY_V1_SAVE_KEY)).toBe(raw);
-    expect(storage.getItem(SAVE_KEY)).toBeNull();
+    expect(loadGame(v1Storage)).toMatchObject({ status: "invalid" });
+    expect(v1Storage.getItem(BACKUP_KEY)).toBe(rawV1);
+    expect(v1Storage.getItem(LEGACY_V1_SAVE_KEY)).toBe(rawV1);
+    expect(v1Storage.getItem(SAVE_KEY)).toBeNull();
+
+    const v2Storage = new MemoryStorage();
+    const rawV2 = JSON.stringify({
+      saveVersion: 2,
+      savedAt: "2026-07-16T00:00:00.000Z",
+      state: { version: 2, band: {}, month: {} },
+    });
+    v2Storage.setItem(LEGACY_V2_SAVE_KEY, rawV2);
+
+    expect(loadGame(v2Storage)).toMatchObject({ status: "invalid" });
+    expect(v2Storage.getItem(BACKUP_KEY)).toBe(rawV2);
+    expect(v2Storage.getItem(SAVE_KEY)).toBeNull();
   });
 
   it("备份失败时停止迁移且不覆盖原存档", () => {
     const storage = new MemoryStorage(new Set([BACKUP_KEY]));
-    const raw = JSON.stringify(createV1Save());
-    storage.setItem(LEGACY_V1_SAVE_KEY, raw);
+    const raw = JSON.stringify(createV2Envelope());
+    storage.setItem(LEGACY_V2_SAVE_KEY, raw);
 
     expect(loadGame(storage)).toEqual({
       status: "invalid",
       error: "备份现有存档失败",
     });
-    expect(storage.getItem(LEGACY_V1_SAVE_KEY)).toBe(raw);
+    expect(storage.getItem(LEGACY_V2_SAVE_KEY)).toBe(raw);
     expect(storage.getItem(SAVE_KEY)).toBeNull();
   });
 
-  it("检测并迁移旧 HEAD 的 v5 存档", () => {
+  it("检测并链路迁移旧 HEAD 的 v5 存档至 v3", () => {
     const storage = new MemoryStorage();
     const oldSave = createOldHeadSave();
     const raw = JSON.stringify(oldSave);
@@ -295,7 +385,7 @@ describe("本地存档 v2", () => {
     if (result.status !== "loaded") return;
 
     expect(result.state).toMatchObject({
-      version: 2,
+      version: 3,
       calendar: {
         completedMonths: 12,
         year: 2,
@@ -305,6 +395,8 @@ describe("本地存档 v2", () => {
         name: "旧日回声",
         genre: "indie",
         funds: 12_000,
+        socialContacts: 0,
+        albumInspirationBonus: 0,
       },
     });
     expect(result.state.members).toHaveLength(5);
@@ -317,6 +409,10 @@ describe("本地存档 v2", () => {
       id: "old-album",
       title: "旧城来信",
       quality: 4,
+      direction: "artistic",
+      criticScore: 7.8,
+      royaltyMonthsRemaining: 0,
+      totalRoyalties: 0,
     });
     expect(result.state.history.some((entry) => entry.title === "旧版巡演")).toBe(
       true,
@@ -326,7 +422,7 @@ describe("本地存档 v2", () => {
     expect(storage.getItem(SAVE_KEY)).not.toBeNull();
   });
 
-  it("导出为纯文本，并在导入前验证和备份现有存档", () => {
+  it("支持无缝导入 v3、v2、v1 与旧版 HEAD 存档 JSON，并在导入前备份现有存档", () => {
     const source = new MemoryStorage();
     const sourceState = createState("export-source", "出口乐队");
     expect(saveGame(sourceState, source)).toEqual({ ok: true });
@@ -335,7 +431,7 @@ describe("本地存档 v2", () => {
     expect(exported.ok).toBe(true);
     if (!exported.ok) return;
     expect(JSON.parse(exported.text)).toMatchObject({
-      saveVersion: 2,
+      saveVersion: 3,
       state: { id: "export-source" },
     });
 
@@ -344,12 +440,46 @@ describe("本地存档 v2", () => {
     expect(saveGame(previousState, destination)).toEqual({ ok: true });
     const previousRaw = destination.getItem(SAVE_KEY);
 
+    // 导入 v3
     expect(importSavedGame(exported.text, destination)).toEqual({ ok: true });
     expect(destination.getItem(BACKUP_KEY)).toBe(previousRaw);
     expect(loadGame(destination)).toEqual({
       status: "loaded",
       state: sourceState,
     });
+
+    // 导入 v2 envelope
+    expect(
+      importSavedGame(JSON.stringify(createV2Envelope()), destination),
+    ).toEqual({ ok: true });
+    const loadedV2 = loadGame(destination);
+    expect(loadedV2.status).toBe("loaded");
+    if (loadedV2.status === "loaded") {
+      expect(loadedV2.state.version).toBe(3);
+      expect(loadedV2.state.id).toBe("legacy-v2");
+    }
+
+    // 导入 v1 裸状态
+    expect(
+      importSavedGame(JSON.stringify(createV1Save()), destination),
+    ).toEqual({ ok: true });
+    const loadedV1 = loadGame(destination);
+    expect(loadedV1.status).toBe("loaded");
+    if (loadedV1.status === "loaded") {
+      expect(loadedV1.state.version).toBe(3);
+      expect(loadedV1.state.id).toBe("legacy-v1");
+    }
+
+    // 导入旧版 HEAD v5
+    expect(
+      importSavedGame(JSON.stringify(createOldHeadSave()), destination),
+    ).toEqual({ ok: true });
+    const loadedLegacy = loadGame(destination);
+    expect(loadedLegacy.status).toBe("loaded");
+    if (loadedLegacy.status === "loaded") {
+      expect(loadedLegacy.state.version).toBe(3);
+      expect(loadedLegacy.state.band.name).toBe("旧日回声");
+    }
   });
 
   it("无效导入不会覆盖当前存档或替换备份", () => {
@@ -389,14 +519,16 @@ describe("本地存档 v2", () => {
     expect(gameStateSchema.safeParse(missingRole).success).toBe(false);
   });
 
-  it("识别所有兼容 key，清除主存档但保留恢复备份", () => {
+  it("识别所有兼容 key（含 v2），清除主存档但保留恢复备份", () => {
     const storage = new MemoryStorage();
+    storage.setItem(LEGACY_V2_SAVE_KEY, JSON.stringify(createV2Envelope()));
     storage.setItem(LEGACY_HEAD_SAVE_KEY, JSON.stringify(createOldHeadSave()));
     storage.setItem(BACKUP_KEY, "recovery-copy");
     expect(hasSavedGame(storage)).toBe(true);
 
     expect(clearSavedGame(storage)).toEqual({ ok: true });
     expect(hasSavedGame(storage)).toBe(false);
+    expect(storage.getItem(LEGACY_V2_SAVE_KEY)).toBeNull();
     expect(storage.getItem(LEGACY_HEAD_SAVE_KEY)).toBeNull();
     expect(storage.getItem(BACKUP_KEY)).toBe("recovery-copy");
   });

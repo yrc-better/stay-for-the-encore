@@ -76,6 +76,91 @@ export interface BandAttributes {
   funds: number;
 }
 
+export const ALBUM_DIRECTIONS = ["commercial", "artistic", "technical"] as const;
+export type AlbumDirection = (typeof ALBUM_DIRECTIONS)[number];
+
+export type AlbumCoverTemplate =
+  | "stage-light"
+  | "city-noise"
+  | "night-route"
+  | "vinyl-ring"
+  | "tape-collage"
+  | "monolith";
+
+export const PERFORMANCE_APPROACHES = [
+  "steadySetlist",
+  "promoteAlbum",
+  "improvisedRisk",
+] as const;
+export type PerformanceApproach = (typeof PERFORMANCE_APPROACHES)[number];
+
+export type LiveMomentCheckStat =
+  | "musicianship"
+  | "stagecraft"
+  | "teamSpirit"
+  | "equipment";
+
+export interface LiveShowMomentOption {
+  id: string;
+  label: string;
+  hint: string;
+  checkStat: LiveMomentCheckStat;
+  difficultyDelta: number;
+  statusDelta: number;
+  belongingDelta: number;
+  popularityBonus: number;
+}
+
+export interface ActivePerformanceSession {
+  plan: PerformancePlan;
+  stage: "approach" | "moment" | "encore" | "settled";
+  approach: PerformanceApproach | null;
+  momentId: string | null;
+  momentTitle: string | null;
+  momentText: string | null;
+  momentOptions: LiveShowMomentOption[];
+  chosenMomentOptionId: string | null;
+  momentOutcomeText: string | null;
+  accumulatedDifferenceBonus: number;
+  accumulatedPopularityBonus: number;
+  accumulatedBelongingDelta: number;
+  accumulatedStatusDelta: number;
+  preliminaryDifference: number | null;
+  preliminaryRating: PerformanceRating | null;
+  encoreAttempted: boolean;
+  encoreSucceeded: boolean | null;
+}
+
+export interface BandChemistryBonuses {
+  albumCreativity?: number;
+  albumMusicianship?: number;
+  performanceCheck?: number;
+  encoreBonus?: number;
+  promotionPopularity?: number;
+  conflictReduction?: number;
+  teamBuildingBelonging?: number;
+  socialContactsBonus?: number;
+  statusRecoveryBonus?: number;
+}
+
+export interface BandChemistryTrait {
+  id: string;
+  name: string;
+  description: string;
+  triggerTags: string[];
+  bonuses: BandChemistryBonuses;
+}
+
+export interface WeightedEventCandidate {
+  id: string;
+  weight: number;
+}
+
+export interface SpecialEndingMeta {
+  title: string;
+  summary: string;
+}
+
 export interface BandState {
   name: string;
   genre: Genre;
@@ -85,6 +170,8 @@ export interface BandState {
   temporaryTeamBonus: number;
   publicInactivityMonths: number;
   unlockedVenueLevel: VenueLevel;
+  socialContacts: number;
+  albumInspirationBonus: number;
 }
 
 export interface RngState {
@@ -142,6 +229,7 @@ export interface CurrentMonthState {
   performanceInvitations: PerformanceInvitation[];
   commercialOffers: CommercialOffer[];
   contractOffers: ContractOffer[];
+  activePerformance: ActivePerformanceSession | null;
 }
 
 export type EventMemberTarget =
@@ -178,6 +266,24 @@ export type EventEffect =
       operation: "add" | "remove";
       tag: string;
       target?: EventMemberTarget;
+    }
+  | {
+      type: "albumQuality";
+      delta: 0.5 | -0.5;
+    }
+  | {
+      type: "bandModifier";
+      field:
+        | "conflictPenalty"
+        | "temporaryTeamBonus"
+        | "socialContacts"
+        | "albumInspirationBonus";
+      amount: number;
+    }
+  | {
+      type: "triggerSpecialEnding";
+      title: string;
+      summary: string;
     };
 
 export interface EventOutcomeCandidate {
@@ -251,6 +357,8 @@ export interface AlbumState {
   startedInMonth: number;
   progress: number;
   quality: number | null;
+  direction: AlbumDirection;
+  eventQualityDelta: number;
   creationCheckpointResolved: boolean;
   arrangementCheckpointResolved: boolean;
   recordingCheckpointResolved: boolean;
@@ -265,6 +373,11 @@ export interface ReleasedAlbum {
   listeners: number;
   grossRevenue: number;
   netRevenue: number;
+  direction: AlbumDirection;
+  criticScore: number;
+  criticBlurb: string;
+  royaltyMonthsRemaining: number;
+  totalRoyalties: number;
 }
 
 export type EquipmentTier = "starter" | "advanced" | "professional" | "top";
@@ -304,6 +417,8 @@ export interface PerformanceRecord {
   netPayment: number;
   popularityChange: number;
   excellent: boolean;
+  encoreAttempted?: boolean;
+  encoreSucceeded?: boolean;
 }
 
 export interface PerformanceMilestones {
@@ -408,12 +523,13 @@ export type EndingReason =
   | "specialStory";
 
 export interface GameState {
-  version: 2;
+  version: 3;
   id: string;
   createdAt: string;
   status: GameStatus;
   endingReason: EndingReason | null;
   endingSummary: EndingSummary | null;
+  specialEndingMeta: SpecialEndingMeta | null;
   rng: RngState;
   calendar: CalendarState;
   band: BandState;
@@ -487,6 +603,7 @@ export type ActionCommand =
       mode: AlbumProductionMode;
       title?: string;
       coverId?: string;
+      direction?: AlbumDirection;
     }
   | {
       type: "performance";
@@ -509,6 +626,9 @@ export type DomainFailureCode =
   | "NO_ACTIVE_ALBUM"
   | "ALBUM_NOT_READY"
   | "ALBUM_DETAILS_REQUIRED"
+  | "PERFORMANCE_IN_PROGRESS"
+  | "NO_ACTIVE_PERFORMANCE"
+  | "INVALID_PERFORMANCE_STAGE"
   | "INVALID_COMMAND";
 
 export interface DomainFailure {
@@ -539,6 +659,9 @@ export interface MonthSummary {
   completedMonth: number;
   unusedActionPoints: number;
   operatingCost: number;
+  operatingTierLabel: string;
+  royaltyIncome: number;
+  eraTransitionTitle: string | null;
   playerStatusRecoveredBy: number;
   teammateStatusRecoveredBy: number;
   popularityDecay: number;

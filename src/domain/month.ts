@@ -1,10 +1,15 @@
-import {
-  MONTHLY_ACTION_POINTS,
-  MONTHLY_OPERATING_COST,
-} from "./constants";
+import { summarizeBandChemistryBonuses } from "./chemistry";
 import { cloneGameState } from "./clone";
+import {
+  ALBUM_ROYALTY_CYCLE_MONTHS,
+  ERA_TRANSITION_TITLES,
+  MONTHLY_ACTION_POINTS,
+  STYLE_MODIFIERS,
+  operatingCostForVenueLevel,
+} from "./constants";
 import { finishCareer } from "./endings";
 import { clamp, shiftStatus } from "./formulas";
+import { finishPerformanceSession } from "./performanceSession";
 import { selectBandAttributes, selectPlayer } from "./selectors";
 import type {
   BelongingCrisisState,
@@ -99,10 +104,55 @@ function updateVenueUnlocks(state: GameState): void {
     unlocked = Math.max(unlocked, 5);
   }
 
-  state.band.unlockedVenueLevel = unlocked as GameState["band"]["unlockedVenueLevel"];
+  state.band.unlockedVenueLevel =
+    unlocked as GameState["band"]["unlockedVenueLevel"];
 }
 
-function settleContract(state: GameState, completedMonth: number): string | null {
+function settleMonthlyRoyalties(state: GameState): number {
+  const cycleLength = ALBUM_ROYALTY_CYCLE_MONTHS[state.band.genre];
+  const contractShare = state.activeContract?.revenueShare ?? 1;
+  const indieIndependentMultiplier =
+    state.band.genre === "indie" && state.activeContract === null
+      ? STYLE_MODIFIERS.indie.independentRoyaltyMultiplier
+      : 1;
+
+  let totalIncome = 0;
+  for (const album of state.releasedAlbums) {
+    if (album.royaltyMonthsRemaining <= 0) continue;
+    const decayRatio = Math.min(1, album.royaltyMonthsRemaining / cycleLength);
+    const directionMultiplier =
+      album.direction === "artistic"
+        ? 1.2
+        : album.direction === "technical"
+          ? 1.05
+          : 0.9;
+    const rawPayout =
+      album.grossRevenue *
+      0.045 *
+      (0.25 + 0.75 * decayRatio) *
+      directionMultiplier *
+      contractShare *
+      indieIndependentMultiplier;
+    const payout =
+      album.grossRevenue > 0 ? Math.max(100, Math.round(rawPayout)) : 0;
+    album.totalRoyalties += payout;
+    album.royaltyMonthsRemaining = Math.max(
+      0,
+      album.royaltyMonthsRemaining - 1,
+    );
+    totalIncome += payout;
+  }
+
+  if (totalIncome > 0) {
+    state.band.funds += totalIncome;
+  }
+  return totalIncome;
+}
+
+function settleContract(
+  state: GameState,
+  completedMonth: number,
+): string | null {
   const contract = state.activeContract;
   if (!contract || completedMonth < contract.deadlineMonth) {
     return null;
@@ -127,6 +177,7 @@ function settleContract(state: GameState, completedMonth: number): string | null
 }
 
 export function advanceMonth(state: GameState): MonthAdvanceResult {
+  const currentTier = operatingCostForVenueLevel(state.band.unlockedVenueLevel);
   if (state.status !== "active") {
     return {
       state,
@@ -134,6 +185,9 @@ export function advanceMonth(state: GameState): MonthAdvanceResult {
         completedMonth: state.calendar.completedMonths,
         unusedActionPoints: state.month.actionPointsRemaining,
         operatingCost: 0,
+        operatingTierLabel: currentTier.label,
+        royaltyIncome: 0,
+        eraTransitionTitle: null,
         playerStatusRecoveredBy: 0,
         teammateStatusRecoveredBy: 0,
         popularityDecay: 0,
@@ -147,27 +201,70 @@ export function advanceMonth(state: GameState): MonthAdvanceResult {
     };
   }
 
-  const nextState = cloneGameState(state);
+  let workingState = state;
+  if (workingState.month.activePerformance?.stage === "encore") {
+    const autoSettled = finishPerformanceSession(workingState, false);
+    if (autoSettled.ok) {
+      workingState = autoSettled.state;
+    }
+  }
+
+  const nextState = cloneGameState(workingState);
   const venueLevelBeforeSettlement = nextState.band.unlockedVenueLevel;
+  const operatingTier = operatingCostForVenueLevel(venueLevelBeforeSettlement);
   const completedMonth = nextState.calendar.completedMonths + 1;
   const unusedActionPoints = nextState.month.actionPointsRemaining;
+  const chemistry = summarizeBandChemistryBonuses(nextState.members);
+
   const player = selectPlayer(nextState);
   const playerStatusBefore = player.status;
   player.status = shiftStatus(player.status, unusedActionPoints);
 
+  let teammateStatusRecoveredBy = 1;
   for (const teammate of nextState.members.filter((member) => !member.isPlayer)) {
-    teammate.status = shiftStatus(teammate.status, 1);
+    const extraRecovery =
+      chemistry.statusRecoveryBonus > 0 &&
+      (teammate.status === "tired" || teammate.status === "awful")
+        ? chemistry.statusRecoveryBonus
+        : 0;
+    const recovery = 1 + extraRecovery;
+    if (recovery > teammateStatusRecoveredBy) {
+      teammateStatusRecoveredBy = recovery;
+    }
+    teammate.status = shiftStatus(teammate.status, recovery);
   }
 
   const fundsBeforeSettlement = nextState.band.funds;
-  nextState.band.funds -= MONTHLY_OPERATING_COST;
+  const royaltyIncome = settleMonthlyRoyalties(nextState);
+  nextState.band.funds -= operatingTier.cost;
+
+  // Monthly decay of dynamic band modifiers
+  nextState.band.conflictPenalty = Math.max(
+    0,
+    nextState.band.conflictPenalty - 1,
+  );
+  nextState.band.temporaryTeamBonus = Math.max(
+    0,
+    nextState.band.temporaryTeamBonus - 1,
+  );
+  nextState.band.socialContacts = Math.max(
+    0,
+    nextState.band.socialContacts - 2,
+  );
 
   let popularityDecay = 0;
   if (nextState.month.hadPublicActivity) {
     nextState.band.publicInactivityMonths = 0;
   } else {
     nextState.band.publicInactivityMonths += 1;
-    if (nextState.band.publicInactivityMonths >= 4) {
+    const { inactivityDecayStartMonth, inactivityDecayIntervalMonths } =
+      STYLE_MODIFIERS[nextState.band.genre];
+    const monthsPastThreshold =
+      nextState.band.publicInactivityMonths - inactivityDecayStartMonth;
+    if (
+      monthsPastThreshold >= 0 &&
+      monthsPastThreshold % inactivityDecayIntervalMonths === 0
+    ) {
       const before = nextState.band.basePopularity;
       nextState.band.basePopularity = clamp(before - 1);
       popularityDecay = before - nextState.band.basePopularity;
@@ -208,16 +305,35 @@ export function advanceMonth(state: GameState): MonthAdvanceResult {
     nextState.endingReason = "twentiethAnniversary";
   }
 
+  const eraTransitionTitle =
+    nextState.status === "active"
+      ? (ERA_TRANSITION_TITLES[completedMonth] ?? null)
+      : null;
+
   const autoSaveDue = completedMonth % 12 === 0;
+  const royaltySummaryPart =
+    royaltyIncome > 0
+      ? `流媒体版税 +¥${royaltyIncome.toLocaleString("zh-CN")}，`
+      : "";
   nextState.history.push({
     id: `month-${completedMonth}`,
     month: completedMonth,
     type: "month",
     title: `第 ${completedMonth} 个月结束`,
-    description: `运营费 ¥${MONTHLY_OPERATING_COST.toLocaleString(
+    description: `${royaltySummaryPart}运营费（${operatingTier.label}）¥${operatingTier.cost.toLocaleString(
       "zh-CN",
     )}，月末资金 ¥${nextState.band.funds.toLocaleString("zh-CN")}。`,
   });
+
+  if (eraTransitionTitle) {
+    nextState.history.push({
+      id: `era-${completedMonth}`,
+      month: completedMonth,
+      type: "milestone",
+      title: eraTransitionTitle,
+      description: `${nextState.band.name}走过第 ${Math.floor(completedMonth / 12)} 年，正式迈入新的生涯阶段。`,
+    });
+  }
 
   if (nextState.status === "active") {
     nextState.month = {
@@ -231,6 +347,7 @@ export function advanceMonth(state: GameState): MonthAdvanceResult {
       performanceInvitations: [],
       commercialOffers: [],
       contractOffers: [],
+      activePerformance: null,
     };
   }
 
@@ -252,9 +369,12 @@ export function advanceMonth(state: GameState): MonthAdvanceResult {
     summary: {
       completedMonth,
       unusedActionPoints,
-      operatingCost: MONTHLY_OPERATING_COST,
+      operatingCost: operatingTier.cost,
+      operatingTierLabel: operatingTier.label,
+      royaltyIncome,
+      eraTransitionTitle,
       playerStatusRecoveredBy,
-      teammateStatusRecoveredBy: 1,
+      teammateStatusRecoveredBy,
       popularityDecay,
       fundsBeforeSettlement,
       fundsAfterSettlement: finalState.band.funds,

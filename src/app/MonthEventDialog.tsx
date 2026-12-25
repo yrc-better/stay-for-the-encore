@@ -53,6 +53,21 @@ function effectSummary(effect: EventEffect): string {
       } 级`;
     case "storyTag":
       return `${effect.operation === "add" ? "获得" : "解除"}剧情标签`;
+    case "albumQuality":
+      return `在制专辑质量 ${effect.delta > 0 ? "+" : ""}${effect.delta} 星`;
+    case "bandModifier": {
+      const labels = {
+        conflictPenalty: "乐队摩擦",
+        temporaryTeamBonus: "临时团魂",
+        socialContacts: "乐队人脉",
+        albumInspirationBonus: "专辑灵感",
+      };
+      return `${labels[effect.field]} ${effect.amount >= 0 ? "+" : ""}${
+        effect.amount
+      }`;
+    }
+    case "triggerSpecialEnding":
+      return `触发特别结局：${effect.title}`;
   }
 }
 

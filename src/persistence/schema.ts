@@ -1,9 +1,11 @@
 import { z } from "zod";
 import {
   ACTION_IDS,
+  ALBUM_DIRECTIONS,
   GENRES,
   MEMBER_ROLES,
   MEMBER_STATUSES,
+  PERFORMANCE_APPROACHES,
   type GameState,
 } from "../domain/types";
 
@@ -12,6 +14,8 @@ const nonEmptyString = z.string().min(1);
 const nonNegativeInteger = z.number().int().nonnegative();
 const positiveInteger = z.number().int().positive();
 const venueLevelSchema = z.number().int().min(1).max(5);
+const albumDirectionSchema = z.enum(ALBUM_DIRECTIONS);
+const performanceApproachSchema = z.enum(PERFORMANCE_APPROACHES);
 const endingReasonSchema = z.enum([
   "twentiethAnniversary",
   "memberBreakup",
@@ -86,6 +90,55 @@ const actionFeedbackSchema = z
   })
   .strict();
 
+const performancePlanSchema = z
+  .object({
+    kind: z.enum(["invited", "selfOrganized"]),
+    invitationId: z.string().optional(),
+    venueId: z.string().optional(),
+    venueLevel: venueLevelSchema,
+    fee: z.number().int().nonnegative(),
+    basePopularity: z.number().nonnegative(),
+    upfrontCost: z.number().int().nonnegative().optional(),
+    actionPointCost: z.union([z.literal(2), z.literal(3)]).optional(),
+    title: z.string().optional(),
+  })
+  .strict();
+
+const liveShowMomentOptionSchema = z
+  .object({
+    id: nonEmptyString,
+    label: nonEmptyString,
+    hint: z.string(),
+    checkStat: z.enum(["musicianship", "stagecraft", "teamSpirit", "equipment"]),
+    difficultyDelta: z.number(),
+    statusDelta: z.number().int(),
+    belongingDelta: z.number().int(),
+    popularityBonus: z.number().int(),
+  })
+  .strict();
+
+const activePerformanceSessionSchema = z
+  .object({
+    plan: performancePlanSchema,
+    stage: z.enum(["approach", "moment", "encore", "settled"]),
+    approach: performanceApproachSchema.nullable(),
+    momentId: z.string().nullable(),
+    momentTitle: z.string().nullable(),
+    momentText: z.string().nullable(),
+    momentOptions: z.array(liveShowMomentOptionSchema),
+    chosenMomentOptionId: z.string().nullable(),
+    momentOutcomeText: z.string().nullable(),
+    accumulatedDifferenceBonus: z.number(),
+    accumulatedPopularityBonus: z.number(),
+    accumulatedBelongingDelta: z.number(),
+    accumulatedStatusDelta: z.number(),
+    preliminaryDifference: z.number().nullable(),
+    preliminaryRating: performanceRatingSchema.nullable(),
+    encoreAttempted: z.boolean(),
+    encoreSucceeded: z.boolean().nullable(),
+  })
+  .strict();
+
 const eventHistoryEntrySchema = z
   .object({
     eventId: nonEmptyString,
@@ -111,6 +164,8 @@ const albumSchema = z
     startedInMonth: positiveInteger,
     progress: z.number().min(0).max(100),
     quality: z.number().min(0.5).max(5).nullable(),
+    direction: albumDirectionSchema,
+    eventQualityDelta: z.number().min(-5).max(5),
     creationCheckpointResolved: z.boolean(),
     arrangementCheckpointResolved: z.boolean(),
     recordingCheckpointResolved: z.boolean(),
@@ -127,6 +182,11 @@ const releasedAlbumSchema = z
     listeners: nonNegativeInteger,
     grossRevenue: z.number().int(),
     netRevenue: z.number().int(),
+    direction: albumDirectionSchema,
+    criticScore: z.number().min(1).max(10),
+    criticBlurb: z.string(),
+    royaltyMonthsRemaining: nonNegativeInteger,
+    totalRoyalties: nonNegativeInteger,
   })
   .strict();
 
@@ -167,6 +227,8 @@ const performanceRecordSchema = z
     netPayment: z.number().int(),
     popularityChange: z.number(),
     excellent: z.boolean(),
+    encoreAttempted: z.boolean().optional(),
+    encoreSucceeded: z.boolean().optional(),
   })
   .strict();
 
@@ -237,6 +299,13 @@ const endingSummarySchema = z
   })
   .strict();
 
+const specialEndingMetaSchema = z
+  .object({
+    title: nonEmptyString,
+    summary: z.string(),
+  })
+  .strict();
+
 const timelineEntrySchema = z
   .object({
     id: nonEmptyString,
@@ -259,12 +328,13 @@ const timelineEntrySchema = z
 
 const gameStateObjectSchema = z
   .object({
-    version: z.literal(2),
+    version: z.literal(3),
     id: nonEmptyString,
     createdAt: timestampSchema,
     status: z.enum(["active", "ended"]),
     endingReason: endingReasonSchema.nullable(),
     endingSummary: endingSummarySchema.nullable(),
+    specialEndingMeta: specialEndingMetaSchema.nullable(),
     rng: z
       .object({
         seed: z.number().int().min(0).max(0xffff_ffff),
@@ -290,6 +360,8 @@ const gameStateObjectSchema = z
         temporaryTeamBonus: z.number(),
         publicInactivityMonths: nonNegativeInteger,
         unlockedVenueLevel: venueLevelSchema,
+        socialContacts: boundedAttribute,
+        albumInspirationBonus: z.number().min(0).max(12),
       })
       .strict(),
     members: z.array(memberSchema).length(5),
@@ -305,6 +377,7 @@ const gameStateObjectSchema = z
         performanceInvitations: z.array(performanceInvitationSchema),
         commercialOffers: z.array(commercialOfferSchema),
         contractOffers: z.array(contractOfferSchema),
+        activePerformance: activePerformanceSessionSchema.nullable(),
       })
       .strict(),
     activeAlbum: albumSchema.nullable(),
@@ -343,45 +416,47 @@ const gameStateObjectSchema = z
   })
   .strict();
 
-export const gameStateSchema = gameStateObjectSchema.superRefine((state, context) => {
-  const players = state.members.filter((member) => member.isPlayer);
-  if (players.length !== 1) {
-    context.addIssue({
-      code: "custom",
-      path: ["members"],
-      message: "存档必须且只能包含一名主角",
-    });
-  } else if (players[0].role !== "leader") {
-    context.addIssue({
-      code: "custom",
-      path: ["members"],
-      message: "主角必须担任队长、吉他手兼主唱",
-    });
-  }
-
-  const ids = state.members.map((member) => member.id);
-  if (new Set(ids).size !== ids.length) {
-    context.addIssue({
-      code: "custom",
-      path: ["members"],
-      message: "成员 ID 不能重复",
-    });
-  }
-
-  for (const role of MEMBER_ROLES) {
-    if (state.members.filter((member) => member.role === role).length !== 1) {
+export const gameStateSchema = gameStateObjectSchema.superRefine(
+  (state, context) => {
+    const players = state.members.filter((member) => member.isPlayer);
+    if (players.length !== 1) {
       context.addIssue({
         code: "custom",
         path: ["members"],
-        message: `成员阵容必须且只能包含一名 ${role}`,
+        message: "存档必须且只能包含一名主角",
+      });
+    } else if (players[0].role !== "leader") {
+      context.addIssue({
+        code: "custom",
+        path: ["members"],
+        message: "主角必须担任队长、吉他手兼主唱",
       });
     }
-  }
-});
+
+    const ids = state.members.map((member) => member.id);
+    if (new Set(ids).size !== ids.length) {
+      context.addIssue({
+        code: "custom",
+        path: ["members"],
+        message: "成员 ID 不能重复",
+      });
+    }
+
+    for (const role of MEMBER_ROLES) {
+      if (state.members.filter((member) => member.role === role).length !== 1) {
+        context.addIssue({
+          code: "custom",
+          path: ["members"],
+          message: `成员阵容必须且只能包含一名 ${role}`,
+        });
+      }
+    }
+  },
+);
 
 export const saveEnvelopeSchema = z
   .object({
-    saveVersion: z.literal(2),
+    saveVersion: z.literal(3),
     savedAt: timestampSchema,
     state: gameStateSchema,
   })

@@ -7,6 +7,7 @@ import {
 } from "./career";
 import { EVENTS } from "./events";
 import { GENRES } from "./genres";
+import { LIVE_SHOW_MOMENTS } from "./liveMoments";
 
 export interface ContentValidationIssue {
   catalog: string;
@@ -26,6 +27,24 @@ function duplicateIds(
     }
     seen.add(id);
   }
+  for (const moment of LIVE_SHOW_MOMENTS) {
+    if (moment.options.length !== 2) {
+      issues.push({
+        catalog: "liveMoments",
+        id: moment.id,
+        message: "每个现场瞬间必须包含 2 个应对选项",
+      });
+    }
+    const optionIds = new Set(moment.options.map((option) => option.id));
+    if (optionIds.size !== moment.options.length) {
+      issues.push({
+        catalog: "liveMoments",
+        id: moment.id,
+        message: "现场瞬间的选项 ID 不能重复",
+      });
+    }
+  }
+
   return issues;
 }
 
@@ -58,6 +77,10 @@ export function validateContentCatalog(): ContentValidationIssue[] {
     ...duplicateIds(
       "contracts",
       RECORD_CONTRACTS.map((contract) => contract.id),
+    ),
+    ...duplicateIds(
+      "liveMoments",
+      LIVE_SHOW_MOMENTS.map((moment) => moment.id),
     ),
   ];
   const eventIds = new Set(EVENTS.map((event) => event.id));
@@ -132,6 +155,24 @@ export function validateContentCatalog(): ContentValidationIssue[] {
         catalog: "candidates",
         id: role,
         message: "每个位置必须恰好有三名候选人",
+      });
+    }
+  }
+
+  for (const moment of LIVE_SHOW_MOMENTS) {
+    if (moment.options.length !== 2) {
+      issues.push({
+        catalog: "liveMoments",
+        id: moment.id,
+        message: "每个现场瞬间必须包含 2 个应对选项",
+      });
+    }
+    const optionIds = new Set(moment.options.map((option) => option.id));
+    if (optionIds.size !== moment.options.length) {
+      issues.push({
+        catalog: "liveMoments",
+        id: moment.id,
+        message: "现场瞬间的选项 ID 不能重复",
       });
     }
   }
