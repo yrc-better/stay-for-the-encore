@@ -1,14 +1,19 @@
 import {
   ArrowCounterClockwiseIcon,
   CalendarBlankIcon,
+  CheckCircleIcon,
+  DownloadSimpleIcon,
   HouseIcon,
   MicrophoneStageIcon,
   MusicNotesIcon,
+  SparkleIcon,
   StarIcon,
   UsersThreeIcon,
   VinylRecordIcon,
+  WarningCircleIcon,
 } from "@phosphor-icons/react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
+import { playSound } from "../../audio/soundEngine";
 import {
   ArtworkImage,
   Button,
@@ -26,15 +31,17 @@ import {
 } from "../../data/artwork";
 import { PLAYER_AVATARS } from "../../data/avatars";
 import { CANDIDATES } from "../../data/candidates";
-import type {
-  EndingMemberSummary,
-  EndingReason,
-  GameState,
-  MemberRole,
-  MemberStatus,
-  PerformanceRating,
-  TimelineEntry,
+import {
+  calculateBandChemistry,
+  type EndingMemberSummary,
+  type EndingReason,
+  type GameState,
+  type MemberRole,
+  type MemberStatus,
+  type PerformanceRating,
+  type TimelineEntry,
 } from "../../domain";
+import { downloadEndingPoster } from "./exportEndingPoster";
 import "./ending-experience.css";
 
 const ENDING_REASON_LABELS: Readonly<Record<EndingReason, string>> = {
@@ -87,6 +94,11 @@ interface MemberFinalView extends EndingMemberSummary {
   isPlayer: boolean;
 }
 
+type ExportFeedback =
+  | { kind: "idle" }
+  | { kind: "success"; message: string }
+  | { kind: "error"; message: string };
+
 export interface EndingExperienceProps {
   game: GameState;
   onReturnHome: () => void;
@@ -137,6 +149,12 @@ function formatNumber(value: number): string {
   return Math.round(value).toLocaleString("zh-CN");
 }
 
+function formatCurrency(value: number): string {
+  const safe = Number.isFinite(value) ? Math.round(value) : 0;
+  const sign = safe < 0 ? "-" : "";
+  return `${sign}¥${Math.abs(safe).toLocaleString("zh-CN")}`;
+}
+
 function resolveMembers(game: GameState): MemberFinalView[] {
   const summaries = game.endingSummary?.memberSummaries ?? [];
   const summaryById = new Map(
@@ -181,7 +199,9 @@ function resolveMembers(game: GameState): MemberFinalView[] {
   return members;
 }
 
-function resolveMemberArtwork(member: MemberFinalView): ArtworkResource | undefined {
+function resolveMemberArtwork(
+  member: MemberFinalView,
+): ArtworkResource | undefined {
   const portrait = member.isPlayer
     ? PLAYER_AVATARS.find((avatar) => avatar.id === member.avatarId)?.portrait
     : CANDIDATES.find(
@@ -206,6 +226,7 @@ function selectRepresentativeAlbum(game: GameState) {
 
   return [...game.releasedAlbums].sort(
     (left, right) =>
+      right.criticScore - left.criticScore ||
       right.quality - left.quality ||
       right.listeners - left.listeners ||
       left.releasedInMonth - right.releasedInMonth,
@@ -259,6 +280,11 @@ export function EndingExperience({
   onRestart,
 }: EndingExperienceProps) {
   const returnHomeRef = useRef<HTMLButtonElement>(null);
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportFeedback, setExportFeedback] = useState<ExportFeedback>({
+    kind: "idle",
+  });
+
   const summary = game.endingSummary;
   const reason = summary?.reason ?? game.endingReason;
   const reasonLabel = reason
@@ -273,13 +299,41 @@ export function EndingExperience({
         .filter((tag) => tag.length > 0),
     ),
   ).slice(0, 2);
-  const visibleTags =
-    tags.length > 0 ? tags : ["旧档迁移", "生涯回顾"];
+  const visibleTags = tags.length > 0 ? tags : ["旧档迁移", "生涯回顾"];
+  const chemistryTraits = calculateBandChemistry(game.members);
+  const totalCareerRoyalties = game.releasedAlbums.reduce(
+    (sum, album) =>
+      sum + (Number.isFinite(album.totalRoyalties) ? album.totalRoyalties : 0),
+    0,
+  );
   const members = resolveMembers(game);
   const representativeAlbum = selectRepresentativeAlbum(game);
   const keyPerformance = selectKeyPerformance(game);
   const timeline = selectTimeline(game.history);
   const heroArtwork = resolveEndingArtwork(title);
+
+  async function handleExportPoster() {
+    if (isExporting) return;
+    playSound("uiClick");
+    setIsExporting(true);
+    setExportFeedback({ kind: "idle" });
+
+    const result = await downloadEndingPoster(game);
+    setIsExporting(false);
+
+    if (result.ok) {
+      playSound("albumRelease");
+      setExportFeedback({
+        kind: "success",
+        message: `已保存纪念海报：${result.filename}`,
+      });
+    } else {
+      setExportFeedback({
+        kind: "error",
+        message: `海报导出失败：${result.error}`,
+      });
+    }
+  }
 
   return (
     <Dialog
@@ -293,30 +347,63 @@ export function EndingExperience({
       size="xl"
       className="ending-experience"
       footer={
-        <div className="ending-experience__actions">
-          {onRestart && (
+        <div className="ending-experience__footer-bar">
+          <div className="ending-experience__export-status">
+            {exportFeedback.kind === "success" && (
+              <p
+                role="status"
+                className="ending-experience__feedback ending-experience__feedback--success"
+              >
+                <CheckCircleIcon size={16} weight="fill" aria-hidden="true" />
+                <span>{exportFeedback.message}</span>
+              </p>
+            )}
+            {exportFeedback.kind === "error" && (
+              <p
+                role="alert"
+                className="ending-experience__feedback ending-experience__feedback--error"
+              >
+                <WarningCircleIcon size={16} weight="fill" aria-hidden="true" />
+                <span>{exportFeedback.message}</span>
+              </p>
+            )}
+          </div>
+          <div className="ending-experience__actions">
             <Button
               variant="secondary"
               icon={
-                <ArrowCounterClockwiseIcon
-                  size={18}
-                  weight="bold"
-                  aria-hidden="true"
-                />
+                <DownloadSimpleIcon size={18} weight="bold" aria-hidden="true" />
               }
-              onClick={onRestart}
+              disabled={isExporting}
+              aria-busy={isExporting}
+              onClick={() => void handleExportPoster()}
             >
-              重新组建乐队
+              {isExporting ? "正在生成海报…" : "保存纪念海报（PNG）"}
             </Button>
-          )}
-          <Button
-            ref={returnHomeRef}
-            variant="primary"
-            icon={<HouseIcon size={18} weight="bold" aria-hidden="true" />}
-            onClick={onReturnHome}
-          >
-            返回首页
-          </Button>
+            {onRestart && (
+              <Button
+                variant="secondary"
+                icon={
+                  <ArrowCounterClockwiseIcon
+                    size={18}
+                    weight="bold"
+                    aria-hidden="true"
+                  />
+                }
+                onClick={onRestart}
+              >
+                重新组建乐队
+              </Button>
+            )}
+            <Button
+              ref={returnHomeRef}
+              variant="primary"
+              icon={<HouseIcon size={18} weight="bold" aria-hidden="true" />}
+              onClick={onReturnHome}
+            >
+              返回首页
+            </Button>
+          </div>
         </div>
       }
     >
@@ -332,16 +419,30 @@ export function EndingExperience({
             <span className="ending-experience__kicker">FINAL RECORD</span>
             <p className="ending-experience__band-name">{game.band.name}</p>
             <h3>{title}</h3>
-            <div
-              className="ending-experience__tags"
-              aria-label="结局标签"
-            >
+            <div className="ending-experience__tags" aria-label="结局标签">
               {visibleTags.map((tag) => (
                 <StatusBadge key={tag} tone="accent" showIcon={false}>
                   {tag}
                 </StatusBadge>
               ))}
             </div>
+            {chemistryTraits.length > 0 && (
+              <div
+                className="ending-experience__chemistry"
+                aria-label="乐队化学反应"
+              >
+                {chemistryTraits.map((trait) => (
+                  <span
+                    key={trait.id}
+                    className="ending-experience__chemistry-pill"
+                    title={trait.description}
+                  >
+                    <SparkleIcon size={13} weight="fill" aria-hidden="true" />
+                    <span>{trait.name}</span>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="ending-experience__hero-record" aria-hidden="true">
@@ -353,10 +454,7 @@ export function EndingExperience({
             <div>
               <dt>结束原因</dt>
               <dd>
-                <StatusBadge
-                  tone={endingReasonTone(reason)}
-                  showIcon={false}
-                >
+                <StatusBadge tone={endingReasonTone(reason)} showIcon={false}>
                   {reasonLabel}
                 </StatusBadge>
               </dd>
@@ -372,6 +470,12 @@ export function EndingExperience({
             <div>
               <dt>完成演出</dt>
               <dd>{formatNumber(game.performanceRecords.length)} 场</dd>
+            </div>
+            <div>
+              <dt>累计版税</dt>
+              <dd className="ending-experience__royalty-stat">
+                {formatCurrency(totalCareerRoyalties)}
+              </dd>
             </div>
           </dl>
         </header>
@@ -407,30 +511,50 @@ export function EndingExperience({
               </div>
             </div>
             {representativeAlbum ? (
-              <div className="ending-experience__feature-card">
-                <ProceduralAlbumCover
-                  title={representativeAlbum.title}
-                  bandName={game.band.name}
-                  genre={game.band.genre}
-                  coverId={representativeAlbum.coverId}
-                  releaseLabel={`Y${String(Math.floor((representativeAlbum.releasedInMonth - 1) / 12) + 1).padStart(2, "0")} · LP`}
-                  showVinylSleeve
-                  size="fill"
-                  className="ending-experience__album-cover"
-                />
-                <div>
-                  <strong>《{representativeAlbum.title}》</strong>
-                  <p>{formatCareerMonth(representativeAlbum.releasedInMonth)}</p>
-                  <ul aria-label="代表专辑数据">
-                    <li>
-                      <StarIcon size={14} weight="fill" aria-hidden="true" />
-                      {representativeAlbum.quality.toFixed(1)} 星
-                    </li>
-                    <li>
-                      {formatNumber(representativeAlbum.listeners)} 次首发收听
-                    </li>
-                  </ul>
+              <div className="ending-experience__album-block">
+                <div className="ending-experience__feature-card">
+                  <ProceduralAlbumCover
+                    title={representativeAlbum.title}
+                    bandName={game.band.name}
+                    genre={game.band.genre}
+                    coverId={representativeAlbum.coverId}
+                    releaseLabel={`Y${String(Math.floor((representativeAlbum.releasedInMonth - 1) / 12) + 1).padStart(2, "0")} · LP`}
+                    showVinylSleeve
+                    size="fill"
+                    className="ending-experience__album-cover"
+                  />
+                  <div>
+                    <strong>《{representativeAlbum.title}》</strong>
+                    <p>
+                      {formatCareerMonth(representativeAlbum.releasedInMonth)}
+                    </p>
+                    <ul aria-label="代表专辑数据">
+                      <li>
+                        <StarIcon size={14} weight="fill" aria-hidden="true" />
+                        {representativeAlbum.quality.toFixed(1)} 星
+                      </li>
+                      {Number.isFinite(representativeAlbum.criticScore) && (
+                        <li className="ending-experience__critic-score">
+                          媒体 {representativeAlbum.criticScore.toFixed(1)} / 10
+                        </li>
+                      )}
+                      <li>
+                        {formatNumber(representativeAlbum.listeners)} 次首发收听
+                      </li>
+                      {Number.isFinite(representativeAlbum.totalRoyalties) && (
+                        <li>
+                          累计版税{" "}
+                          {formatCurrency(representativeAlbum.totalRoyalties)}
+                        </li>
+                      )}
+                    </ul>
+                  </div>
                 </div>
+                {representativeAlbum.criticBlurb?.trim() && (
+                  <blockquote className="ending-experience__critic-blurb">
+                    “{representativeAlbum.criticBlurb.trim()}”
+                  </blockquote>
+                )}
               </div>
             ) : (
               <p className="ending-experience__empty">
@@ -469,6 +593,11 @@ export function EndingExperience({
                     <li>
                       {PERFORMANCE_RATING_LABELS[keyPerformance.rating]}
                     </li>
+                    {keyPerformance.encoreSucceeded && (
+                      <li className="ending-experience__encore-pill">
+                        Encore 返场封神
+                      </li>
+                    )}
                   </ul>
                 </div>
               </div>

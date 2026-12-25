@@ -1,10 +1,12 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as soundEngine from "../../audio/soundEngine";
 import { resolvePublicPath } from "../../config/runtime";
 import type { GameState } from "../../domain";
 import { createTestGame } from "../../test/fixtures";
 import { EndingExperience } from "./EndingExperience";
+import * as exportPosterModule from "./exportEndingPoster";
 
 function createEndedGame(): GameState {
   const base = createTestGame();
@@ -57,6 +59,8 @@ function createEndedGame(): GameState {
         netPayment: 180_000,
         popularityChange: 12,
         excellent: true,
+        encoreAttempted: true,
+        encoreSucceeded: true,
       },
     ],
     history: [
@@ -90,7 +94,11 @@ function createEndedGame(): GameState {
 }
 
 describe("EndingExperience", () => {
-  it("展示完整结局档案并提供两个明确出口", async () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("展示完整结局档案、v3乐评/版税/化学反应，并提供导出海报与两个明确出口", async () => {
     const user = userEvent.setup();
     const onReturnHome = vi.fn();
     const onRestart = vi.fn();
@@ -108,17 +116,30 @@ describe("EndingExperience", () => {
       name: "潮汐背面生涯档案",
     });
     expect(within(dialog).getByText("长青乐队")).toBeInTheDocument();
-    expect(
-      within(dialog).getByText("乐队走过二十周年"),
-    ).toBeInTheDocument();
-    expect(
-      within(dialog).getByText("五个人走到了最后"),
-    ).toBeInTheDocument();
+    expect(within(dialog).getByText("乐队走过二十周年")).toBeInTheDocument();
+    expect(within(dialog).getByText("五个人走到了最后")).toBeInTheDocument();
     expect(within(dialog).getByText("留下杰作")).toBeInTheDocument();
     expect(
       within(dialog).queryByText("不会展示的第三项"),
     ).not.toBeInTheDocument();
+
+    // v3 Band Chemistry badges
+    const chemistry = within(dialog).getByLabelText("乐队化学反应");
+    expect(within(chemistry).getByText("铁壁合奏")).toBeInTheDocument();
+    expect(within(chemistry).getByText("老友压舱")).toBeInTheDocument();
+
+    // v3 Total career royalties in hero meta strip
+    expect(within(dialog).getByText("累计版税")).toBeInTheDocument();
+    expect(within(dialog).getByText("¥48,000")).toBeInTheDocument();
+
+    // Representative album v3 richness: criticScore / 10, criticBlurb, totalRoyalties
     expect(within(dialog).getByText("《逆流而上》")).toBeInTheDocument();
+    expect(within(dialog).getByText("媒体 9.1 / 10")).toBeInTheDocument();
+    expect(within(dialog).getByText("累计版税 ¥48,000")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("“独立摇滚代表作，情绪克制而充满穿透力。”"),
+    ).toBeInTheDocument();
+
     const albumCover = within(dialog).getByRole("img", {
       name: "潮汐背面 专辑《逆流而上》封面",
     });
@@ -140,6 +161,7 @@ describe("EndingExperience", () => {
     expect(
       within(dialog).getAllByText("万人体育馆终场").length,
     ).toBeGreaterThanOrEqual(1);
+    expect(within(dialog).getByText("Encore 返场封神")).toBeInTheDocument();
 
     const memberList = within(dialog).getByRole("list", {
       name: "五名成员最终状态",
@@ -153,6 +175,9 @@ describe("EndingExperience", () => {
     expect(
       within(dialog).getByRole("heading", { name: "精选时间线" }),
     ).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("button", { name: "保存纪念海报（PNG）" }),
+    ).toBeInTheDocument();
     const returnButton = within(dialog).getByRole("button", {
       name: "返回首页",
     });
@@ -164,6 +189,71 @@ describe("EndingExperience", () => {
     await user.click(returnButton);
     expect(onRestart).toHaveBeenCalledOnce();
     expect(onReturnHome).toHaveBeenCalledOnce();
+  });
+
+  it("点击保存纪念海报触发导出流程、播放音效并显示成功或失败状态反馈", async () => {
+    const user = userEvent.setup();
+    const playSoundSpy = vi
+      .spyOn(soundEngine, "playSound")
+      .mockImplementation(() => undefined);
+
+    let resolveExport!: (value: exportPosterModule.PosterDownloadResult) => void;
+    const downloadSpy = vi
+      .spyOn(exportPosterModule, "downloadEndingPoster")
+      .mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            resolveExport = resolve;
+          }),
+      );
+
+    const game = createEndedGame();
+    render(
+      <EndingExperience game={game} onReturnHome={() => undefined} />,
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "潮汐背面生涯档案" });
+    const exportButton = within(dialog).getByRole("button", {
+      name: "保存纪念海报（PNG）",
+    });
+
+    await user.click(exportButton);
+
+    expect(playSoundSpy).toHaveBeenCalledWith("uiClick");
+    expect(downloadSpy).toHaveBeenCalledWith(game);
+    expect(
+      within(dialog).getByRole("button", { name: "正在生成海报…" }),
+    ).toBeDisabled();
+
+    resolveExport({
+      ok: true,
+      filename: "潮汐背面-乐队生涯纪念海报.png",
+    });
+
+    await waitFor(() => {
+      expect(within(dialog).getByRole("status")).toHaveTextContent(
+        "已保存纪念海报：潮汐背面-乐队生涯纪念海报.png",
+      );
+    });
+    expect(playSoundSpy).toHaveBeenCalledWith("albumRelease");
+    expect(
+      within(dialog).getByRole("button", { name: "保存纪念海报（PNG）" }),
+    ).toBeEnabled();
+
+    // Error branch
+    downloadSpy.mockResolvedValueOnce({
+      ok: false,
+      error: "画布不可用",
+    });
+    await user.click(
+      within(dialog).getByRole("button", { name: "保存纪念海报（PNG）" }),
+    );
+
+    await waitFor(() => {
+      expect(within(dialog).getByRole("alert")).toHaveTextContent(
+        "海报导出失败：画布不可用",
+      );
+    });
   });
 
   it("旧迁移档没有 endingSummary 时仍安全展示可读取记录", () => {
