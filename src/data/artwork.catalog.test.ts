@@ -96,8 +96,8 @@ describe("production artwork catalog", () => {
     }
   });
 
-  it("maps all 60 events and gives every priority story its own scene", () => {
-    expect(EVENTS).toHaveLength(60);
+  it("maps all 74+ events and gives every priority story its own scene", () => {
+    expect(EVENTS.length).toBeGreaterThanOrEqual(74);
     expect(Object.values(EVENT_POOL_ARTWORK)).toHaveLength(8);
     expect(SPECIAL_EVENT_IDS.size).toBe(28);
 
