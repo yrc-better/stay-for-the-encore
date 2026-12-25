@@ -506,6 +506,54 @@
   justify-content: center;
 }
 
+@media (max-height: 840px) and (min-width: 1081px) {
+  .ws-band-rail {
+    gap: 0.45rem;
+  }
+
+  .ws-band-rail .bb-panel__header {
+    padding: 0.48rem var(--bb-space-4);
+  }
+
+  .ws-band-rail__profile-body {
+    gap: 0.45rem;
+    padding: 0.48rem var(--bb-space-4) 0.55rem;
+  }
+
+  .ws-funds-card {
+    padding: 0.42rem 0.65rem;
+  }
+
+  .ws-attribute-list {
+    gap: 0.34rem;
+  }
+
+  .ws-roster-pulse {
+    gap: 0.32rem;
+    padding: 0.5rem 0.62rem;
+  }
+
+  .ws-roster-pulse__list {
+    gap: 0.22rem;
+  }
+
+  .ws-roster-pulse__member {
+    padding: 0.24rem 0.4rem;
+  }
+
+  .ws-roster-pulse__member .bb-portrait[data-size="sm"] {
+    --bb-portrait-size: 1.85rem;
+  }
+
+  .ws-rail-footer {
+    gap: 0.35rem;
+  }
+
+  .ws-gear-strip {
+    padding: 0.35rem 0.45rem;
+  }
+}
+
 /* ── Overview Workspace & 2-Column Compact Action Grid ──────────────── */
 
 .ws-page-stack {

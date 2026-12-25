@@ -121,9 +121,17 @@ export function Dialog({
     }
   }
 
+  const activeGenre =
+    document
+      .querySelector<HTMLElement>("main[data-genre]")
+      ?.getAttribute("data-genre") ??
+    document.documentElement.getAttribute("data-genre") ??
+    undefined;
+
   return createPortal(
     <div
       className="bb-dialog-overlay"
+      data-genre={activeGenre}
       onMouseDown={handleBackdropClick}
       aria-hidden="false"
     >

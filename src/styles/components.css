@@ -873,7 +873,7 @@
 
 .bb-toast-region {
   position: fixed;
-  top: var(--bb-space-5);
+  top: 4.75rem;
   right: var(--bb-space-5);
   z-index: var(--bb-z-toast);
   display: grid;

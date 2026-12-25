@@ -90,7 +90,7 @@ export function HomeScreen({
           <div className="home-kicker">
             <GuitarIcon size={18} weight="fill" aria-hidden="true" />
             <span>乐队后台工作站</span>
-            <small>v1.0.0</small>
+            <small>v2.0</small>
           </div>
           <h1 id="game-title">毕业以后，组一支不会轻易散场的乐队。</h1>
           <p>

@@ -977,6 +977,10 @@ describe("后台工作站", () => {
 
     await user.click(screen.getByRole("button", { name: "发行专辑" }));
     const dialog = screen.getByRole("dialog", { name: "发行专辑" });
+    expect(dialog.closest(".bb-dialog-overlay")).toHaveAttribute(
+      "data-genre",
+      "indie",
+    );
     const radios = within(dialog).getAllByRole("radio");
     expect(radios).toHaveLength(6);
 

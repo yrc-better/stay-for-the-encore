@@ -97,6 +97,7 @@
   min-width: 0;
 }
 
+.bb-artwork.home-hero__art,
 .home-hero__art {
   position: absolute;
   inset: -5rem -4rem auto 26%;
