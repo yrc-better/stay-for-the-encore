@@ -14,12 +14,12 @@ import {
   Button,
   Dialog,
   PortraitPlaceholder,
+  ProceduralAlbumCover,
   StatusBadge,
 } from "../../components";
 import {
   LEGACY_PORTRAITS,
   portraitArtwork,
-  resolveAlbumCover,
   resolveEndingArtwork,
   VENUE_ARTWORK,
   type ArtworkResource,
@@ -280,9 +280,6 @@ export function EndingExperience({
   const keyPerformance = selectKeyPerformance(game);
   const timeline = selectTimeline(game.history);
   const heroArtwork = resolveEndingArtwork(title);
-  const representativeAlbumArtwork = resolveAlbumCover(
-    representativeAlbum?.coverId,
-  );
 
   return (
     <Dialog
@@ -411,19 +408,16 @@ export function EndingExperience({
             </div>
             {representativeAlbum ? (
               <div className="ending-experience__feature-card">
-                {representativeAlbumArtwork ? (
-                  <ArtworkImage
-                    artwork={representativeAlbumArtwork}
-                    className="ending-experience__feature-mark"
-                  />
-                ) : (
-                  <div
-                    className="ending-experience__feature-mark"
-                    aria-hidden="true"
-                  >
-                    <VinylRecordIcon size={42} weight="thin" />
-                  </div>
-                )}
+                <ProceduralAlbumCover
+                  title={representativeAlbum.title}
+                  bandName={game.band.name}
+                  genre={game.band.genre}
+                  coverId={representativeAlbum.coverId}
+                  releaseLabel={`Y${String(Math.floor((representativeAlbum.releasedInMonth - 1) / 12) + 1).padStart(2, "0")} · LP`}
+                  showVinylSleeve
+                  size="fill"
+                  className="ending-experience__album-cover"
+                />
                 <div>
                   <strong>《{representativeAlbum.title}》</strong>
                   <p>{formatCareerMonth(representativeAlbum.releasedInMonth)}</p>

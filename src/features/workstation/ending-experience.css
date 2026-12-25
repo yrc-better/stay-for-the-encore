@@ -297,6 +297,11 @@
   margin-top: var(--bb-space-6);
 }
 
+.ending-experience__album-cover {
+  width: 5.75rem;
+  flex: 0 0 auto;
+}
+
 .ending-experience__feature-mark {
   display: grid;
   width: 4.5rem;
@@ -660,6 +665,10 @@
 
   .ending-experience__member-card:last-child {
     grid-column: auto;
+  }
+
+  .ending-experience__album-cover {
+    width: 4.75rem;
   }
 
   .ending-experience__feature-mark {

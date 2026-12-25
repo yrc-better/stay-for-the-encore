@@ -15,6 +15,7 @@ import {
   UsersThreeIcon,
   VinylRecordIcon,
 } from "@phosphor-icons/react";
+import { playSound } from "../../audio/soundEngine";
 import {
   AttributeMeter,
   ArtworkImage,
@@ -596,10 +597,12 @@ export function OpeningFlow({
   function goForward() {
     const message = validateCurrentStep();
     if (message) {
+      playSound("crisisWarning");
       setValidationMessage(message);
       return;
     }
 
+    playSound("tabSwitch");
     setValidationMessage(null);
     setStepIndex((current) =>
       Math.min(current + 1, OPENING_STEPS.length - 1),
@@ -607,6 +610,7 @@ export function OpeningFlow({
   }
 
   function goBack() {
+    playSound("tabSwitch");
     setValidationMessage(null);
     setStepIndex((current) => Math.max(0, current - 1));
   }
@@ -622,10 +626,12 @@ export function OpeningFlow({
       !genre ||
       !allMembersSelected
     ) {
+      playSound("crisisWarning");
       setValidationMessage("开局信息还不完整，请返回检查姓名、风格和成员。");
       return;
     }
 
+    playSound("actionComplete");
     onComplete({
       bandName: normalizedBandName,
       genre,
@@ -638,6 +644,7 @@ export function OpeningFlow({
   }
 
   function selectCandidate(role: RecruitableRole, candidateId: string) {
+    playSound("uiClick");
     setSelectedMemberIds((current) => ({
       ...current,
       [role]: candidateId,
@@ -703,6 +710,7 @@ export function OpeningFlow({
                     data-selected={selected}
                     aria-pressed={selected}
                     onClick={() => {
+                      playSound("uiClick");
                       setProtagonistAvatarId(avatar.id);
                       setValidationMessage(null);
                     }}
@@ -753,6 +761,7 @@ export function OpeningFlow({
                 data-selected={selected}
                 aria-pressed={selected}
                 onClick={() => {
+                  playSound("uiClick");
                   setGenre(item.id);
                   setValidationMessage(null);
                 }}
@@ -861,6 +870,7 @@ export function OpeningFlow({
                   type="button"
                   data-selected={bandName.trim() === suggestion}
                   onClick={() => {
+                    playSound("uiClick");
                     setBandName(suggestion);
                     setValidationMessage(null);
                   }}

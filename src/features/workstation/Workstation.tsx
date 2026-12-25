@@ -2,6 +2,8 @@ import {
   HouseIcon,
   MicrophoneStageIcon,
   ReceiptIcon,
+  SpeakerHighIcon,
+  SpeakerSlashIcon,
   UsersThreeIcon,
   VinylRecordIcon,
 } from "@phosphor-icons/react";
@@ -9,20 +11,29 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 import { MonthOpportunityDialog } from "../../app/MonthOpportunityDialog";
 import {
+  getAudioSettings,
+  playSound,
+  toggleMute,
+  updateAudioSettings,
+  type AudioSettings,
+} from "../../audio/soundEngine";
+import {
   Button,
   Dialog,
   Feedback,
   Panel,
+  PROCEDURAL_ALBUM_COVER_TEMPLATES,
   Tabs,
   Toast,
   ToastRegion,
+  formatAlbumCoverId,
 } from "../../components";
-import { ALBUM_COVER_VARIANTS } from "../../data/artwork";
 import { GENRES } from "../../data/genres";
 import { NAME_SUGGESTIONS } from "../../data/nameSuggestions";
 import {
@@ -149,8 +160,35 @@ export function Workstation({
   const [inlineTrainingError, setInlineTrainingError] = useState<string | null>(
     null,
   );
+  const [audioSettings, setAudioSettings] = useState<AudioSettings>(() =>
+    getAudioSettings(),
+  );
+  const previousCrisisKeysRef = useRef<Set<string> | null>(null);
 
   const closeDialog = useCallback(() => setDialog(null), []);
+
+  const triggerSound = useCallback(
+    (cue: WorkstationSoundCue) => {
+      (onPlaySound ?? playSound)(cue);
+    },
+    [onPlaySound],
+  );
+
+  const handleToggleMute = useCallback(() => {
+    const next = toggleMute();
+    setAudioSettings(next);
+    if (!next.muted) {
+      triggerSound("uiClick");
+    }
+  }, [triggerSound]);
+
+  const handleVolumeChange = useCallback((volume: number) => {
+    const next = updateAudioSettings({
+      volume,
+      muted: volume <= 0,
+    });
+    setAudioSettings(next);
+  }, []);
 
   const genre = useMemo(
     () => GENRES.find((item) => item.id === game?.band.genre),
@@ -163,9 +201,9 @@ export function Workstation({
       if (nextPage !== "members") {
         setHighlightedMemberId(null);
       }
-      onPlaySound?.("tabSwitch");
+      triggerSound("tabSwitch");
     },
-    [onPlaySound],
+    [triggerSound],
   );
 
   const handleEndMonthRequest = useCallback(() => {
@@ -174,12 +212,37 @@ export function Workstation({
     }
     if (game.month.actionPointsRemaining === 0) {
       endMonth();
-      onPlaySound?.("monthSettle");
+      triggerSound("monthSettle");
       setDialog(null);
       return;
     }
+    triggerSound("uiClick");
     setDialog("endMonth");
-  }, [endMonth, game, onPlaySound]);
+  }, [endMonth, game, triggerSound]);
+
+  useEffect(() => {
+    if (!game) {
+      previousCrisisKeysRef.current = null;
+      return;
+    }
+    const activeCrisisKeys = new Set<string>([
+      ...(game.financialCrisis.active ? ["financial"] : []),
+      ...game.belongingCrises.map((crisis) => `belonging:${crisis.memberId}`),
+    ]);
+    if (previousCrisisKeysRef.current !== null) {
+      let hasNewCrisis = false;
+      for (const key of activeCrisisKeys) {
+        if (!previousCrisisKeysRef.current.has(key)) {
+          hasNewCrisis = true;
+          break;
+        }
+      }
+      if (hasNewCrisis) {
+        triggerSound("crisisWarning");
+      }
+    }
+    previousCrisisKeysRef.current = activeCrisisKeys;
+  }, [game, triggerSound]);
 
   useEffect(() => {
     if (!game || game.status !== "active") {
@@ -248,7 +311,7 @@ export function Workstation({
     if (result?.ok) {
       setInlineTrainingError(null);
       setCareerMessage(null);
-      onPlaySound?.(
+      triggerSound(
         soundCueForActionOutcome(result.feedback, previousGame, result.state),
       );
 
@@ -264,7 +327,7 @@ export function Workstation({
       return;
     }
 
-    onPlaySound?.("crisisWarning");
+    triggerSound("crisisWarning");
     if (showTrainingError) {
       setInlineTrainingError(
         result?.error.message ?? "训练未能完成，请稍后重试。",
@@ -281,14 +344,20 @@ export function Workstation({
       "未命名专辑";
     setAlbumTitle(defaultTitle);
     setAlbumCoverId(
-      `${currentGame.band.genre}-${ALBUM_COVER_VARIANTS[0].id}`,
+      currentGame.activeAlbum?.coverId ??
+        formatAlbumCoverId(
+          currentGame.band.genre,
+          PROCEDURAL_ALBUM_COVER_TEMPLATES[0].id,
+        ),
     );
+    triggerSound("uiClick");
     setDialog("album");
   }
 
   function openPersonalTraining() {
     setInlineTrainingError(null);
     setTrainingStat("professional");
+    triggerSound("uiClick");
     setDialog("personalTraining");
   }
 
@@ -296,6 +365,7 @@ export function Workstation({
     setInlineTrainingError(null);
     setTrainingMemberId(memberId ?? teammates[0]?.id ?? "");
     setTrainingStat("professional");
+    triggerSound("uiClick");
     setDialog("bandTraining");
   }
 
@@ -328,7 +398,7 @@ export function Workstation({
     const result = manualSave();
     setCareerMessage(null);
     setSaveMessage(result.ok ? "当前进度已保存。" : result.error);
-    onPlaySound?.("uiClick");
+    triggerSound("uiClick");
   }
 
   function handleCareerPerformance(plan: PerformancePlan) {
@@ -340,18 +410,19 @@ export function Workstation({
     }
     if (result.ok) {
       setCareerMessage(null);
-      onPlaySound?.(
+      triggerSound(
         soundCueForActionOutcome(result.feedback, previousGame, result.state),
       );
       setActionResult(result.feedback);
       setDialog("actionResult");
       return;
     }
-    onPlaySound?.("crisisWarning");
+    triggerSound("crisisWarning");
     setCareerMessage(result.error.message);
   }
 
   function handleOpenRules() {
+    triggerSound("uiClick");
     if (onOpenRules) {
       onOpenRules();
       return;
@@ -362,7 +433,7 @@ export function Workstation({
   function handleSelectMember(memberId: string) {
     setHighlightedMemberId(memberId);
     setPage("members");
-    onPlaySound?.("tabSwitch");
+    triggerSound("tabSwitch");
   }
 
   function handleNoticeJump(targetPage: WorkstationPage) {
@@ -471,6 +542,29 @@ export function Workstation({
     },
   ];
 
+  const resolvedAudioSlot =
+    audioSlot !== undefined ? (
+      audioSlot
+    ) : (
+      <Button
+        variant="ghost"
+        size="sm"
+        icon={
+          audioSettings.muted ? (
+            <SpeakerSlashIcon size={16} weight="bold" aria-hidden="true" />
+          ) : (
+            <SpeakerHighIcon size={16} weight="bold" aria-hidden="true" />
+          )
+        }
+        aria-pressed={audioSettings.muted}
+        aria-label={audioSettings.muted ? "取消静音" : "静音"}
+        title={audioSettings.muted ? "已静音，点击开启音效" : "点击静音"}
+        onClick={handleToggleMute}
+      >
+        {audioSettings.muted ? "静音" : "音效"}
+      </Button>
+    );
+
   return (
     <main className="ws-root" data-genre={currentGame.band.genre}>
       <WorkstationTopbar
@@ -481,9 +575,12 @@ export function Workstation({
         settingsOpen={dialog === "settings"}
         onQuickSave={handleSave}
         onOpenRules={handleOpenRules}
-        onOpenSettings={() => setDialog("settings")}
+        onOpenSettings={() => {
+          triggerSound("uiClick");
+          setDialog("settings");
+        }}
         onReturnHome={onReturnHome}
-        audioSlot={audioSlot}
+        audioSlot={resolvedAudioSlot}
       />
 
       {saveMessage && (
@@ -502,7 +599,10 @@ export function Workstation({
           genreEnglishLabel={genre?.englishLabel ?? currentGame.band.genre}
           onSelectMember={handleSelectMember}
           onOpenGear={() => handlePageChange("management")}
-          onOpenHistory={() => setDialog("history")}
+          onOpenHistory={() => {
+            triggerSound("uiClick");
+            setDialog("history");
+          }}
         />
 
         <section className="ws-main-column" aria-label="工作区">
@@ -523,8 +623,14 @@ export function Workstation({
           lastError={dialog === null ? lastError : null}
           lastMonthSummary={lastMonthSummary}
           onJumpToPage={handleNoticeJump}
-          onOpenOpportunitiesModal={() => setDialog("opportunities")}
-          onOpenDynamicsModal={() => setDialog("dynamics")}
+          onOpenOpportunitiesModal={() => {
+            triggerSound("uiClick");
+            setDialog("opportunities");
+          }}
+          onOpenDynamicsModal={() => {
+            triggerSound("uiClick");
+            setDialog("dynamics");
+          }}
           onEndMonth={handleEndMonthRequest}
         />
       </div>
@@ -558,6 +664,7 @@ export function Workstation({
           feedback={actionResult}
           game={currentGame}
           onContinue={() => {
+            triggerSound("uiClick");
             setActionResult(null);
             closeDialog();
           }}
@@ -566,9 +673,13 @@ export function Workstation({
       {dialog === "settings" && (
         <SettingsDialog
           game={currentGame}
+          audioSettings={audioSettings}
           feedbackDraft={feedbackDraft}
           feedbackStatus={feedbackStatus}
           saveMessage={saveMessage}
+          onToggleMute={handleToggleMute}
+          onVolumeChange={handleVolumeChange}
+          onPreviewSound={() => triggerSound("uiClick")}
           onFeedbackDraftChange={setFeedbackDraft}
           onFeedbackStatusChange={setFeedbackStatus}
           onSave={handleSave}
@@ -687,7 +798,7 @@ export function Workstation({
           onClose={closeDialog}
           onConfirm={() => {
             endMonth();
-            onPlaySound?.("monthSettle");
+            triggerSound("monthSettle");
             closeDialog();
           }}
         />

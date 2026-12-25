@@ -1,6 +1,17 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  AUDIO_SETTINGS_STORAGE_KEY,
+  resetSoundEngine,
+} from "../../audio/soundEngine";
 import {
   FEEDBACK_API_URL,
   resolvePublicPath,
@@ -14,6 +25,8 @@ const originalPerformAction = useGameStore.getState().performAction;
 
 describe("后台工作站", () => {
   beforeEach(() => {
+    window.localStorage.removeItem(AUDIO_SETTINGS_STORAGE_KEY);
+    resetSoundEngine();
     useGameStore.setState({
       game: createTestGame(),
       hydrated: true,
@@ -889,5 +902,114 @@ describe("后台工作站", () => {
       within(dialog).getByRole("button", { name: "返回首页" }),
     );
     expect(onReturnHome).toHaveBeenCalledOnce();
+  });
+
+  it("顶栏静音开关与设置音效控件双向同步，并在核心交互触发对应音效", async () => {
+    const user = userEvent.setup();
+    const onPlaySound = vi.fn();
+    render(<Workstation onPlaySound={onPlaySound} />);
+
+    const topbarMute = screen.getByRole("button", { name: "静音" });
+    expect(topbarMute).toHaveAttribute("aria-pressed", "false");
+    await user.click(topbarMute);
+    expect(
+      screen.getByRole("button", { name: "取消静音" }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    await user.click(screen.getByRole("button", { name: "设置" }));
+    const settingsDialog = screen.getByRole("dialog", { name: "设置" });
+    const volumeSlider = within(settingsDialog).getByRole("slider", {
+      name: "音效音量",
+    });
+    expect(volumeSlider).toHaveValue("0");
+
+    fireEvent.change(volumeSlider, { target: { value: "65" } });
+    expect(within(settingsDialog).getByText("65%")).toBeInTheDocument();
+    await user.click(
+      within(settingsDialog).getByRole("button", { name: "关闭设置" }),
+    );
+    expect(screen.getByRole("button", { name: "静音" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+
+    const rehearsalCard = screen
+      .getByRole("heading", { name: "排练" })
+      .closest("article") as HTMLElement;
+    await user.click(within(rehearsalCard).getByRole("button"));
+    expect(onPlaySound).toHaveBeenCalledWith("rehearsalBeat");
+
+    await user.click(screen.getByRole("tab", { name: /专辑/ }));
+    expect(onPlaySound).toHaveBeenCalledWith("tabSwitch");
+  });
+
+  it("发行专辑支持 6 套程序化黑胶封面实时预览并以黑胶封套展示已发行作品", async () => {
+    const user = userEvent.setup();
+    const onPlaySound = vi.fn();
+    const base = createTestGame();
+    useGameStore.setState({
+      game: {
+        ...base,
+        band: {
+          ...base.band,
+          funds: 25_000,
+        },
+        activeAlbum: {
+          id: "album-ready",
+          workingTitle: "午夜回声",
+          progress: 100,
+          quality: 4.5,
+          coverId: null,
+          startedInMonth: 1,
+          creationCheckpointResolved: true,
+          arrangementCheckpointResolved: true,
+          recordingCheckpointResolved: true,
+        },
+      },
+    });
+
+    render(<Workstation onPlaySound={onPlaySound} />);
+    await user.click(screen.getByRole("tab", { name: /专辑/ }));
+
+    expect(
+      screen.getByRole("img", { name: "潮汐背面 专辑《午夜回声》封面" }),
+    ).toHaveAttribute("data-vinyl-sleeve", "true");
+
+    await user.click(screen.getByRole("button", { name: "发行专辑" }));
+    const dialog = screen.getByRole("dialog", { name: "发行专辑" });
+    const radios = within(dialog).getAllByRole("radio");
+    expect(radios).toHaveLength(6);
+
+    const titleInput = within(dialog).getByLabelText("专辑名称");
+    await user.clear(titleInput);
+    await user.type(titleInput, "霓虹回响");
+
+    const monolithLabel = within(dialog)
+      .getByText("金属巨石")
+      .closest("label") as HTMLElement;
+    expect(
+      within(monolithLabel).getByRole("img", {
+        name: "潮汐背面 专辑《霓虹回响》封面",
+      }),
+    ).toHaveAttribute("data-template", "monolith");
+
+    await user.click(within(monolithLabel).getByRole("radio"));
+    await user.click(within(dialog).getByRole("button", { name: "正式发行" }));
+
+    expect(onPlaySound).toHaveBeenCalledWith("albumRelease");
+    const resultDialog = screen.getByRole("dialog", { name: "制作专辑" });
+    await user.click(
+      within(resultDialog).getByRole("button", { name: "继续本月" }),
+    );
+
+    const releasedCover = screen.getByRole("img", {
+      name: "潮汐背面 专辑《霓虹回响》封面",
+    });
+    expect(releasedCover).toHaveAttribute("data-template", "monolith");
+    expect(releasedCover).toHaveAttribute("data-genre", "indie");
+    expect(releasedCover).toHaveAttribute("data-vinyl-sleeve", "true");
+    expect(useGameStore.getState().game?.releasedAlbums[0]?.coverId).toBe(
+      "indie-monolith",
+    );
   });
 });

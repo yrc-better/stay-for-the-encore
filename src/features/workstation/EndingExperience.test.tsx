@@ -114,13 +114,12 @@ describe("EndingExperience", () => {
       within(dialog).queryByText("不会展示的第三项"),
     ).not.toBeInTheDocument();
     expect(within(dialog).getByText("《逆流而上》")).toBeInTheDocument();
-    expect(
-      dialog.querySelector(
-        `img[src="${resolvePublicPath(
-          "/assets/albums/indie/stage-light.webp",
-        )}"]`,
-      ),
-    ).toBeInTheDocument();
+    const albumCover = within(dialog).getByRole("img", {
+      name: "潮汐背面 专辑《逆流而上》封面",
+    });
+    expect(albumCover).toHaveAttribute("data-template", "stage-light");
+    expect(albumCover).toHaveAttribute("data-genre", "indie");
+    expect(albumCover).toHaveAttribute("data-vinyl-sleeve", "true");
     expect(
       dialog.querySelector(
         `img[src="${resolvePublicPath("/assets/venues/level-5.webp")}"]`,

@@ -9,6 +9,7 @@ import {
   TrendDownIcon,
   TrendUpIcon,
 } from "@phosphor-icons/react";
+import { playSound } from "../audio/soundEngine";
 import { ArtworkImage, Button, Dialog, StatusBadge } from "../components";
 import { EVENTS, resolveEventArtwork } from "../data";
 import type { EventContent, EventEffect, EventOutcome } from "../data/types";
@@ -103,6 +104,13 @@ export function MonthEventDialog({
         (item) => item.id === result.record.outcomeId,
       );
       if (outcome) {
+        playSound(
+          outcome.tone === "negative"
+            ? "crisisWarning"
+            : outcome.tone === "positive"
+              ? "actionComplete"
+              : "uiClick",
+        );
         setResolvedEvent(currentEvent);
         setResolvedOutcome(outcome);
       }
@@ -129,6 +137,7 @@ export function MonthEventDialog({
             icon={<ArrowRightIcon size={18} weight="bold" aria-hidden="true" />}
             iconPosition="end"
             onClick={() => {
+              playSound("uiClick");
               setResolvedOutcome(null);
               setResolvedEvent(null);
               onPresentationComplete?.();

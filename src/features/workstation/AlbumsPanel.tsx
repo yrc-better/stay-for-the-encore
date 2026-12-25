@@ -1,11 +1,13 @@
-import {
-  CheckIcon,
-  VinylRecordIcon,
-  WaveformIcon,
-} from "@phosphor-icons/react";
+import { CheckIcon, VinylRecordIcon } from "@phosphor-icons/react";
 import type { CSSProperties, ReactNode } from "react";
-import { ArtworkImage, Button, Dialog, Panel } from "../../components";
-import { ALBUM_COVER_VARIANTS, resolveAlbumCover } from "../../data/artwork";
+import {
+  Button,
+  Dialog,
+  Panel,
+  ProceduralAlbumCover,
+  PROCEDURAL_ALBUM_COVER_TEMPLATES,
+  formatAlbumCoverId,
+} from "../../components";
 import { NAME_SUGGESTIONS } from "../../data/nameSuggestions";
 import type { GameState, Genre } from "../../domain";
 import {
@@ -28,26 +30,36 @@ export interface AlbumCoverSlotProps {
 
 export type AlbumCoverRenderer = (props: AlbumCoverSlotProps) => ReactNode;
 
-/**
- * Default cover renderer keeping a clean drop-in seam for ProceduralAlbumCover
- * once merged with the theme-audio branch.
- */
-function DefaultAlbumCover({
+function DefaultProceduralAlbumCover({
+  title,
+  bandName,
+  genre,
   coverId,
+  releaseLabel,
+  showVinylSleeve = false,
   className,
 }: AlbumCoverSlotProps) {
-  const artwork = resolveAlbumCover(coverId);
-  if (artwork) {
-    return <ArtworkImage artwork={artwork} className={className} />;
-  }
   return (
-    <div className={className ?? "ws-album-cover ws-album-cover--released"}>
-      <VinylRecordIcon size={28} weight="fill" aria-hidden="true" />
-    </div>
+    <ProceduralAlbumCover
+      title={title}
+      bandName={bandName}
+      genre={genre}
+      coverId={coverId}
+      releaseLabel={releaseLabel}
+      showVinylSleeve={showVinylSleeve}
+      size="fill"
+      className={className}
+    />
   );
 }
 
-function AlbumProgress({ game }: { game: GameState }) {
+function AlbumProgress({
+  game,
+  coverRenderer,
+}: {
+  game: GameState;
+  coverRenderer: AlbumCoverRenderer;
+}) {
   const album = game.activeAlbum;
   if (!album) {
     return (
@@ -61,11 +73,34 @@ function AlbumProgress({ game }: { game: GameState }) {
     );
   }
 
+  const previewCoverId =
+    album.coverId ??
+    formatAlbumCoverId(
+      game.band.genre,
+      PROCEDURAL_ALBUM_COVER_TEMPLATES[0].id,
+    );
+  const readyToRelease = album.progress === 100;
+
   return (
     <div className="ws-album-progress">
-      <div className="ws-album-cover ws-album-cover--working">
-        <WaveformIcon size={42} weight="duotone" aria-hidden="true" />
-        <span>制作中</span>
+      <div className="ws-album-working-preview">
+        {coverRenderer({
+          title: album.workingTitle,
+          bandName: game.band.name,
+          genre: game.band.genre,
+          coverId: previewCoverId,
+          releaseLabel: readyToRelease
+            ? "MASTER READY"
+            : `WIP · ${album.progress}%`,
+          showVinylSleeve: readyToRelease,
+          className: "ws-album-vinyl ws-album-vinyl--working",
+        })}
+        <span
+          className="ws-album-working-badge"
+          data-ready={readyToRelease}
+        >
+          {readyToRelease ? "母带待发行" : `制作中 · ${album.progress}%`}
+        </span>
       </div>
       <div className="ws-album-progress__body">
         <div className="ws-album-progress__title">
@@ -120,7 +155,7 @@ export function AlbumsPanel({
   onAbandon,
   renderAlbumCover,
 }: AlbumsPanelProps) {
-  const coverRenderer = renderAlbumCover ?? DefaultAlbumCover;
+  const coverRenderer = renderAlbumCover ?? DefaultProceduralAlbumCover;
 
   return (
     <div className="ws-page-stack">
@@ -151,7 +186,7 @@ export function AlbumsPanel({
           </div>
         }
       >
-        <AlbumProgress game={game} />
+        <AlbumProgress game={game} coverRenderer={coverRenderer} />
       </Panel>
 
       <section>
@@ -184,7 +219,7 @@ export function AlbumsPanel({
                     coverId: album.coverId,
                     releaseLabel,
                     showVinylSleeve: true,
-                    className: "ws-album-cover ws-album-cover--released",
+                    className: "ws-album-vinyl ws-album-vinyl--released",
                   })}
                   <div>
                     <h3>{album.title}</h3>
@@ -236,7 +271,7 @@ export function AlbumDialog({
   const readyToRelease = album?.progress === 100;
   const recording = (album?.progress ?? 0) >= 70;
   const suggestions = NAME_SUGGESTIONS[game.band.genre].albumNames.slice(0, 4);
-  const coverRenderer = renderAlbumCover ?? DefaultAlbumCover;
+  const coverRenderer = renderAlbumCover ?? DefaultProceduralAlbumCover;
   const releaseLabel = `Y${String(game.calendar.year).padStart(2, "0")} · LP${String(game.releasedAlbums.length + 1).padStart(2, "0")}`;
 
   return (
@@ -273,10 +308,13 @@ export function AlbumDialog({
             ))}
           </div>
           <fieldset>
-            <legend>选择封面</legend>
+            <legend>选择封面版式（实时预览标题与乐队名）</legend>
             <div className="ws-cover-grid">
-              {ALBUM_COVER_VARIANTS.map((cover) => {
-                const resolvedId = `${game.band.genre}-${cover.id}`;
+              {PROCEDURAL_ALBUM_COVER_TEMPLATES.map((cover) => {
+                const resolvedId = formatAlbumCoverId(
+                  game.band.genre,
+                  cover.id,
+                );
                 return (
                   <label
                     className="ws-cover-choice"
@@ -300,6 +338,7 @@ export function AlbumDialog({
                       })}
                     </span>
                     <strong>{cover.label}</strong>
+                    <small>{cover.description}</small>
                   </label>
                 );
               })}

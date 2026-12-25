@@ -8,6 +8,8 @@ import {
   LightningIcon,
   ListChecksIcon,
   PaperPlaneTiltIcon,
+  SpeakerHighIcon,
+  SpeakerSlashIcon,
   UsersThreeIcon,
   VinylRecordIcon,
   WarningCircleIcon,
@@ -20,6 +22,7 @@ import {
   type FormEvent,
   type SetStateAction,
 } from "react";
+import type { AudioSettings } from "../../audio/soundEngine";
 import { Button, Dialog, Feedback, StatusBadge } from "../../components";
 import {
   selectTeammates,
@@ -507,9 +510,13 @@ export function EndMonthConfirmDialog({
 
 export function SettingsDialog({
   game,
+  audioSettings,
   feedbackDraft,
   feedbackStatus,
   saveMessage,
+  onToggleMute,
+  onVolumeChange,
+  onPreviewSound,
   onFeedbackDraftChange,
   onFeedbackStatusChange,
   onSave,
@@ -517,9 +524,13 @@ export function SettingsDialog({
   onClose,
 }: {
   game: GameState;
+  audioSettings?: AudioSettings;
   feedbackDraft: GameFeedbackDraft;
   feedbackStatus: GameFeedbackStatus;
   saveMessage: string | null;
+  onToggleMute?: () => void;
+  onVolumeChange?: (volume: number) => void;
+  onPreviewSound?: () => void;
   onFeedbackDraftChange: Dispatch<SetStateAction<GameFeedbackDraft>>;
   onFeedbackStatusChange: Dispatch<SetStateAction<GameFeedbackStatus>>;
   onSave: () => void;
@@ -528,6 +539,7 @@ export function SettingsDialog({
 }) {
   const [confirmingEnd, setConfirmingEnd] = useState(false);
   const [feedbackWebsite, setFeedbackWebsite] = useState("");
+  const audioVolumeId = useId();
   const feedbackCategoryId = useId();
   const feedbackMessageId = useId();
   const feedbackHelperId = useId();
@@ -663,6 +675,66 @@ export function SettingsDialog({
       closeLabel="关闭设置"
     >
       <div className="ws-settings-list" data-genre={game.band.genre}>
+        {audioSettings && onToggleMute && (
+          <section className="ws-settings-item ws-settings-item--audio">
+            <span className="ws-settings-item__icon" aria-hidden="true">
+              {audioSettings.muted ? (
+                <SpeakerSlashIcon size={22} weight="duotone" />
+              ) : (
+                <SpeakerHighIcon size={22} weight="duotone" />
+              )}
+            </span>
+            <div className="ws-settings-item__copy">
+              <h3>音效设置</h3>
+              <p>控制排练、演出结算与界面操作的内置合成器音效。</p>
+              {onVolumeChange && (
+                <div className="ws-settings-audio-control">
+                  <label htmlFor={audioVolumeId}>音量</label>
+                  <input
+                    id={audioVolumeId}
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={
+                      audioSettings.muted
+                        ? 0
+                        : Math.round(audioSettings.volume * 100)
+                    }
+                    aria-label="音效音量"
+                    onChange={(event) => {
+                      onVolumeChange(Number(event.target.value) / 100);
+                    }}
+                    onPointerUp={() => onPreviewSound?.()}
+                    onKeyUp={() => onPreviewSound?.()}
+                  />
+                  <span className="bb-mono-number">
+                    {audioSettings.muted
+                      ? "已静音"
+                      : `${Math.round(audioSettings.volume * 100)}%`}
+                  </span>
+                </div>
+              )}
+            </div>
+            <Button
+              className="ws-settings-item__action"
+              variant={audioSettings.muted ? "secondary" : "ghost"}
+              size="sm"
+              aria-pressed={audioSettings.muted}
+              icon={
+                audioSettings.muted ? (
+                  <SpeakerSlashIcon size={16} weight="bold" aria-hidden="true" />
+                ) : (
+                  <SpeakerHighIcon size={16} weight="bold" aria-hidden="true" />
+                )
+              }
+              onClick={onToggleMute}
+            >
+              {audioSettings.muted ? "取消静音" : "静音"}
+            </Button>
+          </section>
+        )}
+
         <section className="ws-settings-item ws-settings-item--feedback">
           <span className="ws-settings-item__icon" aria-hidden="true">
             <ChatsCircleIcon size={22} weight="duotone" />
