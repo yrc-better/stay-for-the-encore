@@ -182,6 +182,24 @@ export type EventEffect =
       operation: "add" | "remove";
       tag: string;
       target?: EventEffectTarget;
+    }
+  | {
+      type: "albumQuality";
+      delta: 0.5 | -0.5;
+    }
+  | {
+      type: "bandModifier";
+      field:
+        | "conflictPenalty"
+        | "temporaryTeamBonus"
+        | "socialContacts"
+        | "albumInspirationBonus";
+      amount: number;
+    }
+  | {
+      type: "triggerSpecialEnding";
+      title: string;
+      summary: string;
     };
 
 export interface EventOutcome {
@@ -207,6 +225,7 @@ export interface EventContent {
   pool: EventPool;
   title: string;
   text: string;
+  weight?: number;
   genres?: readonly GenreId[];
   minMonth?: number;
   maxMonth?: number;
