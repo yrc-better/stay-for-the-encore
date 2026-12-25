@@ -21,6 +21,7 @@
     color var(--bb-duration-fast) ease,
     background-color var(--bb-duration-fast) ease,
     border-color var(--bb-duration-fast) ease,
+    box-shadow var(--bb-duration-fast) ease,
     transform var(--bb-duration-fast) var(--bb-ease-out);
 }
 
@@ -49,6 +50,9 @@
 .bb-button[data-variant="primary"]:hover:not(:disabled) {
   background: var(--bb-color-accent-hover);
   border-color: var(--bb-color-accent-hover);
+  box-shadow:
+    var(--bb-shadow-inset),
+    0 6px 18px var(--bb-color-accent-glow);
 }
 
 .bb-button[data-variant="secondary"] {
@@ -131,21 +135,55 @@
   }
 }
 
+/* Backstage Panel with tactile flight-case edge sheen and genre cues */
 .bb-panel {
   position: relative;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--bb-color-border);
+  border: 1px var(--bb-panel-border-style, solid) var(--bb-color-border);
   border-radius: var(--bb-radius-panel);
   background:
-    linear-gradient(180deg, rgb(255 255 255 / 2%), transparent 3.5rem),
+    var(--bb-panel-sheen),
+    linear-gradient(180deg, transparent 78%, rgb(0 0 0 / 16%)),
     var(--bb-color-surface);
-  box-shadow: var(--bb-shadow-panel), var(--bb-shadow-inset);
+  box-shadow:
+    var(--bb-shadow-panel),
+    var(--bb-shadow-inset),
+    var(--bb-panel-ring);
+  transition:
+    border-color var(--bb-duration-normal) ease,
+    box-shadow var(--bb-duration-normal) ease;
+}
+
+/* Subtle top specular bevel simulating metal rack / flightcase trim */
+.bb-panel::after {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  pointer-events: none;
+  content: "";
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(255 242 224 / 10%) 24%,
+    rgb(255 242 224 / 14%) 50%,
+    rgb(255 242 224 / 10%) 76%,
+    transparent
+  );
 }
 
 .bb-panel[data-variant="inset"] {
-  background: var(--bb-color-surface-inset);
-  box-shadow: inset 0 1px 5px rgb(0 0 0 / 24%);
+  background:
+    linear-gradient(180deg, rgb(0 0 0 / 16%), transparent 2.5rem),
+    var(--bb-color-surface-inset);
+  box-shadow:
+    inset 0 2px 6px rgb(0 0 0 / 36%),
+    inset 0 -1px 0 rgb(255 242 224 / 4%);
+}
+
+.bb-panel[data-variant="inset"]::after,
+.bb-panel[data-variant="flat"]::after {
+  display: none;
 }
 
 .bb-panel[data-variant="flat"] {
@@ -156,9 +194,37 @@
 .bb-panel[data-accent="true"]::before {
   position: absolute;
   inset: 0 auto 0 0;
+  z-index: 1;
   width: 3px;
   content: "";
-  background: var(--bb-color-accent);
+  background: var(--bb-panel-accent-stripe, var(--bb-color-accent));
+}
+
+/* Optional backstage gaffer-tape corner badge */
+.bb-panel[data-tape="true"]::after {
+  inset: -0.35rem 1.15rem auto auto;
+  z-index: 2;
+  width: 3.1rem;
+  height: 0.95rem;
+  border: 1px solid rgb(255 246 232 / 14%);
+  background: var(--bb-panel-tape-bg);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 32%);
+  transform: rotate(3.5deg);
+}
+
+/* Genre-specific panel surface personality */
+[data-genre="indie"] .bb-panel:not([data-variant="flat"]) {
+  outline: 1px dashed rgb(243 236 226 / 7%);
+  outline-offset: -5px;
+}
+
+[data-genre="punk"] .bb-panel[data-accent="true"]::before {
+  width: 5px;
+}
+
+[data-genre="metal"] .bb-panel:not([data-variant="flat"]) {
+  outline: 1px solid rgb(166 178 192 / 14%);
+  outline-offset: -4px;
 }
 
 .bb-panel__header {
@@ -168,7 +234,8 @@
   justify-content: space-between;
   gap: var(--bb-space-4);
   padding: var(--bb-space-5) var(--bb-space-5) var(--bb-space-4);
-  border-bottom: 1px solid var(--bb-color-border);
+  border-bottom: 1px var(--bb-panel-header-border-style, solid)
+    var(--bb-color-border);
 }
 
 .bb-panel__heading {
@@ -189,8 +256,9 @@
 .bb-panel__title {
   margin: 0;
   color: var(--bb-color-text);
-  font-size: 1rem;
-  font-weight: 750;
+  font-family: var(--bb-font-display);
+  font-size: 1.04rem;
+  font-weight: 700;
   line-height: 1.35;
 }
 
@@ -210,9 +278,10 @@
 .bb-panel__footer {
   padding: var(--bb-space-4) var(--bb-space-5);
   border-top: 1px solid var(--bb-color-border);
-  background: rgb(10 13 16 / 28%);
+  background: rgb(12 9 8 / 42%);
 }
 
+/* Studio LED-bar AttributeMeter */
 .bb-attribute {
   display: grid;
   min-width: 0;
@@ -244,48 +313,90 @@
   font-size: 0.78rem;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
+  transition: color var(--bb-duration-normal) ease;
 }
 
 .bb-attribute__track {
   position: relative;
-  height: 0.4rem;
+  height: 0.5rem;
   overflow: hidden;
   border: 1px solid var(--bb-color-border);
-  border-radius: var(--bb-radius-pill);
-  background: var(--bb-color-surface-inset);
+  border-radius: 0.2rem;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgb(255 242 224 / 4.5%) 0,
+      rgb(255 242 224 / 4.5%) var(--bb-led-segment),
+      transparent var(--bb-led-segment),
+      transparent calc(var(--bb-led-segment) + var(--bb-led-gap))
+    ),
+    var(--bb-color-surface-inset);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 52%);
+}
+
+/* Crisp vertical LED segment dividers overlaid across lit and unlit cells */
+.bb-attribute__track::after {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  content: "";
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0,
+    transparent var(--bb-led-segment),
+    rgb(14 11 10 / 84%) var(--bb-led-segment),
+    rgb(14 11 10 / 84%) calc(var(--bb-led-segment) + var(--bb-led-gap))
+  );
 }
 
 .bb-attribute__fill {
   position: absolute;
   inset: 0;
-  border-radius: inherit;
-  background: var(--bb-meter-color, var(--bb-color-accent));
+  z-index: 1;
+  border-radius: 1px;
+  background:
+    linear-gradient(
+      180deg,
+      rgb(255 255 255 / 24%) 0%,
+      transparent 48%,
+      rgb(0 0 0 / 18%) 100%
+    ),
+    var(--bb-meter-color, var(--bb-color-accent));
+  box-shadow: 0 0 10px var(--bb-meter-glow, var(--bb-color-accent-glow));
   transform: scaleX(var(--bb-meter-ratio, 0));
   transform-origin: left center;
-  transition: transform var(--bb-duration-normal) var(--bb-ease-out);
+  transition:
+    transform 320ms var(--bb-ease-out),
+    background-color var(--bb-duration-normal) ease,
+    filter var(--bb-duration-normal) ease;
 }
 
 .bb-attribute__fill::after {
   position: absolute;
   inset: 0;
   content: "";
-  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 20%));
+  background: linear-gradient(90deg, transparent 72%, rgb(255 250 240 / 34%));
 }
 
 .bb-attribute[data-tone="positive"] {
   --bb-meter-color: var(--bb-color-positive);
+  --bb-meter-glow: rgb(110 191 139 / 32%);
 }
 
 .bb-attribute[data-tone="warning"] {
   --bb-meter-color: var(--bb-color-warning);
+  --bb-meter-glow: rgb(224 179 84 / 32%);
 }
 
 .bb-attribute[data-tone="danger"] {
   --bb-meter-color: var(--bb-color-negative);
+  --bb-meter-glow: rgb(220 114 106 / 34%);
 }
 
 .bb-attribute[data-tone="neutral"] {
   --bb-meter-color: var(--bb-color-text-subtle);
+  --bb-meter-glow: rgb(148 135 121 / 20%);
 }
 
 .bb-attribute[data-size="compact"] {
@@ -293,7 +404,41 @@
 }
 
 .bb-attribute[data-size="compact"] .bb-attribute__track {
-  height: 0.3rem;
+  height: 0.36rem;
+}
+
+.bb-attribute[data-changed="up"] .bb-attribute__fill {
+  animation: bb-meter-flash-up 520ms var(--bb-ease-out);
+}
+
+.bb-attribute[data-changed="down"] .bb-attribute__fill {
+  animation: bb-meter-flash-down 520ms var(--bb-ease-out);
+}
+
+.bb-attribute[data-changed="up"] .bb-attribute__value {
+  color: var(--bb-color-positive);
+}
+
+.bb-attribute[data-changed="down"] .bb-attribute__value {
+  color: var(--bb-color-negative);
+}
+
+@keyframes bb-meter-flash-up {
+  0% {
+    filter: brightness(1.45);
+  }
+  100% {
+    filter: brightness(1);
+  }
+}
+
+@keyframes bb-meter-flash-down {
+  0% {
+    filter: brightness(0.75) saturate(1.3);
+  }
+  100% {
+    filter: brightness(1) saturate(1);
+  }
 }
 
 .bb-attribute__description {
@@ -301,6 +446,93 @@
   color: var(--bb-color-text-subtle);
   font-size: 0.72rem;
   line-height: 1.45;
+}
+
+/* Stat & currency delta badges */
+.bb-delta-badge,
+.bb-delta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  padding: 0.14rem 0.44rem;
+  border: 1px solid var(--bb-color-border);
+  border-radius: var(--bb-radius-control);
+  color: var(--bb-color-text-muted);
+  background: rgb(14 10 8 / 74%);
+  font-family: var(--bb-font-mono);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  animation: bb-delta-pop 280ms var(--bb-ease-out) both;
+}
+
+.bb-delta-badge[data-size="sm"],
+.bb-delta[data-size="sm"] {
+  padding: 0.08rem 0.34rem;
+  font-size: 0.65rem;
+}
+
+.bb-delta-badge[data-direction="up"],
+.bb-delta[data-direction="up"],
+.bb-delta-badge--up {
+  color: var(--bb-color-positive);
+  border-color: var(--bb-color-positive-border);
+  background: var(--bb-color-positive-soft);
+}
+
+.bb-delta-badge[data-direction="down"],
+.bb-delta[data-direction="down"],
+.bb-delta-badge--down {
+  color: var(--bb-color-negative);
+  border-color: var(--bb-color-negative-border);
+  background: var(--bb-color-negative-soft);
+}
+
+.bb-delta-badge[data-direction="neutral"],
+.bb-delta[data-direction="neutral"],
+.bb-delta-badge--neutral {
+  color: var(--bb-color-text-muted);
+  border-color: var(--bb-color-border);
+  background: var(--bb-color-surface-inset);
+}
+
+.bb-delta-badge[data-floating="true"],
+.bb-delta[data-floating="true"] {
+  pointer-events: none;
+  box-shadow: 0 6px 16px rgb(4 2 1 / 48%);
+  animation: bb-delta-float 1.35s var(--bb-ease-out) forwards;
+}
+
+@keyframes bb-delta-pop {
+  from {
+    opacity: 0;
+    transform: translateY(3px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes bb-delta-float {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.94);
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.98);
+  }
 }
 
 .bb-status {
@@ -363,7 +595,7 @@
   place-items: center;
   padding: clamp(1rem, 4vw, 3rem);
   overflow-y: auto;
-  background: rgb(4 7 10 / 76%);
+  background: rgb(8 6 5 / 78%);
   backdrop-filter: blur(6px);
   animation: bb-overlay-in var(--bb-duration-normal) ease both;
 }
@@ -378,7 +610,7 @@
   border: 1px solid var(--bb-color-border-strong);
   border-radius: var(--bb-radius-panel);
   background:
-    linear-gradient(180deg, rgb(255 255 255 / 2.5%), transparent 4rem),
+    var(--bb-panel-sheen),
     var(--bb-color-surface);
   box-shadow: var(--bb-shadow-overlay), var(--bb-shadow-inset);
   animation: bb-dialog-in var(--bb-duration-normal) var(--bb-ease-out) both;
@@ -407,7 +639,8 @@
 
 .bb-dialog__title {
   margin: 0;
-  font-size: 1.05rem;
+  font-family: var(--bb-font-display);
+  font-size: 1.08rem;
   line-height: 1.4;
 }
 
@@ -494,15 +727,15 @@
   place-items: center;
   color: var(--bb-portrait-foreground, var(--bb-color-accent-hover));
   background:
-    linear-gradient(135deg, rgb(255 255 255 / 5%), transparent),
+    linear-gradient(135deg, rgb(255 244 230 / 5%), transparent),
     var(
       --bb-portrait-background,
       repeating-linear-gradient(
         -45deg,
         transparent 0,
         transparent 8px,
-        rgb(255 255 255 / 2%) 8px,
-        rgb(255 255 255 / 2%) 9px
+        rgb(255 244 230 / 2.5%) 8px,
+        rgb(255 244 230 / 2.5%) 9px
       )
     );
   font-family: var(--bb-font-mono);
@@ -520,7 +753,7 @@
   border: 2px solid var(--bb-color-surface);
   border-radius: 50%;
   background: var(--bb-color-text-subtle);
-  box-shadow: 0 1px 4px rgb(0 0 0 / 40%);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 45%);
 }
 
 .bb-portrait__marker[data-tone="positive"] {
@@ -615,7 +848,7 @@
   padding: 0.3rem 0.45rem;
   border-radius: 0.35rem;
   color: var(--bb-color-text-muted);
-  background: rgb(8 11 14 / 40%);
+  background: rgb(14 10 8 / 48%);
   font-size: 0.72rem;
 }
 
@@ -715,7 +948,7 @@
 
 .bb-tabs__tab:hover:not(:disabled) {
   color: var(--bb-color-text-muted);
-  background: rgb(255 255 255 / 2%);
+  background: rgb(255 244 230 / 3%);
 }
 
 .bb-tabs__tab[aria-selected="true"] {
@@ -772,10 +1005,11 @@
 
 @media (prefers-reduced-transparency: reduce) {
   .bb-dialog-overlay {
-    background: rgb(4 7 10 / 94%);
+    background: rgb(8 6 5 / 94%);
     backdrop-filter: none;
   }
 }
+
 .bb-artwork {
   position: relative;
   display: block;
@@ -783,7 +1017,11 @@
   overflow: hidden;
   color: var(--bb-color-text-subtle);
   background:
-    radial-gradient(circle at 70% 20%, var(--bb-color-accent-soft), transparent 55%),
+    radial-gradient(
+      circle at 70% 20%,
+      var(--bb-color-accent-soft),
+      transparent 55%
+    ),
     var(--bb-color-surface-inset);
 }
 

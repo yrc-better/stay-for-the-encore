@@ -5,5 +5,6 @@ export * from "./Dialog";
 export * from "./Feedback";
 export * from "./Panel";
 export * from "./PortraitPlaceholder";
+export * from "./ProceduralAlbumCover";
 export * from "./StatusBadge";
 export * from "./Tabs";
