@@ -255,6 +255,63 @@
   gap: 0.5rem;
 }
 
+.ws-band-pulse-line {
+  display: flex;
+  min-width: 0;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.3rem;
+  overflow: hidden;
+  padding-top: 0.35rem;
+  border-top: 1px dashed var(--bb-color-border);
+}
+
+.ws-band-pulse-pill {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.14rem 0.36rem;
+  border: 1px solid var(--bb-color-border);
+  border-radius: var(--bb-radius-pill);
+  color: var(--bb-color-text-muted);
+  background: var(--bb-color-surface-inset);
+  font-size: 0.61rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.ws-band-pulse-pill svg {
+  flex: 0 0 auto;
+  color: var(--bb-color-accent-hover);
+}
+
+.ws-band-pulse-pill strong {
+  color: var(--bb-color-text);
+  font-weight: 800;
+}
+
+.ws-band-pulse-pill[data-tone="accent"] {
+  border-color: var(--bb-color-accent-border);
+  color: var(--bb-color-accent-hover);
+  background: var(--bb-color-accent-soft);
+}
+
+.ws-band-pulse-pill[data-tone="accent"] strong {
+  color: var(--bb-color-accent-hover);
+}
+
+.ws-band-pulse-pill[data-tone="danger"] {
+  border-color: var(--bb-color-negative-border);
+  color: var(--bb-color-negative);
+  background: var(--bb-color-negative-soft);
+}
+
+.ws-band-pulse-pill[data-tone="danger"] svg,
+.ws-band-pulse-pill[data-tone="danger"] strong {
+  color: var(--bb-color-negative);
+}
+
 .ws-attribute-row {
   min-width: 0;
 }
@@ -508,49 +565,58 @@
 
 @media (max-height: 840px) and (min-width: 1081px) {
   .ws-band-rail {
-    gap: 0.45rem;
+    gap: 0.38rem;
   }
 
   .ws-band-rail .bb-panel__header {
-    padding: 0.48rem var(--bb-space-4);
+    padding: 0.42rem var(--bb-space-4);
   }
 
   .ws-band-rail__profile-body {
-    gap: 0.45rem;
-    padding: 0.48rem var(--bb-space-4) 0.55rem;
+    gap: 0.38rem;
+    padding: 0.42rem var(--bb-space-4) 0.48rem;
   }
 
   .ws-funds-card {
-    padding: 0.42rem 0.65rem;
+    padding: 0.36rem 0.6rem;
   }
 
   .ws-attribute-list {
-    gap: 0.34rem;
+    gap: 0.28rem;
+  }
+
+  .ws-band-pulse-line {
+    padding-top: 0.24rem;
+  }
+
+  .ws-band-pulse-pill {
+    padding: 0.1rem 0.3rem;
+    font-size: 0.58rem;
   }
 
   .ws-roster-pulse {
-    gap: 0.32rem;
-    padding: 0.5rem 0.62rem;
+    gap: 0.26rem;
+    padding: 0.44rem 0.58rem;
   }
 
   .ws-roster-pulse__list {
-    gap: 0.22rem;
+    gap: 0.18rem;
   }
 
   .ws-roster-pulse__member {
-    padding: 0.24rem 0.4rem;
+    padding: 0.2rem 0.36rem;
   }
 
   .ws-roster-pulse__member .bb-portrait[data-size="sm"] {
-    --bb-portrait-size: 1.85rem;
+    --bb-portrait-size: 1.75rem;
   }
 
   .ws-rail-footer {
-    gap: 0.35rem;
+    gap: 0.3rem;
   }
 
   .ws-gear-strip {
-    padding: 0.35rem 0.45rem;
+    padding: 0.3rem 0.42rem;
   }
 }
 
@@ -829,7 +895,102 @@
   padding-top: 0.25rem;
 }
 
-/* ── Members Panel (Prominent Protagonist 5-Stat Hero + 4 Teammates) ── */
+/* ── Members Panel (Band Chemistry + Protagonist 5-Stat Hero + 4 Teammates) ── */
+
+.ws-chemistry-strip {
+  display: grid;
+  gap: var(--bb-space-3);
+  padding: var(--bb-space-4);
+  border: 1px solid var(--bb-color-accent-border);
+  border-radius: var(--bb-radius-panel);
+  background:
+    linear-gradient(
+      140deg,
+      color-mix(in srgb, var(--bb-color-accent-soft) 68%, transparent),
+      transparent 55%
+    ),
+    var(--bb-color-surface);
+  box-shadow: var(--bb-shadow-inset);
+}
+
+.ws-chemistry-strip__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bb-space-2);
+}
+
+.ws-chemistry-strip__header h3 {
+  margin: 0;
+  font-family: var(--bb-font-display, var(--bb-font-sans));
+  font-size: 1rem;
+}
+
+.ws-chemistry-strip__empty {
+  margin: 0;
+  color: var(--bb-color-text-subtle);
+  font-size: 0.74rem;
+}
+
+.ws-chemistry-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16.5rem, 1fr));
+  gap: var(--bb-space-3);
+}
+
+.ws-chemistry-card {
+  display: grid;
+  gap: 0.45rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--bb-color-border-strong);
+  border-radius: var(--bb-radius-control);
+  background: var(--bb-color-surface-inset);
+}
+
+.ws-chemistry-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.ws-chemistry-card__head h4 {
+  margin: 0;
+  color: var(--bb-color-accent-hover);
+  font-size: 0.88rem;
+}
+
+.ws-chemistry-card__triggers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.ws-chemistry-card p {
+  margin: 0;
+  color: var(--bb-color-text-muted);
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+.ws-chemistry-card__bonuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.ws-chemistry-card__bonuses span {
+  padding: 0.16rem 0.45rem;
+  border: 1px solid var(--bb-color-positive-border);
+  border-radius: var(--bb-radius-pill);
+  color: var(--bb-color-positive);
+  background: var(--bb-color-positive-soft);
+  font-family: var(--bb-font-mono);
+  font-size: 0.64rem;
+  font-weight: 750;
+}
 
 .ws-player-hero {
   display: grid;
@@ -1174,6 +1335,18 @@
   font-size: 1.12rem;
 }
 
+.ws-album-meta-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bb-space-2);
+  margin-top: var(--bb-space-2);
+}
+
+.ws-empty-state .bb-status {
+  margin-top: var(--bb-space-3);
+}
+
 .ws-stars {
   display: inline-flex;
   align-items: center;
@@ -1248,9 +1421,9 @@
 .ws-discography article {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--bb-space-3);
-  padding: var(--bb-space-3) 0;
+  align-items: start;
+  gap: var(--bb-space-4);
+  padding: var(--bb-space-4) 0;
   border-bottom: 1px solid var(--bb-color-border);
 }
 
@@ -1258,9 +1431,86 @@
   border-bottom: 0;
 }
 
+.ws-discography-item__main {
+  display: grid;
+  min-width: 0;
+  gap: 0.38rem;
+}
+
+.ws-discography-item__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
 .ws-discography h3 {
-  margin: 0 0 0.24rem;
-  font-size: 0.88rem;
+  margin: 0;
+  font-family: var(--bb-font-display, var(--bb-font-sans));
+  font-size: 0.96rem;
+}
+
+.ws-critic-score {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.45rem;
+  border: 1px solid var(--bb-color-warning-border);
+  border-radius: var(--bb-radius-pill);
+  color: var(--bb-color-warning);
+  background: var(--bb-color-warning-soft);
+  font-size: 0.66rem;
+  font-weight: 800;
+}
+
+.ws-discography-item__sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--bb-color-text-subtle);
+  font-size: 0.68rem;
+}
+
+.ws-discography-item__blurb {
+  margin: 0.1rem 0 0;
+  padding-left: 0.6rem;
+  border-left: 2px solid var(--bb-color-accent-border);
+  color: var(--bb-color-text-muted);
+  font-size: 0.72rem;
+  font-style: normal;
+  line-height: 1.5;
+}
+
+.ws-discography-item__royalty {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  width: fit-content;
+  margin-top: 0.15rem;
+  padding: 0.22rem 0.55rem;
+  border: 1px solid var(--bb-color-border);
+  border-radius: var(--bb-radius-control);
+  background: var(--bb-color-surface-inset);
+  font-size: 0.66rem;
+}
+
+.ws-discography-item__royalty span {
+  color: var(--bb-color-text-subtle);
+}
+
+.ws-discography-item__royalty strong {
+  color: var(--bb-color-text-muted);
+  font-weight: 750;
+}
+
+.ws-discography-item__royalty[data-active="true"] {
+  border-color: var(--bb-color-positive-border);
+  background: var(--bb-color-positive-soft);
+}
+
+.ws-discography-item__royalty[data-active="true"] strong {
+  color: var(--bb-color-positive);
 }
 
 .ws-discography p {
@@ -1631,9 +1881,26 @@
   text-align: right;
 }
 
+.ws-month-receipt__income {
+  color: var(--bb-color-positive) !important;
+}
+
 .ws-month-receipt__expense,
 .ws-month-receipt__rows dd[data-negative="true"] {
   color: var(--bb-color-negative);
+}
+
+.ws-month-receipt__era {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.36rem 0.55rem;
+  border: 1px solid var(--bb-color-accent-border);
+  border-radius: var(--bb-radius-control);
+  color: var(--bb-color-accent-hover);
+  background: var(--bb-color-accent-soft);
+  font-size: 0.68rem;
+  font-weight: 800;
 }
 
 .ws-month-receipt__note {
@@ -1798,6 +2065,19 @@
 .ws-month-rail__settlement-meta strong {
   color: var(--bb-color-text);
   font-family: var(--bb-font-mono);
+}
+
+.ws-month-rail__tier-cost {
+  display: inline-flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.ws-month-rail__tier-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ws-kbd {
@@ -2544,6 +2824,77 @@
   font-weight: 750;
 }
 
+.ws-direction-fieldset {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.ws-direction-fieldset legend {
+  margin-bottom: var(--bb-space-2);
+  color: var(--bb-color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.ws-direction-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--bb-space-2);
+}
+
+.ws-direction-choice {
+  position: relative;
+  display: grid !important;
+  align-content: start;
+  gap: 0.25rem !important;
+  padding: 0.68rem 0.72rem;
+  border: 1px solid var(--bb-color-border-strong);
+  border-radius: var(--bb-radius-control);
+  background: var(--bb-color-surface-inset);
+  cursor: pointer;
+  transition:
+    border-color var(--bb-duration-fast) ease,
+    background-color var(--bb-duration-fast) ease;
+}
+
+.ws-direction-choice:hover {
+  border-color: var(--bb-color-accent-border);
+}
+
+.ws-direction-choice[data-selected="true"] {
+  border-color: var(--bb-color-accent);
+  background: var(--bb-color-accent-soft);
+}
+
+.ws-direction-choice input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+}
+
+.ws-direction-choice strong {
+  color: var(--bb-color-text);
+  font-size: 0.82rem;
+}
+
+.ws-direction-choice span {
+  color: var(--bb-color-text-muted) !important;
+  font-size: 0.68rem !important;
+  font-weight: 500 !important;
+  line-height: 1.4;
+}
+
+.ws-direction-choice small {
+  color: var(--bb-color-accent-hover);
+  font-size: 0.63rem;
+  line-height: 1.4;
+}
+
 .ws-rules-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2760,7 +3111,9 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .ws-choice-grid {
+  .ws-choice-grid,
+  .ws-direction-grid,
+  .ws-chemistry-grid {
     grid-template-columns: 1fr;
   }
 

@@ -1,7 +1,10 @@
 import {
   GuitarIcon,
+  HandshakeIcon,
   ListChecksIcon,
   MegaphoneIcon,
+  SparkleIcon,
+  WarningCircleIcon,
   WaveformIcon,
 } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
@@ -201,6 +204,42 @@ export function BandLeftRail({
               </div>
             );
           })}
+        </div>
+
+        <div className="ws-band-pulse-line" aria-label="乐队动态脉搏">
+          <span className="ws-band-pulse-pill" title="行业与演艺圈人脉（影响高质量邀约与商业报酬）">
+            <HandshakeIcon size={12} weight="duotone" aria-hidden="true" />
+            <span>人脉</span>
+            <strong className="bb-mono-number">
+              {game.band.socialContacts}
+            </strong>
+          </span>
+          {game.band.albumInspirationBonus > 0 && (
+            <span
+              className="ws-band-pulse-pill"
+              data-tone="accent"
+              title="已蓄积的专辑创作灵感加成"
+            >
+              <SparkleIcon size={12} weight="fill" aria-hidden="true" />
+              <span>专辑灵感</span>
+              <strong className="bb-mono-number">
+                +{game.band.albumInspirationBonus}
+              </strong>
+            </span>
+          )}
+          {game.band.conflictPenalty > 0 && (
+            <span
+              className="ws-band-pulse-pill"
+              data-tone="danger"
+              title="当前队内冲突惩罚（每月自然衰减 1 点，团建可化解）"
+            >
+              <WarningCircleIcon size={12} weight="fill" aria-hidden="true" />
+              <span>冲突惩罚</span>
+              <strong className="bb-mono-number">
+                -{game.band.conflictPenalty}
+              </strong>
+            </span>
+          )}
         </div>
       </Panel>
 

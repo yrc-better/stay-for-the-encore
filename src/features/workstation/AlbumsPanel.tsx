@@ -1,4 +1,4 @@
-import { CheckIcon, VinylRecordIcon } from "@phosphor-icons/react";
+import { CheckIcon, SparkleIcon, VinylRecordIcon } from "@phosphor-icons/react";
 import type { CSSProperties, ReactNode } from "react";
 import {
   Button,
@@ -6,11 +6,14 @@ import {
   Panel,
   ProceduralAlbumCover,
   PROCEDURAL_ALBUM_COVER_TEMPLATES,
+  StatusBadge,
   formatAlbumCoverId,
 } from "../../components";
 import { NAME_SUGGESTIONS } from "../../data/nameSuggestions";
-import type { GameState, Genre } from "../../domain";
+import type { AlbumDirection, GameState, Genre } from "../../domain";
 import {
+  ALBUM_DIRECTION_LABELS,
+  ALBUM_DIRECTION_OPTIONS,
   actionIsDisabled,
   albumPhase,
   formatCurrency,
@@ -67,8 +70,16 @@ function AlbumProgress({
         <VinylRecordIcon size={38} weight="duotone" aria-hidden="true" />
         <h3>还没有正在制作的专辑</h3>
         <p>
-          第一次执行“制作专辑”时，会自动建立一张新专辑并推进10%或20%的进度。
+          第一次执行“制作专辑”时，可确定制作方向并自动建立新专辑，推进 10% 或 20% 的进度。
         </p>
+        {game.band.albumInspirationBonus > 0 && (
+          <StatusBadge
+            tone="accent"
+            icon={<SparkleIcon size={14} weight="fill" aria-hidden="true" />}
+          >
+            已蓄积专辑灵感 +{game.band.albumInspirationBonus}（将在 40% 创作节点生效）
+          </StatusBadge>
+        )}
       </div>
     );
   }
@@ -109,6 +120,28 @@ function AlbumProgress({
             <h3>{album.workingTitle}</h3>
           </div>
           {renderStars(album.quality)}
+        </div>
+        <div className="ws-album-meta-pills">
+          <StatusBadge tone="accent" showIcon={false}>
+            方向：{ALBUM_DIRECTION_LABELS[album.direction]}
+          </StatusBadge>
+          {album.eventQualityDelta !== 0 && (
+            <StatusBadge
+              tone={album.eventQualityDelta > 0 ? "positive" : "danger"}
+              showIcon={false}
+            >
+              事件质量 {album.eventQualityDelta > 0 ? "+" : ""}
+              {album.eventQualityDelta} 星
+            </StatusBadge>
+          )}
+          {game.band.albumInspirationBonus > 0 && (
+            <StatusBadge
+              tone="positive"
+              icon={<SparkleIcon size={13} weight="fill" aria-hidden="true" />}
+            >
+              专辑灵感 +{game.band.albumInspirationBonus}
+            </StatusBadge>
+          )}
         </div>
         <div
           className="ws-progress"
@@ -211,7 +244,7 @@ export function AlbumsPanel({
               const releaseLabel = `Y${String(releaseYear).padStart(2, "0")} · LP${String(catalogNumber).padStart(2, "0")}`;
 
               return (
-                <article key={album.id}>
+                <article key={album.id} className="ws-discography-item">
                   {coverRenderer({
                     title: album.title,
                     bandName: game.band.name,
@@ -221,10 +254,39 @@ export function AlbumsPanel({
                     showVinylSleeve: true,
                     className: "ws-album-vinyl ws-album-vinyl--released",
                   })}
-                  <div>
-                    <h3>{album.title}</h3>
-                    {renderStars(album.quality)}
-                    <p>第 {album.releasedInMonth} 个月发行</p>
+                  <div className="ws-discography-item__main">
+                    <div className="ws-discography-item__head">
+                      <h3>{album.title}</h3>
+                      <StatusBadge tone="accent" showIcon={false}>
+                        {ALBUM_DIRECTION_LABELS[album.direction]}
+                      </StatusBadge>
+                      <span
+                        className="ws-critic-score bb-mono-number"
+                        aria-label={`媒体评分 ${album.criticScore.toFixed(1)} 分，满分 10 分`}
+                      >
+                        媒体评分 {album.criticScore.toFixed(1)} / 10
+                      </span>
+                    </div>
+                    <div className="ws-discography-item__sub">
+                      {renderStars(album.quality)}
+                      <span>第 {album.releasedInMonth} 个月发行</span>
+                    </div>
+                    {album.criticBlurb && (
+                      <blockquote className="ws-discography-item__blurb">
+                        “{album.criticBlurb}”
+                      </blockquote>
+                    )}
+                    <div
+                      className="ws-discography-item__royalty"
+                      data-active={album.royaltyMonthsRemaining > 0}
+                    >
+                      <span>流媒体长尾版税</span>
+                      <strong className="bb-mono-number">
+                        {album.royaltyMonthsRemaining > 0
+                          ? `剩余 ${album.royaltyMonthsRemaining} 个月 · 累计 ${formatCurrency(album.totalRoyalties)}`
+                          : `长尾期已结束 · 累计 ${formatCurrency(album.totalRoyalties)}`}
+                      </strong>
+                    </div>
                   </div>
                   <dl>
                     <div>
@@ -250,8 +312,10 @@ export interface AlbumDialogProps {
   game: GameState;
   title: string;
   coverId: string;
+  direction: AlbumDirection;
   onTitleChange: (title: string) => void;
   onCoverChange: (coverId: string) => void;
+  onDirectionChange: (direction: AlbumDirection) => void;
   onClose: () => void;
   onProduce: (mode: "normal" | "concentrated" | "release") => void;
   renderAlbumCover?: AlbumCoverRenderer;
@@ -261,8 +325,10 @@ export function AlbumDialog({
   game,
   title,
   coverId,
+  direction,
   onTitleChange,
   onCoverChange,
+  onDirectionChange,
   onClose,
   onProduce,
   renderAlbumCover,
@@ -270,6 +336,10 @@ export function AlbumDialog({
   const album = game.activeAlbum;
   const readyToRelease = album?.progress === 100;
   const recording = (album?.progress ?? 0) >= 70;
+  const costMultiplier = game.activeContract?.productionCostMultiplier ?? 1;
+  const normalRecordingFee = Math.round(3_000 * costMultiplier);
+  const concentratedRecordingFee = Math.round(6_000 * costMultiplier);
+  const releaseFee = Math.round(5_000 * costMultiplier);
   const suggestions = NAME_SUGGESTIONS[game.band.genre].albumNames.slice(0, 4);
   const coverRenderer = renderAlbumCover ?? DefaultProceduralAlbumCover;
   const releaseLabel = `Y${String(game.calendar.year).padStart(2, "0")} · LP${String(game.releasedAlbums.length + 1).padStart(2, "0")}`;
@@ -345,8 +415,11 @@ export function AlbumDialog({
             </div>
           </fieldset>
           <div className="ws-release-preview">
-            <span>最终质量 {renderStars(album.quality)}</span>
-            <span>发行费用 {formatCurrency(5_000)}</span>
+            <span>
+              最终质量 {renderStars(album.quality)} ·{" "}
+              {ALBUM_DIRECTION_LABELS[album.direction]}
+            </span>
+            <span>发行费用 {formatCurrency(releaseFee)}</span>
           </div>
           <div className="ws-dialog-actions">
             <Button variant="ghost" onClick={onClose}>
@@ -355,7 +428,7 @@ export function AlbumDialog({
             <Button
               variant="primary"
               onClick={() => onProduce("release")}
-              disabled={!title.trim() || !coverId || game.band.funds < 5_000}
+              disabled={!title.trim() || !coverId || game.band.funds < releaseFee}
             >
               正式发行
             </Button>
@@ -364,22 +437,48 @@ export function AlbumDialog({
       ) : (
         <div className="ws-production-options">
           {!album && (
-            <label>
-              <span>工作名称</span>
-              <input
-                value={title}
-                maxLength={24}
-                onChange={(event) => onTitleChange(event.target.value)}
-                placeholder="未命名专辑"
-              />
-            </label>
+            <>
+              <label>
+                <span>工作名称</span>
+                <input
+                  value={title}
+                  maxLength={24}
+                  onChange={(event) => onTitleChange(event.target.value)}
+                  placeholder="未命名专辑"
+                />
+              </label>
+
+              <fieldset className="ws-direction-fieldset">
+                <legend>制作方向</legend>
+                <div className="ws-direction-grid">
+                  {ALBUM_DIRECTION_OPTIONS.map((option) => (
+                    <label
+                      key={option.id}
+                      className="ws-direction-choice"
+                      data-selected={direction === option.id}
+                    >
+                      <input
+                        type="radio"
+                        name="album-direction"
+                        value={option.id}
+                        checked={direction === option.id}
+                        onChange={() => onDirectionChange(option.id)}
+                      />
+                      <strong>{option.label}</strong>
+                      <span>{option.tagline}</span>
+                      <small>{option.effectNote}</small>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            </>
           )}
           <button
             type="button"
             onClick={() => onProduce("normal")}
             disabled={
               game.month.actionPointsRemaining < 1 ||
-              (recording && game.band.funds < 3_000)
+              (recording && game.band.funds < normalRecordingFee)
             }
           >
             <span>
@@ -388,7 +487,7 @@ export function AlbumDialog({
             </span>
             <span>
               1 AP
-              {recording ? ` + ${formatCurrency(3_000)}` : ""}
+              {recording ? ` + ${formatCurrency(normalRecordingFee)}` : ""}
             </span>
           </button>
           <button
@@ -396,7 +495,7 @@ export function AlbumDialog({
             onClick={() => onProduce("concentrated")}
             disabled={
               game.month.actionPointsRemaining < 2 ||
-              (recording && game.band.funds < 6_000)
+              (recording && game.band.funds < concentratedRecordingFee)
             }
           >
             <span>
@@ -405,7 +504,7 @@ export function AlbumDialog({
             </span>
             <span>
               2 AP
-              {recording ? ` + ${formatCurrency(6_000)}` : ""}
+              {recording ? ` + ${formatCurrency(concentratedRecordingFee)}` : ""}
             </span>
           </button>
         </div>

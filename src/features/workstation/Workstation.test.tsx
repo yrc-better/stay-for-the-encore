@@ -465,9 +465,10 @@ describe("后台工作站", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("演出完成后弹出剧情并展示全部成员变化", async () => {
+  it("完整走通 3 步 Encore 互动演出弹窗并在回到后台后写入实时动态", async () => {
     const user = userEvent.setup();
-    render(<Workstation />);
+    const onPlaySound = vi.fn();
+    render(<Workstation onPlaySound={onPlaySound} />);
 
     await user.click(screen.getByRole("tab", { name: "演出" }));
     const performanceButton = screen.getAllByRole("button", {
@@ -475,23 +476,120 @@ describe("后台工作站", () => {
     })[0];
     await user.click(performanceButton);
 
-    const resultDialog = screen.getByRole("dialog", { name: "演出" });
-    const changes = within(resultDialog).getByRole("list");
-    expect(resultDialog).toHaveTextContent(/小型.*演出/);
-    expect(resultDialog).toHaveTextContent("资金");
-    expect(within(changes).getByText("乐队全员 状态")).toBeInTheDocument();
-    expect(within(changes).getByText("-1级")).toBeInTheDocument();
-    expect(within(changes).queryByText("林遥 状态")).not.toBeInTheDocument();
-    expect(changes.children).toHaveLength(
-      (useGameStore.getState().lastFeedback?.effects.length ?? 0) - 4,
-    );
+    // Step 1: 登台策略（未发专辑时「强推新专曲目」禁用）
+    const liveDialog = screen.getByRole("dialog", { name: /自主演出/ });
+    expect(within(liveDialog).getByText("1 登台策略")).toBeInTheDocument();
+    expect(
+      within(liveDialog).getByRole("button", { name: /强推新专曲目/ }),
+    ).toBeDisabled();
 
     await user.click(
-      within(resultDialog).getByRole("button", { name: "继续本月" }),
+      within(liveDialog).getByRole("button", { name: /稳妥经典歌单/ }),
     );
+    expect(onPlaySound).toHaveBeenCalledWith("rehearsalBeat");
+
+    // Step 2: 现场突发瞬间（带检定属性徽章的 2 个战术选项）
+    const momentSection = within(liveDialog).getByRole("region", {
+      name: "处理现场突发瞬间",
+    });
+    const momentOptions = within(momentSection).getAllByRole("button");
+    expect(momentOptions).toHaveLength(2);
+    expect(momentSection).toHaveTextContent(/(演奏力|舞台力|团魂|设备)检定/);
+
+    await user.click(momentOptions[0]);
+
+    // Step 3: Encore 返场抉择（若未触发事故直接结算）
+    const encoreSection = within(liveDialog).queryByRole("region", {
+      name: "Encore 返场抉择",
+    });
+    if (encoreSection) {
+      expect(
+        within(encoreSection).getByRole("button", { name: /准时谢幕/ }),
+      ).toBeInTheDocument();
+      const encoreButton = within(encoreSection).getByRole("button", {
+        name: /留下来加演一首（Encore!）/,
+      });
+      expect(encoreButton).toHaveTextContent("全员状态额外 -1 级");
+      await user.click(encoreButton);
+    }
+
+    // Settled Summary View
+    const settledSection = within(liveDialog).getByRole("region", {
+      name: "演出结算战报",
+    });
+    expect(settledSection).toHaveTextContent("净收益");
+    expect(settledSection).toHaveTextContent("人气变化");
+    expect(settledSection).toHaveTextContent("乐队全员 状态");
+    expect(
+      onPlaySound.mock.calls.some(([cue]) =>
+        ["showLegendary", "showAccident", "actionComplete"].includes(cue),
+      ),
+    ).toBe(true);
+
+    await user.click(
+      within(liveDialog).getByRole("button", { name: "回到后台" }),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
     const liveFeed = screen.getByRole("region", { name: "本月实时动态" });
     expect(within(liveFeed).getByText("乐队全员 状态")).toBeInTheDocument();
-    expect(within(liveFeed).queryByText("林遥 状态")).not.toBeInTheDocument();
+    expect(useGameStore.getState().game?.performanceRecords).toHaveLength(1);
+  });
+
+  it("刷新后若存在未完成的 activePerformance 会自动恢复到对应演出步骤", async () => {
+    const user = userEvent.setup();
+    const base = createTestGame();
+    useGameStore.setState({
+      game: {
+        ...base,
+        month: {
+          ...base.month,
+          activePerformance: {
+            plan: {
+              kind: "invited",
+              venueLevel: 2,
+              fee: 6_500,
+              basePopularity: 2,
+              actionPointCost: 2,
+              title: "海风 Livehouse 专场",
+            },
+            stage: "encore",
+            approach: "steadySetlist",
+            momentId: "snapped-high-e",
+            momentTitle: "高音弦在副歌前崩断",
+            momentText: "主音吉他在推弦顶点绷断了一弦。",
+            momentOptions: [],
+            chosenMomentOptionId: "crowd-singalong-cover",
+            momentOutcomeText: "应对奏效！现场张力显著抬升。",
+            accumulatedDifferenceBonus: 7,
+            accumulatedPopularityBonus: 2,
+            accumulatedBelongingDelta: 0,
+            accumulatedStatusDelta: 0,
+            preliminaryDifference: 14,
+            preliminaryRating: "crowdIgnited",
+            encoreAttempted: false,
+            encoreSucceeded: null,
+          },
+        },
+      },
+    });
+
+    render(<Workstation />);
+
+    const dialog = screen.getByRole("dialog", { name: "海风 Livehouse 专场" });
+    expect(
+      within(dialog).getByRole("region", { name: "Encore 返场抉择" }),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText("全场沸腾")).toBeInTheDocument();
+
+    await user.click(
+      within(dialog).getByRole("button", { name: /准时谢幕/ }),
+    );
+    expect(
+      within(dialog).getByRole("region", { name: "演出结算战报" }),
+    ).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "回到后台" }));
+    expect(useGameStore.getState().game?.month.activePerformance).toBeNull();
   });
 
   it("乐队全员统一恢复状态时在内联动态流合并为一条正向变化", async () => {
@@ -1017,5 +1115,153 @@ describe("后台工作站", () => {
     expect(useGameStore.getState().game?.releasedAlbums[0]?.coverId).toBe(
       "indie-monolith",
     );
+  });
+
+  it("支持新建专辑选择制作方向，并在专辑页展示方向、媒体乐评与长尾版税状态", async () => {
+    const user = userEvent.setup();
+    const base = createTestGame();
+    base.band.albumInspirationBonus = 3;
+    base.releasedAlbums = [
+      {
+        id: "alb-past-1",
+        title: "潮汐档案",
+        coverId: "indie-vinyl-ring",
+        quality: 4.5,
+        releasedInMonth: 6,
+        listeners: 18_000,
+        grossRevenue: 14_000,
+        netRevenue: 9_000,
+        direction: "artistic",
+        criticScore: 8.9,
+        criticBlurb: "年度必听之作。完整概念与私人叙事令人回味良久。",
+        royaltyMonthsRemaining: 14,
+        totalRoyalties: 3_200,
+      },
+      {
+        id: "alb-past-0",
+        title: "地下样本",
+        coverId: "indie-tape-collage",
+        quality: 3,
+        releasedInMonth: 1,
+        listeners: 4_000,
+        grossRevenue: 4_500,
+        netRevenue: -500,
+        direction: "commercial",
+        criticScore: 6.4,
+        criticBlurb: "扎实诚恳的阶段答卷。",
+        royaltyMonthsRemaining: 0,
+        totalRoyalties: 1_800,
+      },
+    ];
+    useGameStore.setState({ game: base });
+
+    render(<Workstation />);
+    await user.click(screen.getByRole("tab", { name: /专辑/ }));
+
+    expect(screen.getByText("媒体评分 8.9 / 10")).toBeInTheDocument();
+    expect(
+      screen.getByText("“年度必听之作。完整概念与私人叙事令人回味良久。”"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("剩余 14 个月 · 累计 ¥3,200")).toBeInTheDocument();
+    expect(
+      screen.getByText("长尾期已结束 · 累计 ¥1,800"),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "推进制作" }));
+    const dialog = screen.getByRole("dialog", { name: "制作专辑" });
+    expect(within(dialog).getByText("商业抓耳")).toBeInTheDocument();
+    expect(within(dialog).getByText("艺术表达")).toBeInTheDocument();
+    expect(within(dialog).getByText("技术标杆")).toBeInTheDocument();
+
+    await user.click(
+      within(dialog).getByRole("radio", { name: /技术标杆/ }),
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: /普通制作/ }),
+    );
+
+    expect(useGameStore.getState().game?.activeAlbum?.direction).toBe(
+      "technical",
+    );
+    expect(screen.getByText("方向：技术标杆")).toBeInTheDocument();
+    expect(screen.getByText("专辑灵感 +3")).toBeInTheDocument();
+  });
+
+  it("在成员页展示乐队化学反应，在左栏紧凑展示人脉与动态脉搏，并在结算小票展示阶梯运营费、版税与阶段切换", async () => {
+    const user = userEvent.setup();
+    const base = createTestGame();
+    base.band.unlockedVenueLevel = 2;
+    base.band.funds = 20_000;
+    base.band.socialContacts = 24;
+    base.band.albumInspirationBonus = 2;
+    base.band.conflictPenalty = 3;
+    base.calendar.completedMonths = 23;
+    base.calendar.year = 2;
+    base.calendar.month = 12;
+    base.releasedAlbums = [
+      {
+        id: "alb-royalty",
+        title: "夜航录音",
+        coverId: "indie-night-route",
+        quality: 4,
+        releasedInMonth: 18,
+        listeners: 20_000,
+        grossRevenue: 20_000,
+        netRevenue: 15_000,
+        direction: "artistic",
+        criticScore: 8.2,
+        criticBlurb: "耐听的独立摇滚唱片。",
+        royaltyMonthsRemaining: 12,
+        totalRoyalties: 2_000,
+      },
+    ];
+    useGameStore.setState({ game: base });
+
+    render(<Workstation />);
+
+    // 左栏紧凑脉搏指示器：人脉、专辑灵感、冲突惩罚
+    const pulse = screen.getByLabelText("乐队动态脉搏");
+    expect(pulse).toHaveTextContent("人脉");
+    expect(pulse).toHaveTextContent("24");
+    expect(pulse).toHaveTextContent("专辑灵感");
+    expect(pulse).toHaveTextContent("+2");
+    expect(pulse).toHaveTextContent("冲突惩罚");
+    expect(pulse).toHaveTextContent("-3");
+
+    // 阶梯运营费（2 级：固定隔音排练房 · ¥2,500）
+    expect(screen.getAllByText(/固定隔音排练房/).length).toBeGreaterThanOrEqual(
+      2,
+    );
+    expect(screen.getAllByText(/¥2,500/).length).toBeGreaterThanOrEqual(2);
+
+    // 成员页化学反应（默认测试阵容含顾言川[可靠] + 魏行之[可靠] -> 铁壁合奏）
+    await user.click(screen.getByRole("tab", { name: /成员/ }));
+    const chemistrySection = screen.getByRole("region", {
+      name: "乐队化学反应",
+    });
+    expect(within(chemistrySection).getByText("铁壁合奏")).toBeInTheDocument();
+    expect(
+      within(chemistrySection).getByText("编曲演奏 +3"),
+    ).toBeInTheDocument();
+    expect(
+      within(chemistrySection).getByText("演出判定 +2"),
+    ).toBeInTheDocument();
+
+    // 结算第 24 月 -> 展示版税收入、阶梯运营费标签与新阶段横幅
+    await user.click(screen.getByRole("button", { name: "结束本月" }));
+    const confirmDialog = screen.getByRole("dialog", { name: "结束本月" });
+    expect(confirmDialog).toHaveTextContent("月度运营费（固定隔音排练房）");
+    expect(confirmDialog).toHaveTextContent("¥2,500");
+
+    await user.click(
+      within(confirmDialog).getByRole("button", { name: "确认结算" }),
+    );
+
+    const receipt = screen.getByRole("region", { name: "上月账单小票" });
+    expect(receipt).toHaveTextContent("流媒体版税");
+    expect(receipt).toHaveTextContent(/\+¥/);
+    expect(receipt).toHaveTextContent("运营费（固定隔音排练房）");
+    expect(receipt).toHaveTextContent("-¥2,500");
+    expect(receipt).toHaveTextContent("进入地下发展期（第 3-5 年）");
   });
 });

@@ -182,4 +182,55 @@ describe("生涯演出与经营面板", () => {
     expect(screen.queryByText("本地存档")).not.toBeInTheDocument();
     expect(screen.queryByText("主动结束生涯")).not.toBeInTheDocument();
   });
+
+  it("在经营面板展示阶梯运营档位、人脉值与当前风格机制特性，并在演出履历展示 Encore 标记", () => {
+    const game = createTestGame();
+    game.band.unlockedVenueLevel = 3;
+    game.band.socialContacts = 42;
+    game.band.genre = "indie";
+    game.performanceRecords = [
+      {
+        id: "show-encore",
+        month: 8,
+        title: "海岸音乐节黄昏舞台",
+        kind: "invited",
+        venueLevel: 3,
+        rating: "legendary",
+        difference: 22,
+        grossPayment: 24_000,
+        upfrontCost: 0,
+        netPayment: 24_000,
+        popularityChange: 9,
+        excellent: true,
+        encoreAttempted: true,
+        encoreSucceeded: true,
+      },
+    ];
+    useGameStore.setState({ game });
+
+    const { unmount } = render(
+      <CareerManagementPanel game={game} onMessage={vi.fn()} />,
+    );
+
+    expect(
+      screen.getAllByText(/半职业工作室与器材维护/).length,
+    ).toBeGreaterThan(0);
+    expect(screen.getAllByText(/¥6,000/).length).toBeGreaterThan(0);
+    expect(screen.getByText("行业人脉")).toBeInTheDocument();
+    expect(screen.getByText("42")).toBeInTheDocument();
+    expect(screen.getByText("独立摇滚风格特性")).toBeInTheDocument();
+    expect(screen.getByText("专辑创作检定 +4")).toBeInTheDocument();
+    expect(screen.getByText("长尾版税延长至 18 个月")).toBeInTheDocument();
+
+    unmount();
+
+    render(
+      <CareerPerformancePanel
+        game={game}
+        onPerform={vi.fn()}
+        onMessage={vi.fn()}
+      />,
+    );
+    expect(screen.getByText("Encore 成功")).toBeInTheDocument();
+  });
 });

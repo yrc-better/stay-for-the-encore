@@ -5,7 +5,7 @@ import { resolvePublicPath } from "../config/runtime";
 import { prepareMonthEvent } from "../domain";
 import { useGameStore } from "../store";
 import { createTestGame } from "../test/fixtures";
-import { MonthEventDialog } from "./MonthEventDialog";
+import { MonthEventDialog, effectSummary } from "./MonthEventDialog";
 
 function prepareDialogEvent(eventId: string) {
   let game = createTestGame();
@@ -78,5 +78,77 @@ describe("月初事件弹窗", () => {
 
     expect(screen.getByText("资金 -¥500")).toBeInTheDocument();
     expect(useGameStore.getState().game?.band.funds).toBe(9_500);
+  });
+
+  it("为 v3 新增的 albumQuality、bandModifier 和 triggerSpecialEnding 渲染清晰的中文效果徽章", async () => {
+    expect(effectSummary({ type: "albumQuality", delta: 0.5 })).toBe(
+      "专辑质量 +0.5 星",
+    );
+    expect(effectSummary({ type: "albumQuality", delta: -0.5 })).toBe(
+      "专辑质量 -0.5 星",
+    );
+    expect(
+      effectSummary({
+        type: "bandModifier",
+        field: "conflictPenalty",
+        amount: 2,
+      }),
+    ).toBe("冲突惩罚 +2");
+    expect(
+      effectSummary({
+        type: "bandModifier",
+        field: "temporaryTeamBonus",
+        amount: 3,
+      }),
+    ).toBe("临时团魂 +3");
+    expect(
+      effectSummary({
+        type: "bandModifier",
+        field: "socialContacts",
+        amount: 10,
+      }),
+    ).toBe("人脉 +10");
+    expect(
+      effectSummary({
+        type: "bandModifier",
+        field: "albumInspirationBonus",
+        amount: 4,
+      }),
+    ).toBe("专辑灵感 +4");
+    expect(
+      effectSummary({
+        type: "triggerSpecialEnding",
+        title: "巅峰谢幕",
+        summary: "定格传奇",
+      }),
+    ).toBe("触发特殊结局：巅峰谢幕");
+
+    const user = userEvent.setup();
+    const specialGame = createTestGame();
+    specialGame.calendar.completedMonths = 143;
+    specialGame.calendar.year = 12;
+    specialGame.calendar.month = 12;
+    specialGame.band.unlockedVenueLevel = 4;
+    specialGame.band.basePopularity = 80;
+    specialGame.month.eventPrepared = false;
+    useGameStore.setState({
+      game: prepareMonthEvent(specialGame, [
+        "special-farewell-encore-proposal",
+      ]),
+      lastFeedback: null,
+      lastMonthSummary: null,
+      lastError: null,
+    });
+
+    render(<BoundEventDialog />);
+    await user.click(
+      screen.getByRole("button", {
+        name: /接受提议，在巅峰之夜画下传奇句点/,
+      }),
+    );
+
+    expect(screen.getByText("触发特殊结局：巅峰谢幕")).toBeInTheDocument();
+    expect(useGameStore.getState().game?.status).toBe("ended");
+    expect(useGameStore.getState().game?.endingReason).toBe("specialStory");
   });
 });

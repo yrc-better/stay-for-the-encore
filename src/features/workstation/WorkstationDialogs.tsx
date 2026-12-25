@@ -25,12 +25,14 @@ import {
 import type { AudioSettings } from "../../audio/soundEngine";
 import { Button, Dialog, Feedback, StatusBadge } from "../../components";
 import {
+  operatingCostForVenueLevel,
   selectTeammates,
   type ActionFeedback,
   type ActionId,
   type GameState,
   type MemberStatKey,
   type MonthSummary,
+  type VenueLevel,
 } from "../../domain";
 import {
   createFeedbackSubmissionId,
@@ -274,7 +276,11 @@ export function MonthDynamicsDialog({
             tone="info"
             title={`第 ${lastMonthSummary.completedMonth} 个月已结算`}
             description={[
-              `扣除运营费 ${formatCurrency(lastMonthSummary.operatingCost)}，月末余额 ${formatCurrency(lastMonthSummary.fundsAfterSettlement)}。`,
+              lastMonthSummary.royaltyIncome > 0
+                ? `流媒体长尾版税 +${formatCurrency(lastMonthSummary.royaltyIncome)}，`
+                : null,
+              `扣除运营费（${lastMonthSummary.operatingTierLabel}）${formatCurrency(lastMonthSummary.operatingCost)}，月末余额 ${formatCurrency(lastMonthSummary.fundsAfterSettlement)}。`,
+              lastMonthSummary.eraTransitionTitle,
               lastMonthSummary.contractMessage,
               lastMonthSummary.newVenueLevel
                 ? `永久解锁 ${lastMonthSummary.newVenueLevel} 级场地。`
@@ -455,13 +461,17 @@ export function RulesDialog({ onClose }: { onClose: () => void }) {
 
 export function EndMonthConfirmDialog({
   remainingActionPoints,
+  unlockedVenueLevel = 1,
   onClose,
   onConfirm,
 }: {
   remainingActionPoints: number;
+  unlockedVenueLevel?: VenueLevel;
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const operatingTier = operatingCostForVenueLevel(unlockedVenueLevel);
+
   return (
     <Dialog
       open
@@ -492,8 +502,8 @@ export function EndMonthConfirmDialog({
         <div>
           <CurrencyCnyIcon size={20} weight="duotone" aria-hidden="true" />
           <span>
-            <strong>固定运营费</strong>
-            <small>{formatCurrency(1_000)}</small>
+            <strong>月度运营费（{operatingTier.label}）</strong>
+            <small>{formatCurrency(operatingTier.cost)}</small>
           </span>
         </div>
         <div>

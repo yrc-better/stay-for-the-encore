@@ -741,6 +741,62 @@
   gap: 0.45rem var(--bb-space-4);
 }
 
+.opening-lineup-preview__chemistry {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem var(--bb-space-3);
+  padding-top: 0.55rem;
+  border-top: 1px dashed var(--bb-color-border);
+}
+
+.opening-lineup-preview__chemistry-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--bb-color-accent-hover);
+  font-size: 0.72rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.opening-lineup-preview__chemistry-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.38rem;
+}
+
+.opening-chemistry-pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  padding: 0.22rem 0.55rem;
+  border: 1px solid var(--bb-color-accent-border);
+  border-radius: var(--bb-radius-pill);
+  background: var(--bb-color-accent-soft);
+  font-size: 0.68rem;
+  line-height: 1.3;
+}
+
+.opening-chemistry-pill strong {
+  color: var(--bb-color-text);
+  font-weight: 800;
+}
+
+.opening-chemistry-pill small {
+  color: var(--bb-color-positive);
+  font-family: var(--bb-font-mono);
+  font-size: 0.63rem;
+  font-weight: 700;
+}
+
+.opening-lineup-preview__chemistry-hint {
+  margin: 0;
+  color: var(--bb-color-text-subtle);
+  font-size: 0.69rem;
+}
+
 .opening-candidate-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -1,6 +1,7 @@
-import { LightningIcon, UserFocusIcon } from "@phosphor-icons/react";
+import { LightningIcon, SparkleIcon, UserFocusIcon } from "@phosphor-icons/react";
 import { AttributeMeter, Button, StatusBadge } from "../../components";
 import {
+  calculateBandChemistry,
   selectPlayer,
   selectTeammates,
   type GameState,
@@ -10,6 +11,7 @@ import {
 import {
   actionButtonLabel,
   actionIsDisabled,
+  formatChemistryBonusPills,
   MEMBER_STAT_LABELS,
   MemberStatusBadge,
   ROLE_LABELS,
@@ -146,6 +148,7 @@ export function MembersPanel({
 }: MembersPanelProps) {
   const player = selectPlayer(game);
   const teammates = selectTeammates(game);
+  const chemistryTraits = calculateBandChemistry(game.members);
   const personalDisabled = actionIsDisabled("personalTraining", game);
   const personalLabel = personalDisabled
     ? actionButtonLabel("personalTraining", game)
@@ -167,6 +170,53 @@ export function MembersPanel({
         </div>
         <StatusBadge tone="info">{game.members.length} 名正式成员</StatusBadge>
       </header>
+
+      <section className="ws-chemistry-strip" aria-label="乐队化学反应">
+        <header className="ws-chemistry-strip__header">
+          <div>
+            <p className="ws-section-kicker">BAND CHEMISTRY</p>
+            <h3>乐队化学反应</h3>
+          </div>
+          <StatusBadge
+            tone={chemistryTraits.length > 0 ? "accent" : "neutral"}
+            icon={<SparkleIcon size={14} weight="fill" aria-hidden="true" />}
+          >
+            已激活 {chemistryTraits.length} 项
+          </StatusBadge>
+        </header>
+
+        {chemistryTraits.length === 0 ? (
+          <p className="ws-chemistry-strip__empty">
+            当前阵容未触发成对化学反应，五位成员以各自性格独立支撑乐队运转。
+          </p>
+        ) : (
+          <div className="ws-chemistry-grid">
+            {chemistryTraits.map((trait) => {
+              const pills = formatChemistryBonusPills(trait.bonuses);
+              return (
+                <article key={trait.id} className="ws-chemistry-card">
+                  <div className="ws-chemistry-card__head">
+                    <h4>{trait.name}</h4>
+                    <div className="ws-chemistry-card__triggers">
+                      {trait.triggerTags.map((tag) => (
+                        <StatusBadge key={tag} tone="neutral" showIcon={false}>
+                          {tag}
+                        </StatusBadge>
+                      ))}
+                    </div>
+                  </div>
+                  <p>{trait.description}</p>
+                  <div className="ws-chemistry-card__bonuses">
+                    {pills.map((pill) => (
+                      <span key={pill}>{pill}</span>
+                    ))}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       <PlayerProfileCard
         player={player}
