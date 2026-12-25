@@ -149,6 +149,13 @@ export function resolveAlbumCover(
     : undefined;
 }
 
+const GENRE_ARTWORK_ALTS: Readonly<Record<GenreId, string>> = {
+  pop: "流行乐队在洋红与金色聚光灯下的舞台插画",
+  indie: "独立摇滚乐队在青蓝月光与暖色模拟录音室里的插画",
+  punk: "朋克乐队在电黄与橙红频闪灯下的地下现场插画",
+  metal: "金属乐队在深红与冷钢光束下的重型舞台插画",
+};
+
 export const GENRE_ARTWORK = Object.fromEntries(
   GENRE_IDS.map((genre) => {
     const src = artworkPath(`/assets/illustrations/genres/${genre}.webp`);
@@ -156,7 +163,7 @@ export const GENRE_ARTWORK = Object.fromEntries(
       genre,
       {
         src,
-        alt: `${GENRE_LABELS[genre]}乐队气质的舞台摄影`,
+        alt: GENRE_ARTWORK_ALTS[genre],
         width: 1536,
         height: 1024,
         srcSet: webpSrcSet(src, [512], 1536),
@@ -170,7 +177,7 @@ export const GENRE_ARTWORK = Object.fromEntries(
 export const OPENING_ARTWORK = {
   graduationNight: {
     src: artworkPath("/assets/illustrations/opening/graduation-night.webp"),
-    alt: "毕业典礼上同学们把学位帽抛向空中的瞬间",
+    alt: "夏日黄昏的大学教学楼天台，栏杆旁斜倚着一把琴盒",
     width: 1536,
     height: 1024,
     srcSet: webpSrcSet(
@@ -183,7 +190,7 @@ export const OPENING_ARTWORK = {
   },
   firstRehearsal: {
     src: artworkPath("/assets/illustrations/opening/first-rehearsal.webp"),
-    alt: "紫色霓虹灯下正在合奏的五人乐队",
+    alt: "温暖钨丝灯照亮的排练室里，五位年轻乐队成员围在一起初次合奏",
     width: 1536,
     height: 1024,
     srcSet: webpSrcSet(

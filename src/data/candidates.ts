@@ -31,7 +31,7 @@ export const CANDIDATES = [
       belonging: 62,
     },
     portrait: {
-      alt: "珊瑚红线稿绘制的戴眼镜青年顾言川头像",
+      alt: "戴细黑框眼镜、手抱深红色电吉他站在旧排练室里的顾言川半身立绘",
       futureAssetPath: "/assets/portraits/candidates/gu-yanchuan.webp",
       available: true,
       placeholder: {
@@ -60,7 +60,7 @@ export const CANDIDATES = [
       belonging: 31,
     },
     portrait: {
-      alt: "暖橙线稿绘制的高马尾青年林见夏头像",
+      alt: "扎高马尾、手抱白色电吉他在暖橙舞台侧光中微笑的林见夏半身立绘",
       futureAssetPath: "/assets/portraits/candidates/lin-jianxia.webp",
       available: true,
       placeholder: {
@@ -89,7 +89,7 @@ export const CANDIDATES = [
       belonging: 35,
     },
     portrait: {
-      alt: "青蓝线稿绘制的蓬松短发青年周既白头像",
+      alt: "穿蓝灰外套、俯身调节效果器旋钮的浅灰短发周既白半身立绘",
       futureAssetPath: "/assets/portraits/candidates/zhou-jibai.webp",
       available: true,
       placeholder: {
@@ -118,7 +118,7 @@ export const CANDIDATES = [
       belonging: 74,
     },
     portrait: {
-      alt: "青绿色线稿绘制的齐刘海短发青年许知遥头像",
+      alt: "留齐刘海短发、手抱湖蓝色贝斯站在旧社团仓库里的许知遥半身立绘",
       futureAssetPath: "/assets/portraits/candidates/xu-zhiyao.webp",
       available: true,
       placeholder: {
@@ -147,7 +147,7 @@ export const CANDIDATES = [
       belonging: 51,
     },
     portrait: {
-      alt: "琥珀色线稿绘制的微卷短发青年唐闻舟头像",
+      alt: "穿深色工装夹克、背着黑色五弦贝斯站在Livehouse后门暖光下的唐闻舟半身立绘",
       futureAssetPath: "/assets/portraits/candidates/tang-wenzhou.webp",
       available: true,
       placeholder: {
@@ -176,7 +176,7 @@ export const CANDIDATES = [
       belonging: 28,
     },
     portrait: {
-      alt: "紫色线稿绘制的长发青年沈安宁头像",
+      alt: "颈挂监听耳机、手抱银灰贝斯站在卧室录音角的紫黑长发沈安宁半身立绘",
       futureAssetPath: "/assets/portraits/candidates/shen-anning.webp",
       available: true,
       placeholder: {
@@ -205,7 +205,7 @@ export const CANDIDATES = [
       belonging: 56,
     },
     portrait: {
-      alt: "冷灰线稿绘制的寸头青年魏行之头像",
+      alt: "留清爽寸头、穿灰色运动外套肩搭鼓棒袋站在后台的魏行之半身立绘",
       futureAssetPath: "/assets/portraits/candidates/wei-xingzhi.webp",
       available: true,
       placeholder: {
@@ -234,7 +234,7 @@ export const CANDIDATES = [
       belonging: 31,
     },
     portrait: {
-      alt: "红橙线稿绘制的短发青年苏棠头像",
+      alt: "穿黑色无袖上衣、在红橙舞台灯下指间转着鼓棒的红棕短发苏棠半身立绘",
       futureAssetPath: "/assets/portraits/candidates/su-tang.webp",
       available: true,
       placeholder: {
@@ -263,7 +263,7 @@ export const CANDIDATES = [
       belonging: 28,
     },
     portrait: {
-      alt: "蓝色线稿绘制的戴监听设备青年韩子墨头像",
+      alt: "戴大型监听耳机、手持鼓刷的蓝黑卷发韩子墨半身立绘",
       futureAssetPath: "/assets/portraits/candidates/han-zimo.webp",
       available: true,
       placeholder: {
@@ -292,7 +292,7 @@ export const CANDIDATES = [
       belonging: 73,
     },
     portrait: {
-      alt: "青色线稿绘制的齐肩卷发青年陈星遥头像",
+      alt: "穿米白针织外套、手扶小型模拟合成器的齐肩黑发陈星遥半身立绘",
       futureAssetPath: "/assets/portraits/candidates/chen-xingyao.webp",
       available: true,
       placeholder: {
@@ -321,7 +321,7 @@ export const CANDIDATES = [
       belonging: 47,
     },
     portrait: {
-      alt: "冷蓝线稿绘制的深色短发青年宋清和头像",
+      alt: "卷起深色衬衫袖口、手持设备接线图站在键盘箱旁的宋清和半身立绘",
       futureAssetPath: "/assets/portraits/candidates/song-qinghe.webp",
       available: true,
       placeholder: {
@@ -350,7 +350,7 @@ export const CANDIDATES = [
       belonging: 29,
     },
     portrait: {
-      alt: "紫色线稿绘制的兜帽长发青年陆思弦头像",
+      alt: "穿黑色连帽卫衣、身旁合成器旋钮亮起紫蓝微光的栗色长发陆思弦半身立绘",
       futureAssetPath: "/assets/portraits/candidates/lu-sixian.webp",
       available: true,
       placeholder: {

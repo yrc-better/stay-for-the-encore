@@ -6,7 +6,7 @@ export const PLAYER_AVATARS = [
     label: "霓虹短发",
     description: "利落短发与旧皮夹克，眼神里带着刚下定决心的兴奋。",
     portrait: {
-      alt: "洋红霓虹线稿绘制的短发青年头像",
+      alt: "穿旧皮夹克、背着吉他背带的洋红挑染短发主唱半身立绘",
       futureAssetPath: "/assets/portraits/player/player-neon.webp",
       available: true,
       placeholder: {
@@ -23,7 +23,7 @@ export const PLAYER_AVATARS = [
     label: "青灰长发",
     description: "安静而专注，像是会把没说完的话都写进下一段旋律。",
     portrait: {
-      alt: "青绿色霓虹线稿绘制的长发青年头像",
+      alt: "穿深色宽松衬衫、手扶电吉他琴颈的青灰长发主唱半身立绘",
       futureAssetPath: "/assets/portraits/player/player-seafoam.webp",
       available: true,
       placeholder: {
@@ -40,7 +40,7 @@ export const PLAYER_AVATARS = [
     label: "琥珀卷发",
     description: "笑起来很有感染力，站上舞台后比台下更加耀眼。",
     portrait: {
-      alt: "琥珀色霓虹线稿绘制的卷发青年头像",
+      alt: "穿复古印花T恤、在暖色舞台灯下微笑的琥珀卷发主唱半身立绘",
       futureAssetPath: "/assets/portraits/player/player-amber.webp",
       available: true,
       placeholder: {
@@ -57,7 +57,7 @@ export const PLAYER_AVATARS = [
     label: "冷银碎发",
     description: "看起来不太好接近，但讨论起音色就会立刻认真起来。",
     portrait: {
-      alt: "冷银色霓虹线稿绘制的碎发青年头像",
+      alt: "戴黑色耳钉、穿高领上衣站在航空箱前的冷银碎发主唱半身立绘",
       futureAssetPath: "/assets/portraits/player/player-silver.webp",
       available: true,
       placeholder: {
@@ -74,7 +74,7 @@ export const PLAYER_AVATARS = [
     label: "红帽黑发",
     description: "随身带着拨片和记歌词的便签，行动总比计划快半步。",
     portrait: {
-      alt: "红色霓虹线稿绘制的戴旧帽青年头像",
+      alt: "反戴旧红色鸭舌帽、指间夹着拨片的黑发主唱半身立绘",
       futureAssetPath: "/assets/portraits/player/player-redcap.webp",
       available: true,
       placeholder: {
@@ -91,7 +91,7 @@ export const PLAYER_AVATARS = [
     label: "午夜蓝发",
     description: "习惯先听完每个人的意见，再用一个和弦把大家拉回同一首歌。",
     portrait: {
-      alt: "午夜蓝霓虹线稿绘制的戴眼镜青年头像",
+      alt: "戴细框眼镜、手持和弦笔记本的午夜蓝短发主唱半身立绘",
       futureAssetPath: "/assets/portraits/player/player-midnight.webp",
       available: true,
       placeholder: {
