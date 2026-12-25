@@ -1,0 +1,558 @@
+/* Living Backstage / Stage Scene Window (Phase 3.1) */
+
+.stage-banner {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--bb-color-accent-border);
+  border-radius: var(--bb-radius-panel);
+  background: var(--bb-color-surface);
+  box-shadow:
+    var(--bb-shadow-panel),
+    var(--bb-shadow-inset),
+    var(--bb-panel-ring);
+}
+
+.stage-banner::before {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 3;
+  height: 2px;
+  content: "";
+  background: var(--bb-panel-accent-stripe, var(--bb-color-accent));
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.stage-banner__backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  opacity: 0.44;
+  filter: saturate(0.86) contrast(1.06);
+  transform: scale(1.02);
+}
+
+.stage-banner__backdrop .bb-artwork__image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.stage-banner__lighting {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      ellipse 72% 62% at 14% 0%,
+      rgb(224 142 69 / 24%),
+      transparent 66%
+    ),
+    radial-gradient(
+      ellipse 64% 64% at 88% 12%,
+      var(--bb-color-accent-glow, rgb(224 142 69 / 22%)),
+      transparent 64%
+    ),
+    linear-gradient(
+      180deg,
+      rgb(14 11 10 / 72%) 0%,
+      rgb(14 11 10 / 56%) 40%,
+      rgb(14 11 10 / 88%) 78%,
+      rgb(14 11 10 / 96%) 100%
+    );
+}
+
+.stage-banner__grain {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: var(--bb-noise-opacity, 0.055);
+  background-image: var(--bb-surface-grain);
+  pointer-events: none;
+}
+
+.stage-banner__content {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  gap: var(--bb-space-4);
+  padding: clamp(1rem, 1.8vw, 1.35rem);
+}
+
+/* ── Header: Kicker, Era & Venue Badges, Chemistry Pills ─────────────── */
+
+.stage-banner__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--bb-space-3);
+}
+
+.stage-banner__title-group {
+  min-width: 0;
+  flex: 1 1 20rem;
+}
+
+.stage-banner__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.42rem;
+}
+
+.stage-banner__kicker {
+  color: var(--bb-color-accent-hover);
+  font-family: var(--bb-font-mono);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.stage-banner__badge {
+  font-size: 0.67rem;
+}
+
+.stage-banner__venue-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+}
+
+.stage-banner__genre-tag {
+  padding: 0.12rem 0.45rem;
+  border: 1px solid rgb(243 236 226 / 14%);
+  border-radius: var(--bb-radius-pill);
+  color: var(--bb-color-text-subtle);
+  background: rgb(14 11 10 / 54%);
+  font-family: var(--bb-font-mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+}
+
+.stage-banner__headline {
+  margin: 0.42rem 0 0;
+  color: var(--bb-color-text);
+  font-family: var(--bb-font-display, var(--bb-font-sans));
+  font-size: clamp(1.08rem, 1.75vw, 1.32rem);
+  font-weight: 800;
+  line-height: 1.32;
+  text-shadow: 0 2px 12px rgb(0 0 0 / 55%);
+}
+
+.stage-banner__subtitle {
+  margin: 0.24rem 0 0;
+  color: var(--bb-color-text-muted);
+  font-size: 0.76rem;
+  line-height: 1.45;
+}
+
+.stage-banner__chemistry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.38rem;
+  max-width: 24rem;
+}
+
+.stage-banner__chemistry-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.26rem 0.6rem;
+  border: 1px solid var(--bb-color-accent-border);
+  border-radius: var(--bb-radius-pill);
+  color: var(--bb-color-text);
+  background:
+    linear-gradient(135deg, var(--bb-color-accent-soft), rgb(17 14 13 / 78%));
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 28%);
+}
+
+.stage-banner__chemistry-pill svg {
+  flex: 0 0 auto;
+  color: var(--bb-color-accent-hover);
+}
+
+.stage-banner__chemistry-pill--quiet {
+  border-color: rgb(243 236 226 / 16%);
+  color: var(--bb-color-text-muted);
+  background: rgb(17 14 13 / 68%);
+  box-shadow: none;
+}
+
+.stage-banner__chemistry-pill--quiet svg {
+  color: var(--bb-color-text-subtle);
+}
+
+/* ── 5-Member Visual Roster Row ──────────────────────────────────────── */
+
+.stage-banner__roster {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.55rem;
+}
+
+.stage-banner__member-slot {
+  min-width: 0;
+}
+
+.stage-banner__member-card {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.44rem;
+  padding: 0.58rem 0.4rem 0.52rem;
+  border: 1px solid rgb(243 236 226 / 11%);
+  border-radius: var(--bb-radius-control);
+  color: var(--bb-color-text);
+  background: rgb(17 14 13 / 66%);
+  text-align: center;
+  backdrop-filter: blur(8px);
+  transition:
+    transform var(--bb-duration-fast) var(--bb-ease-out),
+    border-color var(--bb-duration-fast) var(--bb-ease-out),
+    background-color var(--bb-duration-fast) var(--bb-ease-out),
+    box-shadow var(--bb-duration-fast) var(--bb-ease-out);
+}
+
+.stage-banner__member-card--interactive {
+  cursor: pointer;
+  font: inherit;
+}
+
+.stage-banner__member-card--interactive:hover {
+  border-color: var(--bb-color-accent-border);
+  background: rgb(28 22 19 / 84%);
+  transform: translateY(-2px);
+  box-shadow: 0 10px 20px rgb(0 0 0 / 34%);
+}
+
+.stage-banner__member-card--interactive:focus-visible {
+  outline: 2px solid var(--bb-color-accent-hover);
+  outline-offset: 2px;
+}
+
+.stage-banner__member-card[data-speaking="true"] {
+  border-color: var(--bb-color-accent-border);
+  background:
+    linear-gradient(180deg, var(--bb-color-accent-soft), rgb(17 14 13 / 82%) 68%);
+}
+
+/* Status-driven portrait rim auras */
+.stage-banner__avatar-aura {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  padding: 3px;
+  border-radius: 50%;
+  transition: box-shadow var(--bb-duration-normal) var(--bb-ease-out);
+}
+
+.stage-banner__portrait {
+  --bb-portrait-size: 3.15rem;
+  border-radius: 50%;
+  border-width: 1.5px;
+}
+
+.stage-banner__avatar-aura[data-status="excellent"] {
+  background: radial-gradient(
+    circle,
+    rgb(244 190 92 / 42%) 56%,
+    rgb(240 156 64 / 0%) 100%
+  );
+  box-shadow:
+    0 0 0 2px rgb(244 190 92 / 82%),
+    0 0 18px rgb(240 164 78 / 48%);
+}
+
+.stage-banner__avatar-aura[data-status="good"] {
+  background: radial-gradient(
+    circle,
+    rgb(110 191 139 / 34%) 56%,
+    rgb(110 191 139 / 0%) 100%
+  );
+  box-shadow:
+    0 0 0 2px rgb(110 191 139 / 72%),
+    0 0 14px rgb(110 191 139 / 34%);
+}
+
+.stage-banner__avatar-aura[data-status="normal"] {
+  box-shadow:
+    0 0 0 1.5px rgb(243 236 226 / 28%),
+    0 0 10px rgb(243 236 226 / 10%);
+}
+
+.stage-banner__avatar-aura[data-status="tired"] {
+  box-shadow:
+    0 0 0 2px rgb(125 150 168 / 64%),
+    0 0 12px rgb(111 142 166 / 26%);
+}
+
+.stage-banner__avatar-aura[data-status="tired"] .stage-banner__portrait {
+  filter: saturate(0.76) brightness(0.92);
+}
+
+.stage-banner__avatar-aura[data-status="awful"] {
+  box-shadow:
+    0 0 0 2px rgb(224 90 84 / 88%),
+    0 0 18px rgb(224 90 84 / 54%);
+  animation: stage-banner-danger-pulse 1.9s ease-in-out infinite;
+}
+
+.stage-banner__speaking-pip {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  display: grid;
+  width: 1.25rem;
+  height: 1.25rem;
+  place-items: center;
+  border: 1.5px solid var(--bb-color-canvas);
+  border-radius: 50%;
+  color: var(--bb-color-accent-contrast);
+  background: var(--bb-color-accent-hover);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 45%);
+}
+
+.stage-banner__member-meta {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: 0.08rem;
+}
+
+.stage-banner__member-name {
+  overflow: hidden;
+  color: var(--bb-color-text);
+  font-size: 0.77rem;
+  font-weight: 750;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stage-banner__member-role {
+  color: var(--bb-color-text-subtle);
+  font-family: var(--bb-font-mono);
+  font-size: 0.62rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+
+/* ── Contextual Bandmate Speech Bubble ───────────────────────────────── */
+
+.stage-banner__speech {
+  display: grid;
+  gap: 0.34rem;
+  margin: 0;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid rgb(243 236 226 / 13%);
+  border-left: 3px solid var(--bb-color-accent);
+  border-radius: var(--bb-radius-control);
+  background: rgb(14 11 10 / 76%);
+  backdrop-filter: blur(8px);
+}
+
+.stage-banner__speech[data-situation="financialCrisis"],
+.stage-banner__speech[data-situation="belongingCrisis"] {
+  border-left-color: var(--bb-color-negative);
+  background:
+    linear-gradient(90deg, rgb(220 114 106 / 12%), rgb(14 11 10 / 82%) 42%);
+}
+
+.stage-banner__speech[data-situation="albumReady"],
+.stage-banner__speech[data-situation="recentLegendary"] {
+  border-left-color: var(--bb-color-warning);
+  background:
+    linear-gradient(90deg, rgb(224 179 84 / 12%), rgb(14 11 10 / 80%) 45%);
+}
+
+.stage-banner__speech[data-situation="anniversary"] {
+  border-left-color: var(--bb-color-accent-hover);
+  background:
+    linear-gradient(90deg, var(--bb-color-accent-soft), rgb(14 11 10 / 82%) 48%);
+}
+
+.stage-banner__speech-speaker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.38rem;
+  font-size: 0.72rem;
+}
+
+.stage-banner__speech-speaker svg {
+  color: var(--bb-color-accent-hover);
+}
+
+.stage-banner__speech-speaker strong {
+  color: var(--bb-color-text);
+  font-weight: 800;
+}
+
+.stage-banner__speech-role {
+  color: var(--bb-color-text-subtle);
+  font-size: 0.67rem;
+}
+
+.stage-banner__speech-tag {
+  margin-left: auto;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid rgb(243 236 226 / 14%);
+  border-radius: var(--bb-radius-pill);
+  color: var(--bb-color-text-muted);
+  background: rgb(243 236 226 / 5%);
+  font-family: var(--bb-font-mono);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.stage-banner__speech-line {
+  margin: 0;
+  color: var(--bb-color-text);
+  font-size: 0.83rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+/* ── Compact Status Ledger Footer ────────────────────────────────────── */
+
+.stage-banner__ledger {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  border: 1px solid rgb(243 236 226 / 12%);
+  border-radius: var(--bb-radius-control);
+  background: rgb(11 9 8 / 82%);
+  overflow: hidden;
+}
+
+.stage-banner__ledger-item {
+  display: grid;
+  min-width: 0;
+  gap: 0.18rem;
+  padding: 0.52rem 0.72rem;
+  border-right: 1px solid rgb(243 236 226 / 10%);
+}
+
+.stage-banner__ledger-item:last-child {
+  border-right: 0;
+}
+
+.stage-banner__ledger-item dt {
+  color: var(--bb-color-text-subtle);
+  font-family: var(--bb-font-mono);
+  font-size: 0.61rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.stage-banner__ledger-item dd {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.28rem;
+  margin: 0;
+  color: var(--bb-color-text);
+  font-size: 0.8rem;
+  font-weight: 750;
+}
+
+.stage-banner__ledger-item dd small {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--bb-color-text-subtle);
+  font-family: var(--bb-font-sans);
+  font-size: 0.63rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.stage-banner__ledger-item dd[data-tone="positive"] {
+  color: var(--bb-color-positive);
+}
+
+.stage-banner__ledger-item dd[data-tone="warning"] {
+  color: var(--bb-color-warning);
+}
+
+.stage-banner__ledger-item dd[data-tone="accent"] {
+  color: var(--bb-color-accent-hover);
+}
+
+.stage-banner__ledger-item dd[data-tone="muted"] {
+  color: var(--bb-color-text-muted);
+}
+
+.stage-banner__ledger-item dd svg {
+  flex: 0 0 auto;
+  align-self: center;
+}
+
+@keyframes stage-banner-danger-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 2px rgb(224 90 84 / 86%),
+      0 0 12px rgb(224 90 84 / 40%);
+  }
+
+  50% {
+    box-shadow:
+      0 0 0 3px rgb(235 104 98 / 96%),
+      0 0 24px rgb(224 90 84 / 76%);
+  }
+}
+
+/* ── Responsive Adjustments ──────────────────────────────────────────── */
+
+@media (max-width: 820px) {
+  .stage-banner__roster {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .stage-banner__ledger {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stage-banner__ledger-item:nth-child(2) {
+    border-right: 0;
+  }
+
+  .stage-banner__ledger-item:nth-child(-n + 2) {
+    border-bottom: 1px solid rgb(243 236 226 / 10%);
+  }
+}
+
+@media (max-width: 520px) {
+  .stage-banner__roster {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stage-banner__chemistry {
+    justify-content: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-banner__avatar-aura[data-status="awful"] {
+    animation: none;
+  }
+
+  .stage-banner__member-card {
+    transition: none;
+  }
+}
