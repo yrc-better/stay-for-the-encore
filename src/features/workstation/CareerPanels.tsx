@@ -2,11 +2,13 @@ import {
   CheckIcon,
   ClockCountdownIcon,
   GuitarIcon,
+  HandshakeIcon,
   LightningIcon,
   MapPinIcon,
   MegaphoneIcon,
   MicrophoneStageIcon,
   ReceiptIcon,
+  SparkleIcon,
   StarIcon,
   VinylRecordIcon,
   WarningCircleIcon,
@@ -28,6 +30,7 @@ import {
 } from "../../data/career";
 import {
   estimatePerformanceRisk,
+  operatingCostForVenueLevel,
   selectAbsoluteMonth,
   selectBandAttributes,
   type EquipmentSlot,
@@ -37,6 +40,7 @@ import {
   type PerformanceRating,
 } from "../../domain";
 import { useGameStore } from "../../store";
+import { GENRE_ADVANTAGE_SUMMARIES } from "./workstationHelpers";
 import "./career-panels.css";
 
 const RATING_LABELS: Readonly<Record<PerformanceRating, string>> = {
@@ -128,6 +132,9 @@ function performanceDisabledReason(
   plan: PerformancePlan,
 ): string | null {
   if (game.status !== "active") return "乐队生涯已经结束";
+  if (game.month.activePerformance !== null) {
+    return "当前已有一场进行中的演出";
+  }
   if (game.month.usedActions.includes("performance")) {
     return "本月已经执行过演出行动";
   }
@@ -546,6 +553,14 @@ export function CareerPerformancePanel({
                     {record.excellent && (
                       <StatusBadge tone="accent">优秀演出</StatusBadge>
                     )}
+                    {record.encoreAttempted && (
+                      <StatusBadge
+                        tone={record.encoreSucceeded ? "positive" : "warning"}
+                        showIcon={false}
+                      >
+                        {record.encoreSucceeded ? "Encore 成功" : "Encore 回落"}
+                      </StatusBadge>
+                    )}
                   </div>
                   <p>
                     {record.kind === "invited" ? "受邀演出" : "自主演出"}
@@ -628,6 +643,10 @@ export function CareerManagementPanel({
   const status = financialStatus(game);
   const currentMonth = selectAbsoluteMonth(game);
   const equipmentSlots = Object.keys(game.equipment) as EquipmentSlot[];
+  const operatingTier = operatingCostForVenueLevel(
+    game.band.unlockedVenueLevel,
+  );
+  const genreSummary = GENRE_ADVANTAGE_SUMMARIES[game.band.genre];
 
   function reportMutation(
     result:
@@ -659,8 +678,8 @@ export function CareerManagementPanel({
           accent
           footer={
             <div className="career-panel-footer">
-              <span>每月固定运营费</span>
-              <strong>{formatCurrency(1_000)}</strong>
+              <span>月度运营 · {operatingTier.label}</span>
+              <strong>{formatCurrency(operatingTier.cost)}/月</strong>
             </div>
           }
         >
@@ -670,6 +689,14 @@ export function CareerManagementPanel({
             <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
           </div>
           <dl className="career-account-details">
+            <div>
+              <dt>当前运营档位</dt>
+              <dd>{operatingTier.label}</dd>
+            </div>
+            <div>
+              <dt>月度运营成本</dt>
+              <dd>{formatCurrency(operatingTier.cost)}</dd>
+            </div>
             <div>
               <dt>连续负余额</dt>
               <dd>{game.financialCrisis.consecutiveNegativeMonths} 个月</dd>
@@ -761,6 +788,51 @@ export function CareerManagementPanel({
           )}
         </Panel>
       </div>
+
+      <section
+        className="career-strategy-strip"
+        aria-label="人脉与风格经营特性"
+      >
+        <article className="career-strategy-card">
+          <div className="career-strategy-card__head">
+            <span className="career-offer-card__icon" aria-hidden="true">
+              <HandshakeIcon size={20} weight="duotone" />
+            </span>
+            <div>
+              <p className="career-kicker">SOCIAL CONTACTS</p>
+              <h3>行业人脉</h3>
+            </div>
+            <strong className="career-strategy-card__metric bb-mono-number">
+              {game.band.socialContacts}
+              <span>/100</span>
+            </strong>
+          </div>
+          <p className="career-strategy-card__desc">
+            执行“社交”行动可持续累积人脉（每月自然回落 2 点），人脉越高越容易接到高报酬演出邀请与商业合作。
+          </p>
+        </article>
+
+        <article className="career-strategy-card">
+          <div className="career-strategy-card__head">
+            <span className="career-offer-card__icon" aria-hidden="true">
+              <SparkleIcon size={20} weight="duotone" />
+            </span>
+            <div>
+              <p className="career-kicker">GENRE ADVANTAGE</p>
+              <h3>{genreSummary.label}风格特性</h3>
+            </div>
+            <StatusBadge tone="accent" showIcon={false}>
+              {game.band.unlockedVenueLevel} 级档位
+            </StatusBadge>
+          </div>
+          <div className="career-strategy-card__pills">
+            {genreSummary.advantages.map((item) => (
+              <span key={item}>{item}</span>
+            ))}
+          </div>
+          <p className="career-strategy-card__desc">{genreSummary.riskNote}</p>
+        </article>
+      </section>
 
       <section aria-labelledby="career-commercial-title">
         <div className="career-section-heading">

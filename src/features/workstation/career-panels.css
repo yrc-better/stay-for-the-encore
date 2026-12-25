@@ -567,6 +567,83 @@
   gap: var(--bb-space-4);
 }
 
+.career-strategy-strip {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, 20rem), 1fr)
+  );
+  gap: var(--bb-space-4);
+}
+
+.career-strategy-card {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--bb-space-3);
+  padding: var(--bb-space-4);
+  border: 1px solid var(--bb-color-border);
+  border-radius: var(--bb-radius-panel);
+  background:
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--bb-color-accent-soft) 55%, transparent),
+      transparent 48%
+    ),
+    var(--bb-color-surface);
+  box-shadow: var(--bb-shadow-inset);
+}
+
+.career-strategy-card__head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--bb-space-3);
+}
+
+.career-strategy-card__head h3 {
+  margin: 0;
+  font-family: var(--bb-font-display, var(--bb-font-sans));
+  font-size: 0.98rem;
+}
+
+.career-strategy-card__metric {
+  color: var(--bb-color-accent-hover);
+  font-size: 1.35rem;
+  font-weight: 800;
+}
+
+.career-strategy-card__metric span {
+  color: var(--bb-color-text-subtle);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.career-strategy-card__pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.career-strategy-card__pills span {
+  padding: 0.22rem 0.52rem;
+  border: 1px solid var(--bb-color-positive-border);
+  border-radius: var(--bb-radius-pill);
+  color: var(--bb-color-positive);
+  background: var(--bb-color-positive-soft);
+  font-family: var(--bb-font-mono);
+  font-size: 0.67rem;
+  font-weight: 700;
+}
+
+.career-strategy-card__desc {
+  margin: 0;
+  color: var(--bb-color-text-muted);
+  font-size: 0.74rem;
+  line-height: 1.55;
+}
+
 .career-balance {
   display: grid;
   min-width: 0;

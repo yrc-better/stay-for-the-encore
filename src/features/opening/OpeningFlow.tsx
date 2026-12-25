@@ -12,6 +12,7 @@ import {
   CheckIcon,
   GraduationCapIcon,
   GuitarIcon,
+  SparkleIcon,
   UsersThreeIcon,
   VinylRecordIcon,
 } from "@phosphor-icons/react";
@@ -43,7 +44,9 @@ import type {
 } from "../../data/types";
 import {
   calculateBandAttributes,
+  calculateBandChemistry,
   PROTAGONIST_INITIAL_STATS,
+  type BandChemistryBonuses,
   type Genre,
   type Member,
   type MemberSeed,
@@ -108,6 +111,32 @@ const MEMBER_STAT_LABELS = {
   heat: "热度",
   belonging: "归属感",
 } as const;
+
+function formatOpeningChemistrySummary(bonuses: BandChemistryBonuses): string {
+  const parts: string[] = [];
+  if (bonuses.albumCreativity) parts.push(`专辑创作 +${bonuses.albumCreativity}`);
+  if (bonuses.albumMusicianship) {
+    parts.push(`编曲演奏 +${bonuses.albumMusicianship}`);
+  }
+  if (bonuses.performanceCheck) parts.push(`演出 +${bonuses.performanceCheck}`);
+  if (bonuses.encoreBonus) parts.push(`Encore +${bonuses.encoreBonus}%`);
+  if (bonuses.promotionPopularity) {
+    parts.push(`宣传 +${bonuses.promotionPopularity}`);
+  }
+  if (bonuses.conflictReduction) {
+    parts.push(`冲突 -${Math.round(bonuses.conflictReduction * 100)}%`);
+  }
+  if (bonuses.teamBuildingBelonging) {
+    parts.push(`团建归属 +${bonuses.teamBuildingBelonging}`);
+  }
+  if (bonuses.socialContactsBonus) {
+    parts.push(`人脉 +${Math.round(bonuses.socialContactsBonus * 100)}%`);
+  }
+  if (bonuses.statusRecoveryBonus) {
+    parts.push(`疲惫恢复 +${bonuses.statusRecoveryBonus}级`);
+  }
+  return parts.join(" · ");
+}
 
 function classNames(
   ...values: Array<string | false | null | undefined>
@@ -394,6 +423,11 @@ function LineupForecastStrip({
     [previewMembers],
   );
 
+  const activeChemistry = useMemo(
+    () => calculateBandChemistry(previewMembers),
+    [previewMembers],
+  );
+
   const formatScore = (value: number) =>
     Number.isInteger(value) ? String(value) : value.toFixed(1);
 
@@ -503,6 +537,34 @@ function LineupForecastStrip({
           />
         </div>
       </div>
+
+      <div
+        className="opening-lineup-preview__chemistry"
+        aria-label="乐队化学反应预览"
+      >
+        <div className="opening-lineup-preview__chemistry-head">
+          <SparkleIcon size={14} weight="fill" aria-hidden="true" />
+          <span>乐队化学反应</span>
+        </div>
+        {activeChemistry.length > 0 ? (
+          <div className="opening-lineup-preview__chemistry-pills">
+            {activeChemistry.map((trait) => (
+              <span
+                key={trait.id}
+                className="opening-chemistry-pill"
+                title={trait.description}
+              >
+                <strong>{trait.name}</strong>
+                <small>{formatOpeningChemistrySummary(trait.bonuses)}</small>
+              </span>
+            ))}
+          </div>
+        ) : (
+          <p className="opening-lineup-preview__chemistry-hint">
+            招募 2 位同轴性格或 4 位多元互补队友即可解锁乐队化学反应。
+          </p>
+        )}
+      </div>
     </section>
   );
 }
@@ -550,6 +612,16 @@ export function OpeningFlow({
         ),
       ).filter((candidate): candidate is CandidateContent => Boolean(candidate)),
     [selectedMemberIds],
+  );
+  const confirmedChemistry = useMemo(
+    () =>
+      calculateBandChemistry(
+        selectedCandidates.map((candidate) => ({
+          traits: candidate.tags.map((tag) => tag.label),
+          isPlayer: false,
+        })),
+      ),
+    [selectedCandidates],
   );
 
   useEffect(() => {
@@ -963,6 +1035,12 @@ export function OpeningFlow({
               <dt>起点</dt>
               <dd>毕业后的第一个月</dd>
             </div>
+            {confirmedChemistry.length > 0 && (
+              <div>
+                <dt>化学反应</dt>
+                <dd>{confirmedChemistry.map((item) => item.name).join(" · ")}</dd>
+              </div>
+            )}
           </dl>
         </section>
       </div>

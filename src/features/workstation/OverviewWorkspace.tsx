@@ -1,7 +1,11 @@
 import { ArtworkImage, Button } from "../../components";
 import { BAND_ACTIONS, PERSONAL_ACTIONS } from "../../data/actions";
 import { OPENING_ARTWORK } from "../../data/artwork";
-import type { ActionId, GameState } from "../../domain";
+import {
+  operatingCostForVenueLevel,
+  type ActionId,
+  type GameState,
+} from "../../domain";
 import {
   ACTION_ICONS,
   actionButtonLabel,
@@ -133,6 +137,9 @@ export function OverviewWorkspace({
 }: OverviewWorkspaceProps) {
   const activeAlbum = game.activeAlbum;
   const hasReleasedAlbum = game.releasedAlbums.length > 0;
+  const operatingTier = operatingCostForVenueLevel(
+    game.band.unlockedVenueLevel,
+  );
 
   return (
     <div className="ws-page-stack">
@@ -161,7 +168,9 @@ export function OverviewWorkspace({
           <span>连续沉寂</span>
           <strong>{game.band.publicInactivityMonths} 个月</strong>
           <span>月末运营费</span>
-          <strong>{formatCurrency(1_000)}</strong>
+          <strong>
+            {operatingTier.label} · {formatCurrency(operatingTier.cost)}
+          </strong>
         </div>
       </section>
 

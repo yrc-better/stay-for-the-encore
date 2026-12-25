@@ -42,6 +42,7 @@ import {
   type ActionCommand,
   type ActionFeedback,
   type ActionId,
+  type AlbumDirection,
   type MemberStatKey,
   type PerformancePlan,
 } from "../../domain";
@@ -57,6 +58,7 @@ import {
   CareerPerformancePanel,
 } from "./CareerPanels";
 import { EndingExperience } from "./EndingExperience";
+import { LiveShowModal } from "./LiveShowModal";
 import { MembersPanel } from "./MembersPanel";
 import { MonthRightRail } from "./MonthRightRail";
 import { OverviewWorkspace } from "./OverviewWorkspace";
@@ -125,6 +127,9 @@ export function Workstation({
   const lastMonthSummary = useGameStore((state) => state.lastMonthSummary);
   const lastError = useGameStore((state) => state.lastError);
   const performAction = useGameStore((state) => state.performAction);
+  const startPerformanceSession = useGameStore(
+    (state) => state.startPerformanceSession,
+  );
   const acknowledgeOpportunities = useGameStore(
     (state) => state.acknowledgeOpportunities,
   );
@@ -145,6 +150,8 @@ export function Workstation({
     useState<MemberStatKey>("professional");
   const [albumTitle, setAlbumTitle] = useState("");
   const [albumCoverId, setAlbumCoverId] = useState("");
+  const [albumDirection, setAlbumDirection] =
+    useState<AlbumDirection>("artistic");
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [feedbackDraft, setFeedbackDraft] = useState<GameFeedbackDraft>({
     category: "suggestion",
@@ -268,6 +275,7 @@ export function Workstation({
       if (
         dialog !== null ||
         game?.pendingEvent !== null ||
+        game?.month.activePerformance !== null ||
         document.querySelector('[role="dialog"]') !== null
       ) {
         return;
@@ -350,6 +358,7 @@ export function Workstation({
           PROCEDURAL_ALBUM_COVER_TEMPLATES[0].id,
         ),
     );
+    setAlbumDirection(currentGame.activeAlbum?.direction ?? "artistic");
     triggerSound("uiClick");
     setDialog("album");
   }
@@ -402,19 +411,14 @@ export function Workstation({
   }
 
   function handleCareerPerformance(plan: PerformancePlan) {
-    const previousGame = currentGame;
-    const result = performAction({ type: "performance", plan });
+    const result = startPerformanceSession(plan);
     if (!result) {
       setCareerMessage("当前没有可操作的游戏状态。");
       return;
     }
     if (result.ok) {
       setCareerMessage(null);
-      triggerSound(
-        soundCueForActionOutcome(result.feedback, previousGame, result.state),
-      );
-      setActionResult(result.feedback);
-      setDialog("actionResult");
+      triggerSound("uiClick");
       return;
     }
     triggerSound("crisisWarning");
@@ -743,8 +747,10 @@ export function Workstation({
           game={currentGame}
           title={albumTitle}
           coverId={albumCoverId}
+          direction={albumDirection}
           onTitleChange={setAlbumTitle}
           onCoverChange={setAlbumCoverId}
+          onDirectionChange={setAlbumDirection}
           onClose={closeDialog}
           onProduce={(mode) =>
             runAction({
@@ -752,6 +758,7 @@ export function Workstation({
               mode,
               title: albumTitle,
               coverId: mode === "release" ? albumCoverId : undefined,
+              direction: currentGame.activeAlbum ? undefined : albumDirection,
             })
           }
           renderAlbumCover={renderAlbumCover}
@@ -795,6 +802,7 @@ export function Workstation({
       {dialog === "endMonth" && (
         <EndMonthConfirmDialog
           remainingActionPoints={currentGame.month.actionPointsRemaining}
+          unlockedVenueLevel={currentGame.band.unlockedVenueLevel}
           onClose={closeDialog}
           onConfirm={() => {
             endMonth();
@@ -803,6 +811,12 @@ export function Workstation({
           }}
         />
       )}
+
+      <LiveShowModal
+        game={currentGame}
+        onPlaySound={triggerSound}
+        onError={setCareerMessage}
+      />
 
       {currentGame.status === "ended" && (
         <EndingExperience

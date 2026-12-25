@@ -26,8 +26,11 @@ import type { PortraitResource } from "../../data/types";
 import type {
   ActionFeedback,
   ActionId,
+  AlbumDirection,
+  BandChemistryBonuses,
   EffectRecord,
   GameState,
+  Genre,
   Member,
   MemberStatKey,
   MemberStatus,
@@ -98,6 +101,104 @@ export const EQUIPMENT_LABELS = {
   professional: "专业",
   top: "顶级",
 } as const;
+
+export const ALBUM_DIRECTION_LABELS: Readonly<Record<AlbumDirection, string>> = {
+  commercial: "商业抓耳",
+  artistic: "艺术表达",
+  technical: "技术标杆",
+};
+
+export const ALBUM_DIRECTION_OPTIONS: ReadonlyArray<{
+  id: AlbumDirection;
+  label: string;
+  tagline: string;
+  effectNote: string;
+}> = [
+  {
+    id: "commercial",
+    label: "商业抓耳",
+    tagline: "主打副歌记忆点与大舞台传唱度",
+    effectNote: "首发收听 +20% · 首发收入 +15% · 舞台与人气辅助录音检定",
+  },
+  {
+    id: "artistic",
+    label: "艺术表达",
+    tagline: "打磨完整概念与耐听私人叙事",
+    effectNote: "创作检定 +4 · 媒体评分偏好 · 长尾版税系数 ×1.2",
+  },
+  {
+    id: "technical",
+    label: "技术标杆",
+    tagline: "堆高编曲密度与器乐精密咬合",
+    effectNote: "编曲演奏检定 +4 · 演奏 ≥80 可冲 +1.0 星突破",
+  },
+];
+
+export const GENRE_ADVANTAGE_SUMMARIES: Readonly<
+  Record<
+    Genre,
+    {
+      label: string;
+      advantages: readonly string[];
+      riskNote: string;
+    }
+  >
+> = {
+  pop: {
+    label: "流行",
+    advantages: ["宣传基础人气 +1", "商业合作报酬 +20%", "商业专辑首发 +15%"],
+    riskNote: "曝光敏感：连续 2 个月无公开活动即警示，第 3 个月起衰减人气",
+  },
+  indie: {
+    label: "独立摇滚",
+    advantages: ["专辑创作检定 +4", "长尾版税延长至 18 个月", "独立发行版税 +15%"],
+    riskNote: "前期商业邀约权重 ×0.75，更依赖代表作长尾沉淀",
+  },
+  punk: {
+    label: "朋克",
+    advantages: ["现场演出判定 +4", "Encore 返场成功率 +10%", "沸腾现场额外团魂"],
+    riskNote: "现场随机波动更大（±10），更容易在舆论与冲突中掀起波澜",
+  },
+  metal: {
+    label: "金属",
+    advantages: ["编曲与演出演奏 +4", "设备加成倍率 ×1.5", "沉寂人气衰减减半"],
+    riskNote: "前期小场地与商业合作慢热，依赖设备投资与中后期大舞台",
+  },
+};
+
+export function formatChemistryBonusPills(
+  bonuses: BandChemistryBonuses,
+): string[] {
+  const pills: string[] = [];
+  if (bonuses.albumCreativity) {
+    pills.push(`专辑创作 +${bonuses.albumCreativity}`);
+  }
+  if (bonuses.albumMusicianship) {
+    pills.push(`编曲演奏 +${bonuses.albumMusicianship}`);
+  }
+  if (bonuses.performanceCheck) {
+    pills.push(`演出判定 +${bonuses.performanceCheck}`);
+  }
+  if (bonuses.encoreBonus) {
+    pills.push(`Encore 成功率 +${bonuses.encoreBonus}%`);
+  }
+  if (bonuses.promotionPopularity) {
+    pills.push(`宣传人气 +${bonuses.promotionPopularity}`);
+  }
+  if (bonuses.conflictReduction) {
+    pills.push(`冲突惩罚 -${Math.round(bonuses.conflictReduction * 100)}%`);
+  }
+  if (bonuses.teamBuildingBelonging) {
+    pills.push(`团建归属 +${bonuses.teamBuildingBelonging}`);
+  }
+  if (bonuses.socialContactsBonus) {
+    pills.push(`人脉获取 +${Math.round(bonuses.socialContactsBonus * 100)}%`);
+  }
+  if (bonuses.statusRecoveryBonus) {
+    pills.push(`疲惫恢复 +${bonuses.statusRecoveryBonus}级`);
+  }
+  return pills;
+}
 
 export const ACTION_ICONS: Readonly<Record<ActionId, ReactNode>> = {
   personalTraining: <UserFocusIcon size={19} weight="duotone" />,
@@ -234,7 +335,7 @@ function effectLabel(effect: EffectRecord, game: GameState): string {
     socialContacts: "人脉",
     albumInspirationBonus: "专辑灵感",
     temporaryTeamBonus: "临时团魂",
-    conflictPenalty: "乐队摩擦",
+    conflictPenalty: "冲突惩罚",
   };
   const target = game.members.find((member) => member.id === effect.target);
   const prefix = target ? `${target.name} ` : "";
@@ -369,6 +470,9 @@ export function actionButtonLabel(
   actionId: ActionId,
   game: GameState,
 ): string {
+  if (actionId === "performance" && game.month.activePerformance !== null) {
+    return "演出进行中";
+  }
   if (game.month.usedActions.includes(actionId)) return "本月已执行";
   const minimumCost = actionId === "performance" ? 2 : 1;
   if (game.month.actionPointsRemaining < minimumCost) return "行动点不足";

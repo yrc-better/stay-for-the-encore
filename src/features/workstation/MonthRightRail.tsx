@@ -11,7 +11,11 @@ import {
 } from "@phosphor-icons/react";
 import { countMonthOpportunities } from "../../app/MonthOpportunityDialog";
 import { Button, Feedback, Panel, StatusBadge } from "../../components";
-import type { GameState, MonthSummary } from "../../domain";
+import {
+  operatingCostForVenueLevel,
+  type GameState,
+  type MonthSummary,
+} from "../../domain";
 import {
   ACTION_ICONS,
   feedbackTone,
@@ -45,8 +49,16 @@ function MonthReceiptCard({ summary }: { summary: MonthSummary }) {
       </header>
 
       <dl className="ws-month-receipt__rows">
+        {summary.royaltyIncome > 0 && (
+          <div>
+            <dt>流媒体版税</dt>
+            <dd className="ws-month-receipt__income">
+              +{formatCurrency(summary.royaltyIncome)}
+            </dd>
+          </div>
+        )}
         <div>
-          <dt>运营费</dt>
+          <dt>运营费（{summary.operatingTierLabel}）</dt>
           <dd className="ws-month-receipt__expense">
             -{formatCurrency(summary.operatingCost)}
           </dd>
@@ -74,6 +86,13 @@ function MonthReceiptCard({ summary }: { summary: MonthSummary }) {
         </div>
       </dl>
 
+      {summary.eraTransitionTitle && (
+        <div className="ws-month-receipt__era" role="status">
+          <SparkleIcon size={14} weight="fill" aria-hidden="true" />
+          <span>{summary.eraTransitionTitle}</span>
+        </div>
+      )}
+
       {summary.contractMessage && (
         <p className="ws-month-receipt__note">{summary.contractMessage}</p>
       )}
@@ -100,6 +119,9 @@ export function MonthRightRail({
   const opportunityCount = countMonthOpportunities(game);
   const remainingAp = game.month.actionPointsRemaining;
   const recentFeedback = [...game.month.feedback].reverse();
+  const operatingTier = operatingCostForVenueLevel(
+    game.band.unlockedVenueLevel,
+  );
 
   const crises = [
     ...(game.activeContract
@@ -390,8 +412,11 @@ export function MonthRightRail({
 
       <div className="ws-month-rail__footer">
         <div className="ws-month-rail__settlement-meta">
-          <span>
-            月末运营费 <strong>{formatCurrency(1_000)}</strong>
+          <span className="ws-month-rail__tier-cost">
+            <span className="ws-month-rail__tier-name">
+              {operatingTier.label}
+            </span>
+            <strong>{formatCurrency(operatingTier.cost)}/月</strong>
           </span>
           <kbd className="ws-kbd" title="快捷键 E 结束本月">
             E
