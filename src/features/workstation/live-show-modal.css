@@ -26,6 +26,7 @@
   background: var(--bb-color-canvas);
 }
 
+.bb-artwork.live-show__hero-art,
 .live-show__hero-art {
   position: absolute;
   inset: 0;

@@ -46,7 +46,7 @@ describe("后台工作站", () => {
     render(<Workstation />);
 
     expect(screen.getAllByText("潮汐背面").length).toBeGreaterThan(0);
-    expect(screen.getByText("初创期")).toBeInTheDocument();
+    expect(screen.getAllByText("初创期").length).toBeGreaterThan(0);
     expect(
       screen.getByText(
         (_, element) =>
@@ -1263,5 +1263,28 @@ describe("后台工作站", () => {
     expect(receipt).toHaveTextContent("运营费（固定隔音排练房）");
     expect(receipt).toHaveTextContent("-¥2,500");
     expect(receipt).toHaveTextContent("进入地下发展期（第 3-5 年）");
+  });
+
+  it("总览页挂载乐队后台场景横幅，点击成员头像会跳转到成员页并触发切页音效", async () => {
+    const user = userEvent.setup();
+    const onPlaySound = vi.fn();
+    render(<Workstation onPlaySound={onPlaySound} />);
+
+    const banner = screen.getByRole("region", {
+      name: "潮汐背面排练室与舞台场景窗",
+    });
+    expect(within(banner).getByRole("list", { name: "乐队五人阵容场景" })).toBeInTheDocument();
+    expect(within(banner).getByLabelText("队友现场对白")).toBeInTheDocument();
+
+    const teammateButton = within(banner).getByRole("button", {
+      name: /查看成员 顾言川/,
+    });
+    await user.click(teammateButton);
+
+    expect(screen.getByRole("tab", { name: /成员/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(onPlaySound).toHaveBeenCalledWith("tabSwitch");
   });
 });

@@ -23,6 +23,7 @@
   pointer-events: none;
 }
 
+.bb-artwork.stage-banner__backdrop,
 .stage-banner__backdrop {
   position: absolute;
   inset: 0;

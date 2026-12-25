@@ -1,11 +1,7 @@
-import { ArtworkImage, Button } from "../../components";
+import { Button } from "../../components";
 import { BAND_ACTIONS, PERSONAL_ACTIONS } from "../../data/actions";
-import { OPENING_ARTWORK } from "../../data/artwork";
-import {
-  operatingCostForVenueLevel,
-  type ActionId,
-  type GameState,
-} from "../../domain";
+import type { ActionId, GameState } from "../../domain";
+import { BandStageBanner } from "./BandStageBanner";
 import {
   ACTION_ICONS,
   actionButtonLabel,
@@ -13,13 +9,13 @@ import {
   actionCostPips,
   actionIsDisabled,
   actionPreviewLines,
-  formatCurrency,
   type WorkstationAction,
 } from "./workstationHelpers";
 
 export interface OverviewWorkspaceProps {
   game: GameState;
   onActivateAction: (actionId: ActionId) => void;
+  onSelectMember?: (memberId: string) => void;
 }
 
 function ActionCostBadge({ actionId }: { actionId: ActionId }) {
@@ -134,45 +130,11 @@ function ActionGridSection({
 export function OverviewWorkspace({
   game,
   onActivateAction,
+  onSelectMember,
 }: OverviewWorkspaceProps) {
-  const activeAlbum = game.activeAlbum;
-  const hasReleasedAlbum = game.releasedAlbums.length > 0;
-  const operatingTier = operatingCostForVenueLevel(
-    game.band.unlockedVenueLevel,
-  );
-
   return (
     <div className="ws-page-stack">
-      <section className="ws-overview-brief">
-        <ArtworkImage
-          artwork={OPENING_ARTWORK.firstRehearsal}
-          className="ws-overview-brief__art"
-          decorative
-        />
-        <div>
-          <p className="ws-section-kicker">本月重点</p>
-          <h2>
-            {activeAlbum
-              ? `继续完成《${activeAlbum.workingTitle}》`
-              : hasReleasedAlbum
-                ? "安排下一次公开活动"
-                : "完成第一次演出，开始积累履历"}
-          </h2>
-          <p>
-            普通行动点击即直接结算并在右栏实时记录；同种行动每月仅限一次，未用行动点将在月末恢复主角状态。
-          </p>
-        </div>
-        <div className="ws-overview-brief__ledger">
-          <span>本月公开活动</span>
-          <strong>{game.month.hadPublicActivity ? "已完成" : "尚未完成"}</strong>
-          <span>连续沉寂</span>
-          <strong>{game.band.publicInactivityMonths} 个月</strong>
-          <span>月末运营费</span>
-          <strong>
-            {operatingTier.label} · {formatCurrency(operatingTier.cost)}
-          </strong>
-        </div>
-      </section>
+      <BandStageBanner game={game} onSelectMember={onSelectMember} />
 
       <ActionGridSection
         title="个人行动"

@@ -461,6 +461,7 @@ export function Workstation({
         <OverviewWorkspace
           game={currentGame}
           onActivateAction={activateAction}
+          onSelectMember={handleSelectMember}
         />
       ),
     },
