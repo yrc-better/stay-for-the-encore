@@ -29,7 +29,6 @@ import {
   type CoreBandStatKey,
   type EffectRecord,
   type GameState,
-  type Genre,
   type GroupChatCategory,
   type InspirationRarity,
   type Member,
@@ -40,11 +39,12 @@ import {
 } from "../../domain";
 
 export type WorkstationPage =
-  | "overview"
-  | "members"
+  | "rehearsal"
   | "albums"
   | "performances"
-  | "management";
+  | "band";
+
+export type BandHubSubTab = "members" | "management";
 
 export type WorkstationSoundCue =
   | "uiClick"
@@ -172,45 +172,36 @@ export const ALBUM_DIRECTION_OPTIONS: ReadonlyArray<{
   },
 ];
 
-export const GENRE_ADVANTAGE_SUMMARIES: Readonly<
-  Record<
-    Genre,
-    {
-      label: string;
-      advantages: readonly string[];
-      riskNote: string;
-    }
-  >
-> = {
-  pop: {
-    label: "流行",
-    advantages: ["宣发人气 +2", "商业合作报酬 +20%", "商业向作品首发 +15%"],
-    riskNote: "曝光敏感：连续 2 个月无公开活动即警示，第 3 个月起衰减人气",
-  },
-  indie: {
-    label: "独立摇滚",
-    advantages: [
-      "作品创作加成 +5",
-      "专辑长尾版税 18 个月（单曲 9 个月）",
-      "独立发行版税 +18%",
-    ],
-    riskNote: "前期商业邀约权重 ×0.75，更依赖高口碑代表作长尾沉淀",
-  },
-  punk: {
-    label: "朋克",
-    advantages: ["现场演出判定 +5", "Encore 返场成功率 +10%", "沸腾现场额外团魂"],
-    riskNote: "现场随机波动更大（±9），适合爱赌高燃现场的节奏",
-  },
-  metal: {
-    label: "金属",
-    advantages: [
-      "作品与演出演奏 +5",
-      "设备加成倍率 ×1.5",
-      "沉寂人气衰减间隔减半",
-    ],
-    riskNote: "前期小场地与商业合作慢热，依赖设备投资与中后期大舞台",
-  },
+export interface GenreAdvantageSummary {
+  label: string;
+  advantages: readonly string[];
+  riskNote: string;
+}
+
+export const INDIE_ADVANTAGE_SUMMARY: GenreAdvantageSummary = {
+  label: "独立摇滚",
+  advantages: [
+    "作品创作加成 +5",
+    "专辑长尾版税 18 个月（单曲 9 个月）",
+    "独立发行版税 +18%",
+  ],
+  riskNote: "前期商业邀约权重 ×0.75，更依赖高口碑代表作长尾沉淀",
 };
+
+export const GENRE_ADVANTAGE_SUMMARIES: Readonly<
+  Partial<Record<string, GenreAdvantageSummary>>
+> = {
+  indie: INDIE_ADVANTAGE_SUMMARY,
+};
+
+export function getGenreAdvantageSummary(
+  genre?: string,
+): GenreAdvantageSummary {
+  return (
+    (genre ? GENRE_ADVANTAGE_SUMMARIES[genre] : undefined) ??
+    INDIE_ADVANTAGE_SUMMARY
+  );
+}
 
 export function formatChemistryBonusPills(
   bonuses: BandChemistryBonuses,

@@ -1,10 +1,8 @@
 import {
   ChatCircleDotsIcon,
-  CrownSimpleIcon,
   MicrophoneStageIcon,
   MusicNotesIcon,
   SparkleIcon,
-  VinylRecordIcon,
   WaveformIcon,
 } from "@phosphor-icons/react";
 import { playSound } from "../../audio/soundEngine";
@@ -15,10 +13,8 @@ import {
   VENUE_ARTWORK,
 } from "../../data/artwork";
 import { CAREER_VENUE_LEVELS } from "../../data/career";
-import { GENRES } from "../../data/genres";
 import {
   calculateBandChemistry,
-  operatingCostForRankLevel,
   selectAbsoluteMonth,
   selectBandRank,
   selectCurrentEra,
@@ -29,7 +25,6 @@ import {
 } from "../../domain";
 import {
   ALBUM_DIRECTION_LABELS,
-  formatCurrency,
   GROUP_CHAT_CATEGORY_LABELS,
   MOOD_LABELS,
   moodTone,
@@ -72,10 +67,6 @@ const VENUE_SHORT_NAMES: Readonly<Record<VenueLevel, string>> = {
   4: "大型剧场与体育馆",
   5: "万人巡演主舞台",
 };
-
-const GENRE_LABELS: Readonly<Record<string, string>> = Object.fromEntries(
-  GENRES.map((item) => [item.id, item.label]),
-);
 
 const MILESTONE_ANNIVERSARY_YEARS = new Set([5, 10, 15, 19, 20]);
 
@@ -436,21 +427,13 @@ export function BandStageBanner({
 
   const currentEra = selectCurrentEra(game);
   const eraArtwork = ERA_ARTWORK[game.band.currentEraId];
-  const bandRank = selectBandRank(game);
-  const operatingTier = operatingCostForRankLevel(game.band.rankLevel);
   const chemistryTraits = calculateBandChemistry(game.members);
   const speech = selectBannerSpeech(game);
-  const activeRoyaltyStreams = game.releasedWorks.filter(
-    (work) => work.royaltyMonthsRemaining > 0,
-  ).length;
-  const genreInfo = GENRES.find((item) => item.id === game.band.genre);
   const venueInfo = CAREER_VENUE_LEVELS.find(
     (item) => item.level === game.band.unlockedVenueLevel,
   );
-  const hotGenreNames = currentEra.hotGenres
-    .map((id) => GENRE_LABELS[id] ?? id)
-    .join(" / ");
   const hotDirectionLabel = ALBUM_DIRECTION_LABELS[currentEra.hotDirection];
+  const hotMoodSummary = currentEra.hotMoodTags.slice(0, 3).join(" / ");
 
   const venueTierBadgeLabel = isFirstRehearsal
     ? "1 级 · 初次排练室"
@@ -478,22 +461,6 @@ export function BandStageBanner({
         <header className="stage-banner__header">
           <div className="stage-banner__title-group">
             <div className="stage-banner__badges">
-              <span className="stage-banner__kicker">
-                {isFirstRehearsal ? "FIRST REHEARSAL" : "BACKSTAGE LIVE WINDOW"}
-              </span>
-              <StatusBadge
-                tone="warning"
-                icon={
-                  <CrownSimpleIcon
-                    size={12}
-                    weight="fill"
-                    aria-hidden="true"
-                  />
-                }
-                className="stage-banner__badge"
-              >
-                {bandRank.level}/6 {bandRank.title}
-              </StatusBadge>
               <span title={venueInfo?.name}>
                 <StatusBadge
                   tone="neutral"
@@ -509,13 +476,7 @@ export function BandStageBanner({
                   {venueTierBadgeLabel}
                 </StatusBadge>
               </span>
-              {genreInfo && (
-                <span className="stage-banner__genre-tag">
-                  {genreInfo.englishLabel}
-                </span>
-              )}
             </div>
-
             <h2 className="stage-banner__headline">{bannerHeadline(game)}</h2>
           </div>
 
@@ -530,7 +491,7 @@ export function BandStageBanner({
                   className="stage-banner__chemistry-pill"
                   title={trait.description}
                 >
-                  <SparkleIcon size={13} weight="fill" aria-hidden="true" />
+                  <SparkleIcon size={12} weight="fill" aria-hidden="true" />
                   <span>{trait.name}</span>
                 </span>
               ))
@@ -539,45 +500,14 @@ export function BandStageBanner({
                 className="stage-banner__chemistry-pill stage-banner__chemistry-pill--quiet"
                 title="五人阵容仍在磨合，持续排练与同台演出会让默契逐渐浮现。"
               >
-                <MusicNotesIcon size={13} weight="bold" aria-hidden="true" />
+                <MusicNotesIcon size={12} weight="bold" aria-hidden="true" />
                 <span>默契磨合中</span>
               </span>
             )}
           </div>
         </header>
 
-        {/* Sleek Current Music Era Wave Strip */}
-        <div
-          className="stage-banner__era-wave"
-          data-era={currentEra.id}
-          aria-label="当前音乐时代浪潮"
-        >
-          <ArtworkImage
-            artwork={eraArtwork}
-            className="stage-banner__era-art"
-            decorative
-          />
-          <div className="stage-banner__era-body">
-            <div className="stage-banner__era-top">
-              <span className="stage-banner__era-order">
-                <WaveformIcon size={13} weight="bold" aria-hidden="true" />
-                <span>
-                  ERA {currentEra.order}/4 · {currentEra.yearRangeLabel}
-                </span>
-              </span>
-              <strong className="stage-banner__era-title">
-                {currentEra.title}
-              </strong>
-              <span className="stage-banner__era-hot">
-                风口：{hotGenreNames} · {hotDirectionLabel}
-              </span>
-            </div>
-            <p className="stage-banner__era-subtitle">
-              {currentEra.subtitle} — {currentEra.trendSummary}
-            </p>
-          </div>
-        </div>
-
+        {/* Centerpiece: 5 Interactive Member Portraits framed over the Venue/Rehearsal Stage */}
         <div
           className="stage-banner__roster"
           role="list"
@@ -586,7 +516,7 @@ export function BandStageBanner({
           {game.members.map((member) => {
             const artwork = resolveMemberPortraitArtwork(
               member,
-              "(max-width: 720px) 18vw, 84px",
+              "(max-width: 720px) 28vw, 120px",
             );
             const resource = resolveMemberPortraitResource(member);
             const isSpeaking = member.id === speech.speaker.id;
@@ -619,7 +549,7 @@ export function BandStageBanner({
                       aria-hidden="true"
                       title={`${member.name}正在说话`}
                     >
-                      <ChatCircleDotsIcon size={11} weight="fill" />
+                      <ChatCircleDotsIcon size={12} weight="fill" />
                     </span>
                   )}
                 </span>
@@ -674,13 +604,40 @@ export function BandStageBanner({
           })}
         </div>
 
+        {/* Sleek Single-Line Music Era Strip */}
+        <div
+          className="stage-banner__era-wave"
+          data-era={currentEra.id}
+          aria-label="当前音乐时代浪潮"
+          title={`${currentEra.yearRangeLabel} · ${currentEra.subtitle} — ${currentEra.trendSummary}`}
+        >
+          <ArtworkImage
+            artwork={eraArtwork}
+            className="stage-banner__era-art"
+            decorative
+          />
+          <div className="stage-banner__era-line">
+            <span className="stage-banner__era-order">
+              <WaveformIcon size={13} weight="bold" aria-hidden="true" />
+              <span>ERA {currentEra.order}/4</span>
+            </span>
+            <strong className="stage-banner__era-title">
+              {currentEra.title}
+            </strong>
+            <span className="stage-banner__era-hot">
+              风口：{hotDirectionLabel} · {hotMoodSummary}
+            </span>
+          </div>
+        </div>
+
+        {/* Crisp Teammate Speech / Group-Chat Bubble */}
         <figure
           className="stage-banner__speech"
           data-situation={speech.situation}
           aria-label="队友现场对白"
         >
           <div className="stage-banner__speech-speaker">
-            <ChatCircleDotsIcon size={16} weight="duotone" aria-hidden="true" />
+            <ChatCircleDotsIcon size={15} weight="duotone" aria-hidden="true" />
             <strong>{speech.speaker.name}</strong>
             <span className="stage-banner__speech-role">
               {ROLE_SHORT_LABELS[speech.speaker.role]}
@@ -693,46 +650,6 @@ export function BandStageBanner({
             “{speech.line}”
           </blockquote>
         </figure>
-
-        <dl className="stage-banner__ledger" aria-label="乐队本月关键账目与活跃状态">
-          <div className="stage-banner__ledger-item">
-            <dt>本月公开活动</dt>
-            <dd data-tone={game.month.hadPublicActivity ? "positive" : "muted"}>
-              {game.month.hadPublicActivity ? "已完成" : "尚未完成"}
-            </dd>
-          </div>
-          <div className="stage-banner__ledger-item">
-            <dt>未演出间隔</dt>
-            <dd
-              className="bb-mono-number"
-              data-tone={
-                game.band.monthsSinceLastShow >= 2 ? "warning" : "normal"
-              }
-            >
-              {game.band.monthsSinceLastShow} 个月
-            </dd>
-          </div>
-          <div
-            className="stage-banner__ledger-item"
-            title={`当前咖位维护档位：${operatingTier.label}`}
-          >
-            <dt>月末运营费</dt>
-            <dd className="bb-mono-number">
-              <span>{formatCurrency(operatingTier.cost)}</span>
-              <small>{operatingTier.label}</small>
-            </dd>
-          </div>
-          <div className="stage-banner__ledger-item">
-            <dt>流媒体版税</dt>
-            <dd
-              className="bb-mono-number"
-              data-tone={activeRoyaltyStreams > 0 ? "accent" : "muted"}
-            >
-              <VinylRecordIcon size={13} weight="duotone" aria-hidden="true" />
-              <span>{activeRoyaltyStreams} 部在收</span>
-            </dd>
-          </div>
-        </dl>
       </div>
     </section>
   );

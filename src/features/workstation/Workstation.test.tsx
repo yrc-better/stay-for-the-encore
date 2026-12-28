@@ -23,7 +23,6 @@ import {
 
 const originalPerformAction = useGameStore.getState().performAction;
 
-/** Lightweight slot renderers for sibling-owned panels (`ui-modals-v4`) so Workstation tests verify exact v4 prop contracts cleanly both before and after branch merge. */
 function StubMembersPanel({
   game,
   highlightedMemberId,
@@ -88,9 +87,7 @@ function StubEndingExperience({ game, onReturnHome }: V4EndingExperienceProps) {
   );
 }
 
-function renderWorkstation(
-  props: Parameters<typeof Workstation>[0] = {},
-) {
+function renderWorkstation(props: Parameters<typeof Workstation>[0] = {}) {
   return render(
     <Workstation
       renderMembersPanel={(p) => <StubMembersPanel {...p} />}
@@ -101,7 +98,7 @@ function renderWorkstation(
   );
 }
 
-describe("后台工作站 v3.0", () => {
+describe("后台工作站 Plan A（4-Tab 零重复精简架构）", () => {
   beforeEach(() => {
     window.localStorage.removeItem(AUDIO_SETTINGS_STORAGE_KEY);
     resetSoundEngine();
@@ -119,17 +116,49 @@ describe("后台工作站 v3.0", () => {
     vi.unstubAllGlobals();
   });
 
-  it("展示音乐时代徽章、6档咖位进度、5项核心大面板并支持6大核心行动与内联双按钮", async () => {
+  it("渲染精简顶栏、瘦身左栏、4大主标签、去重舞台与6大核心行动（含内联双按钮与零重复群聊）", async () => {
     const user = userEvent.setup();
     renderWorkstation();
 
-    expect(screen.getAllByText("潮汐背面").length).toBeGreaterThan(0);
-    expect(screen.getByText("Y1-5 独立潮")).toBeInTheDocument();
-    expect(screen.getAllByText("1/6 地下草台").length).toBeGreaterThan(0);
+    // 1. Minimal Topbar: Band Name, Date, Funds, AP, End Month, icon-only utilities (NO genre/era/rank badges)
+    const topbar = screen.getByRole("banner", { name: "工作站顶栏" });
+    expect(within(topbar).getByRole("heading", { name: "潮汐背面" })).toBeInTheDocument();
+    expect(within(topbar).getByText("第 1 年 1 月")).toBeInTheDocument();
+    expect(within(topbar).getByLabelText("公共资金 ¥10,000")).toHaveAttribute(
+      "data-negative",
+      "false",
+    );
+    expect(within(topbar).getByLabelText("剩余行动点 3/3")).toBeInTheDocument();
+    expect(within(topbar).getByRole("button", { name: "结束本月" })).toBeInTheDocument();
+    expect(within(topbar).getByRole("button", { name: "快捷保存" })).toBeInTheDocument();
+    expect(within(topbar).getByRole("button", { name: "规则" })).toBeInTheDocument();
+    expect(within(topbar).getByRole("button", { name: "设置" })).toBeInTheDocument();
+    expect(within(topbar).queryByText("Y1-5 独立潮")).not.toBeInTheDocument();
+    expect(within(topbar).queryByText("1/6 地下草台")).not.toBeInTheDocument();
 
-    // Left rail rank progress & 5 core meters + inspiration counter
+    // 2. 4 Clean Navigation Tabs
+    const navTabs = within(
+      screen.getByRole("tablist", { name: "乐队工作区" }),
+    ).getAllByRole("tab");
+    expect(navTabs).toHaveLength(4);
+    expect(screen.getByRole("tab", { name: /排练室/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByRole("tab", { name: /作品/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /演出/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /乐队/ })).toBeInTheDocument();
+
+    // 3. Slim Left Rail: Rank card + collapsible details + 5 Core Meters + shortcuts (NO duplicate roster or funds!)
     const leftRail = screen.getByRole("complementary", { name: "乐队档案" });
+    expect(within(leftRail).getByText("1/6 地下草台")).toBeInTheDocument();
     expect(within(leftRail).getByText("Livehouse熟面孔")).toBeInTheDocument();
+    const detailsSummary = within(leftRail).getByText("查看晋升条件");
+    expect(detailsSummary).toBeInTheDocument();
+    const detailsEl = detailsSummary.closest("details") as HTMLDetailsElement;
+    expect(detailsEl.open).toBe(false);
+    await user.click(detailsSummary);
+    expect(detailsEl.open).toBe(true);
     expect(
       within(leftRail).getByRole("progressbar", { name: "创作" }),
     ).toBeInTheDocument();
@@ -146,11 +175,16 @@ describe("后台工作站 v3.0", () => {
       within(leftRail).getByRole("progressbar", { name: "精力" }),
     ).toBeInTheDocument();
     expect(within(leftRail).getByText("1/8")).toBeInTheDocument();
+    expect(
+      within(leftRail).queryByRole("region", { name: "乐队阵容速览" }),
+    ).not.toBeInTheDocument();
+    expect(within(leftRail).queryByText("公共资金")).not.toBeInTheDocument();
 
-    // Tab renamed to 作品
-    expect(screen.getByRole("tab", { name: /作品/ })).toBeInTheDocument();
+    // 4. Focused Right Rail: NO duplicate AP block
+    const rightRail = screen.getByRole("complementary", { name: "本月动态" });
+    expect(within(rightRail).queryByText("剩余行动点")).not.toBeInTheDocument();
 
-    // 1. Execute 乐队排练
+    // 5. Execute 乐队排练
     const rehearsalCard = screen
       .getByRole("heading", { name: "乐队排练" })
       .closest("article") as HTMLElement;
@@ -159,11 +193,12 @@ describe("后台工作站 v3.0", () => {
     );
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(useGameStore.getState().game?.month.actionPointsRemaining).toBe(2);
+    expect(within(topbar).getByLabelText("剩余行动点 2/3")).toBeInTheDocument();
     expect(
       within(rehearsalCard).getByRole("button", { name: "本月已执行" }),
     ).toBeDisabled();
 
-    // 2. Execute 宣发 / 混圈 inline dual-button choice (混圈 ¥0)
+    // 6. Execute 宣发 / 混圈 inline dual-button choice (混圈 ¥0)
     const promoteCard = screen
       .getByRole("heading", { name: "宣发 / 混圈" })
       .closest("article") as HTMLElement;
@@ -178,7 +213,7 @@ describe("后台工作站 v3.0", () => {
       5,
     );
 
-    // 3. Execute 聚餐休整 -> triggers group chat bar inline
+    // 7. Execute 聚餐休整 -> group chat renders in Stage Banner speech bubble (NO duplicate ws-group-chat-bar!)
     const hangoutCard = screen
       .getByRole("heading", { name: "聚餐休整" })
       .closest("article") as HTMLElement;
@@ -187,9 +222,12 @@ describe("后台工作站 v3.0", () => {
     );
     expect(useGameStore.getState().game?.month.actionPointsRemaining).toBe(0);
     expect(useGameStore.getState().game?.band.funds).toBe(9_500);
+    expect(within(topbar).getByLabelText("公共资金 ¥9,500")).toBeInTheDocument();
     expect(
-      screen.getByRole("complementary", { name: "乐队群聊气泡" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("complementary", { name: "乐队群聊气泡" }),
+    ).not.toBeInTheDocument();
+    const bannerSpeech = screen.getByLabelText("队友现场对白");
+    expect(bannerSpeech).toHaveTextContent(/群聊/);
 
     const liveFeed = screen.getByRole("region", { name: "本月实时动态" });
     expect(liveFeed).toHaveTextContent("聚餐休整");
@@ -197,7 +235,7 @@ describe("后台工作站 v3.0", () => {
     expect(liveFeed).toHaveTextContent("乐队排练");
   });
 
-  it("支持展示与执行本月限定机缘卡（含动态 AP 与预付资金检验）", async () => {
+  it("支持展示与执行本月限定机缘贴纸卡（含动态 AP 与预付资金检验）", async () => {
     const user = userEvent.setup();
     const base = createTestGame();
     useGameStore.setState({
@@ -245,7 +283,6 @@ describe("后台工作站 v3.0", () => {
       within(card).getByRole("button", { name: "把握机缘 (-1 AP)" }),
     );
 
-    // 10_000 - 500 + 3_800 = 13_300
     expect(useGameStore.getState().game?.band.funds).toBe(13_300);
     expect(useGameStore.getState().game?.month.actionPointsRemaining).toBe(2);
     expect(
@@ -278,7 +315,6 @@ describe("后台工作站 v3.0", () => {
 
     expect(useGameStore.getState().game?.activeWork?.stepsCompleted).toBe(1);
 
-    // Next month: advance single to step 2/2 -> ready to release (0 AP)
     act(() => {
       const current = useGameStore.getState().game!;
       useGameStore.setState({
@@ -298,7 +334,6 @@ describe("后台工作站 v3.0", () => {
     );
     expect(useGameStore.getState().game?.activeWork?.stepsCompleted).toBe(2);
 
-    // Even if AP is 0, ready work can be released at 0 AP!
     act(() => {
       const current = useGameStore.getState().game!;
       useGameStore.setState({
@@ -327,7 +362,6 @@ describe("后台工作站 v3.0", () => {
     expect(useGameStore.getState().game?.releasedWorks).toHaveLength(1);
     expect(useGameStore.getState().game?.pendingReleaseWorkId).not.toBeNull();
 
-    // Real ReleaseBlindBoxModal appears automatically and clears pendingReleaseWorkId on close
     const blindBox = screen.getByRole("dialog", { name: /单曲上线开盲盒/ });
     expect(
       within(blindBox).getByRole("heading", { name: /听众热评墙/ }),
@@ -357,7 +391,6 @@ describe("后台工作站 v3.0", () => {
     expect(repeatBtn).toBeEnabled();
     await user.click(repeatBtn);
 
-    // Rehearsal runs (energy 30 -> 16 < 25), so sideGig auto-halts cleanly
     expect(useGameStore.getState().game?.month.usedActions).toEqual([
       "rehearsal",
     ]);
@@ -410,29 +443,86 @@ describe("后台工作站 v3.0", () => {
     expect(useGameStore.getState().game?.pendingAnnualRecap).toBeNull();
   });
 
-  it("左栏点击阵容速览成员跳转成员页并传递 highlightedMemberId", async () => {
+  it("支持乐队中心双向直达：点击舞台立绘跳转「乐队 -> 成员与天赋」，点击设备栏或商业/厂牌通告跳转「乐队 -> 设备与厂牌」", async () => {
     const user = userEvent.setup();
+    const base = createTestGame();
+    useGameStore.setState({
+      game: {
+        ...base,
+        month: {
+          ...base.month,
+          commercialOffers: [
+            {
+              id: "comm-1",
+              kind: "brandPromotion",
+              title: "独立咖啡馆联名曲",
+              description: "写一段 30 秒店播旋律。",
+              payout: 6_000,
+              popularityGain: 2,
+              belongingChange: 0,
+              expiresAtMonth: 1,
+            },
+          ],
+        },
+      },
+    });
     renderWorkstation();
 
-    const rosterStrip = screen.getByRole("region", { name: "乐队阵容速览" });
+    // 1. Click member portrait in Stage Banner -> Band -> 成员与天赋 with highlight
+    const stageRoster = screen.getByRole("list", { name: "乐队五人阵容场景" });
     await user.click(
-      within(rosterStrip).getByRole("button", { name: /查看成员 林遥/ }),
+      within(stageRoster).getByRole("button", { name: /查看成员 林遥/ }),
     );
 
-    expect(screen.getByRole("tab", { name: /成员/ })).toHaveAttribute(
+    expect(screen.getByRole("tab", { name: /^乐队/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByRole("tab", { name: /成员与天赋/ })).toHaveAttribute(
       "aria-selected",
       "true",
     );
     expect(screen.getByTestId("highlighted-member")).toHaveTextContent(
       useGameStore.getState().game!.members[0].id,
     );
+
+    // 2. Click gear strip in Left Rail -> Band -> 设备与厂牌
+    const leftRail = screen.getByRole("complementary", { name: "乐队档案" });
+    await user.click(
+      within(leftRail).getByRole("button", { name: /随身设备/ }),
+    );
+    expect(screen.getByRole("tab", { name: /设备与厂牌/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(
+      screen.getByRole("heading", { name: "经营、合约与设备" }),
+    ).toBeInTheDocument();
+
+    // 3. Return to 排练室, then click commercial notice in Right Rail -> Band -> 设备与厂牌
+    await user.click(screen.getByRole("tab", { name: /排练室/ }));
+    const noticeBoard = screen.getByRole("region", { name: "本月通告" });
+    await user.click(
+      within(noticeBoard).getByRole("button", {
+        name: "前往设备与厂牌处理独立咖啡馆联名曲",
+      }),
+    );
+    expect(screen.getByRole("tab", { name: /^乐队/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.getByRole("tab", { name: /设备与厂牌/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 
-  it("剩余行动点大于 0 时弹出确认弹窗，AP 为 0 时直接结算并展示上月账单小票", async () => {
+  it("月末结算时自动弹出轻量「月末结算小票」弹层，支持「进入下个月」与右栏底部「上月账单」重开", async () => {
     const user = userEvent.setup();
     renderWorkstation();
 
-    await user.click(screen.getByRole("button", { name: "结束本月" }));
+    // AP = 3 -> opens confirm dialog first
+    await user.click(screen.getByRole("button", { name: "结束本月 (E)" }));
     const confirmDialog = screen.getByRole("dialog", { name: "结束本月" });
     expect(confirmDialog).toHaveTextContent("3 点，月末预计恢复全队精力");
 
@@ -443,15 +533,37 @@ describe("后台工作站 v3.0", () => {
     const game = useGameStore.getState().game;
     expect(game?.calendar.month).toBe(2);
     expect(game?.band.funds).toBe(9_000);
-    expect(game?.month.actionPointsRemaining).toBe(3);
 
-    const receipt = screen.getByRole("region", { name: "上月账单小票" });
-    expect(receipt).toHaveTextContent("第 1 月");
-    expect(receipt).toHaveTextContent("-¥1,000");
-    expect(receipt).toHaveTextContent("¥9,000");
-    expect(receipt).toHaveTextContent("精力恢复");
+    // Settlement receipt modal auto-pops once for newly completed month 1
+    const settlementDialog = await screen.findByRole("dialog", {
+      name: "月末结算小票",
+    });
+    expect(settlementDialog).toHaveTextContent("第 1 月");
+    expect(settlementDialog).toHaveTextContent("-¥1,000");
+    expect(settlementDialog).toHaveTextContent("¥9,000");
+    expect(settlementDialog).toHaveTextContent("精力恢复");
 
-    // AP = 0 -> instant settle without confirm dialog
+    await user.click(
+      within(settlementDialog).getByRole("button", { name: "进入下个月" }),
+    );
+    expect(
+      screen.queryByRole("dialog", { name: "月末结算小票" }),
+    ).not.toBeInTheDocument();
+
+    // Right rail does NOT permanently occupy space with MonthReceiptCard, only subtle "上月账单" button
+    const rightRail = screen.getByRole("complementary", { name: "本月动态" });
+    expect(
+      within(rightRail).queryByLabelText("上月账单小票"),
+    ).not.toBeInTheDocument();
+    await user.click(
+      within(rightRail).getByRole("button", { name: "上月账单" }),
+    );
+    expect(
+      screen.getByRole("dialog", { name: "月末结算小票" }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "进入下个月" }));
+
+    // AP = 0 -> instant settle without confirm dialog, auto-pops Month 2 receipt
     act(() => {
       const current = useGameStore.getState().game!;
       useGameStore.setState({
@@ -463,8 +575,50 @@ describe("后台工作站 v3.0", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "结束本月" }));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(useGameStore.getState().game?.calendar.month).toBe(3);
+    const month2Receipt = await screen.findByRole("dialog", {
+      name: "月末结算小票",
+    });
+    expect(month2Receipt).toHaveTextContent("第 2 月");
+    await user.click(
+      within(month2Receipt).getByRole("button", { name: "进入下个月" }),
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("右栏本月动态仅展示最新 3 条，超出时提供「查看全部 (N)」按钮打开完整动态弹窗", async () => {
+    const user = userEvent.setup();
+    const base = createTestGame();
+    useGameStore.setState({
+      game: {
+        ...base,
+        month: {
+          ...base.month,
+          feedback: [1, 2, 3, 4].map((num) => ({
+            actionId: "rehearsal" as const,
+            title: `行动记录 ${num}`,
+            messages: [`第 ${num} 条排练日志`],
+            actionPointsSpent: 1,
+            effects: [],
+          })),
+        },
+      },
+    });
+
+    renderWorkstation();
+
+    const liveFeed = screen.getByRole("region", { name: "本月实时动态" });
+    expect(liveFeed).toHaveTextContent("行动记录 4");
+    expect(liveFeed).toHaveTextContent("行动记录 3");
+    expect(liveFeed).toHaveTextContent("行动记录 2");
+    expect(liveFeed).not.toHaveTextContent("行动记录 1");
+
+    await user.click(
+      within(liveFeed).getByRole("button", { name: "查看全部 (4)" }),
+    );
+    const dynamicsDialog = screen.getByRole("dialog", { name: "本月动态" });
+    expect(dynamicsDialog).toHaveTextContent("行动记录 1");
+    expect(dynamicsDialog).toHaveTextContent("行动记录 4");
   });
 
   it("演出页支持「一键速演」即时结算进右栏动态，以及「亲自盯场」3步 Encore 弹窗", async () => {
@@ -474,7 +628,6 @@ describe("后台工作站 v3.0", () => {
 
     await user.click(screen.getByRole("tab", { name: "演出" }));
 
-    // 1. Quick perform instant settlement
     const quickBtn = screen.getAllByRole("button", {
       name: /一键速演：.*自主演出/,
     })[0];
@@ -486,7 +639,6 @@ describe("后台工作站 v3.0", () => {
       screen.getByRole("region", { name: "本月实时动态" }),
     ).toHaveTextContent("一键速演");
 
-    // Reset month actions to test 3-step Encore modal too
     act(() => {
       const current = useGameStore.getState().game!;
       useGameStore.setState({
@@ -534,7 +686,7 @@ describe("后台工作站 v3.0", () => {
     expect(useGameStore.getState().game?.performanceRecords).toHaveLength(2);
   });
 
-  it("支持键盘快捷键 1-5 与 E、顶栏快捷保存以及设置内主动结束与反馈提交", async () => {
+  it("支持键盘快捷键 1-4 与 E、顶栏快捷保存以及设置内主动结束与反馈提交", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ ok: true }), {
         status: 202,
@@ -546,18 +698,30 @@ describe("后台工作站 v3.0", () => {
     const user = userEvent.setup();
     renderWorkstation();
 
-    await user.keyboard("3");
+    await user.keyboard("2");
     expect(screen.getByRole("tab", { name: /作品/ })).toHaveAttribute(
       "aria-selected",
       "true",
     );
+    await user.keyboard("4");
+    expect(screen.getByRole("tab", { name: /^乐队/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await user.keyboard("1");
-    expect(screen.getByRole("tab", { name: /总览/ })).toHaveAttribute(
+    expect(screen.getByRole("tab", { name: /排练室/ })).toHaveAttribute(
       "aria-selected",
       "true",
     );
 
-    // Quick save
+    // Keyboard shortcut E opens end-month confirm when AP > 0
+    await user.keyboard("e");
+    const confirmDialog = screen.getByRole("dialog", { name: "结束本月" });
+    await user.click(
+      within(confirmDialog).getByRole("button", { name: "继续安排" }),
+    );
+
+    // Quick save (icon-only utility button)
     await user.click(screen.getByRole("button", { name: "快捷保存" }));
     expect(screen.getByRole("region", { name: "存档状态" })).toHaveTextContent(
       "当前进度已保存。",
@@ -568,7 +732,7 @@ describe("后台工作站 v3.0", () => {
     const settingsDialog = screen.getByRole("dialog", { name: "设置" });
     await user.type(
       within(settingsDialog).getByRole("textbox", { name: "反馈内容" }),
-      "3.0 新节奏很爽，灵感写歌开盲盒很有意思。",
+      "4标签排练室界面清爽多了，视觉重点非常突出。",
     );
     await user.click(
       within(settingsDialog).getByRole("button", { name: "提交反馈" }),
@@ -625,14 +789,59 @@ describe("后台工作站 v3.0", () => {
     expect(useGameStore.getState().game?.activeWork).toBeNull();
   });
 
-  it("真实集成（无 stub）：MembersPanel、AlbumsPanel 与 EndingExperience 直接挂载运行", async () => {
+  it("真实集成（无 stub）：乐队中心分段切换 MembersPanel / CareerManagementPanel 与 AlbumsPanel 均正常挂载", async () => {
     const user = userEvent.setup();
     render(<Workstation />);
 
-    await user.click(screen.getByRole("tab", { name: /成员/ }));
+    await user.click(screen.getByRole("tab", { name: /^乐队/ }));
     expect(screen.getByText(/乐队微信群/)).toBeInTheDocument();
 
+    await user.click(screen.getByRole("tab", { name: /设备与厂牌/ }));
+    expect(screen.getByText(/乐队核心设备链/)).toBeInTheDocument();
+
+    expect(screen.getByRole("tab", { name: /作品/ })).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: /作品/ }));
     expect(screen.getByText(/灵感口袋/)).toBeInTheDocument();
+  });
+
+  it("负资金时顶栏资金高亮为负态，且年末大赏弹窗开启时不叠加月末小票弹层", async () => {
+    const user = userEvent.setup();
+    const base = createTestGame();
+    useGameStore.setState({
+      game: {
+        ...base,
+        calendar: {
+          ...base.calendar,
+          year: 1,
+          month: 12,
+          completedMonths: 11,
+        },
+        band: {
+          ...base.band,
+          funds: -1_200,
+        },
+        month: {
+          ...base.month,
+          actionPointsRemaining: 0,
+        },
+      },
+    });
+
+    renderWorkstation();
+
+    const topbar = screen.getByRole("banner", { name: "工作站顶栏" });
+    expect(within(topbar).getByLabelText("公共资金 -¥1,200")).toHaveAttribute(
+      "data-negative",
+      "true",
+    );
+
+    // Finish Month 12 -> AnnualRecapModal opens, NOT MonthSettlementDialog
+    await user.click(within(topbar).getByRole("button", { name: "结束本月" }));
+    expect(
+      await screen.findByRole("dialog", { name: "第 1 年年度盘点 & 金曲大赏" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("dialog", { name: "月末结算小票" }),
+    ).not.toBeInTheDocument();
   });
 });

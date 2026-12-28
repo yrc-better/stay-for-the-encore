@@ -12,7 +12,7 @@ export type GameFeedbackCategory =
 
 export interface GameFeedbackContext {
   bandName: string;
-  genre: "pop" | "indie" | "punk" | "metal";
+  genre: string;
   year: number;
   month: number;
 }

@@ -341,9 +341,15 @@ export function AlbumsPanel({
             {game.band.inspirations.map((item) => {
               const template = INSPIRATIONS_BY_ID[item.templateId];
               const eraMatch =
-                template?.favoredEras.includes(game.band.currentEraId) ?? false;
-              const genreMatch =
-                template?.favoredGenres.includes(game.band.genre) ?? false;
+                era.hotMoodTags.includes(item.moodTag) ||
+                (template?.favoredEras.includes(game.band.currentEraId) ??
+                  false);
+              const directionMatch =
+                (
+                  template as
+                    | { favoredDirections?: readonly string[] }
+                    | undefined
+                )?.favoredDirections?.includes(era.hotDirection) ?? false;
 
               return (
                 <article
@@ -360,14 +366,14 @@ export function AlbumsPanel({
 
                   <h3 className="ap-insp-card__title">{item.name}</h3>
 
-                  {(eraMatch || genreMatch) && (
+                  {(eraMatch || directionMatch) && (
                     <span className="cw-synergy-badge">
                       <SparkleIcon size={11} weight="fill" aria-hidden="true" />
-                      {eraMatch && genreMatch
-                        ? "时代/风格契合"
+                      {eraMatch && directionMatch
+                        ? "时代/方向双契合"
                         : eraMatch
                           ? "时代契合"
-                          : "风格契合"}
+                          : "方向契合"}
                     </span>
                   )}
 

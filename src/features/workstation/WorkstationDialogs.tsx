@@ -3,14 +3,18 @@ import {
   CalendarBlankIcon,
   ChatsCircleIcon,
   ClockCountdownIcon,
+  CrownSimpleIcon,
   CurrencyCnyIcon,
   FloppyDiskIcon,
   LightbulbIcon,
   LightningIcon,
   ListChecksIcon,
   PaperPlaneTiltIcon,
+  ReceiptIcon,
+  SparkleIcon,
   SpeakerHighIcon,
   SpeakerSlashIcon,
+  TrophyIcon,
   UsersThreeIcon,
   VinylRecordIcon,
   WarningCircleIcon,
@@ -359,10 +363,130 @@ export function RulesDialog({ onClose }: { onClose: () => void }) {
           <UsersThreeIcon size={22} weight="duotone" aria-hidden="true" />
           <h3>快捷键与双模式演出</h3>
           <p>
-            演出支持「亲自盯场 (Encore)」与「一键速演」。按 1–5 切页，按 E 结束本月（AP 为 0 时直接结算）。
+            演出支持「亲自盯场 (Encore)」与「一键速演」。按 1–4 切页，按 E 结束本月（AP 为 0 时直接结算）。
           </p>
         </section>
       </div>
+    </Dialog>
+  );
+}
+
+export function MonthSettlementDialog({
+  summary,
+  onClose,
+}: {
+  summary: MonthSummary;
+  onClose: () => void;
+}) {
+  const nextMonthBtnRef = useRef<HTMLButtonElement>(null);
+  const promotedRank = summary.newRankLevel
+    ? getBandRankByLevel(summary.newRankLevel)
+    : null;
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      size="sm"
+      initialFocusRef={nextMonthBtnRef}
+      title="月末结算小票"
+      description={`第 ${summary.completedMonth} 月已收官，核对账目与成长变化后即可开启新一个月。`}
+      footer={
+        <Button
+          ref={nextMonthBtnRef}
+          variant="primary"
+          size="md"
+          fullWidth
+          icon={<ArrowRightIcon size={17} weight="bold" aria-hidden="true" />}
+          iconPosition="end"
+          onClick={onClose}
+        >
+          进入下个月
+        </Button>
+      }
+    >
+      <section className="ws-month-receipt ws-settlement-receipt" aria-label="月末结算小票">
+        <header className="ws-month-receipt__header">
+          <div>
+            <ReceiptIcon size={15} weight="duotone" aria-hidden="true" />
+            <strong>乐队月度账单</strong>
+          </div>
+          <span className="bb-mono-number">第 {summary.completedMonth} 月</span>
+        </header>
+
+        <dl className="ws-month-receipt__rows">
+          {summary.royaltyIncome > 0 && (
+            <div>
+              <dt>流媒体版税</dt>
+              <dd className="ws-month-receipt__income">
+                +{formatCurrency(summary.royaltyIncome)}
+              </dd>
+            </div>
+          )}
+          <div>
+            <dt>运营费（{summary.operatingTierLabel}）</dt>
+            <dd className="ws-month-receipt__expense">
+              -{formatCurrency(summary.operatingCost)}
+            </dd>
+          </div>
+          <div>
+            <dt>月末余额</dt>
+            <dd data-negative={summary.fundsAfterSettlement < 0}>
+              {formatCurrency(summary.fundsAfterSettlement)}
+            </dd>
+          </div>
+          <div>
+            <dt>人气变化</dt>
+            <dd data-negative={summary.popularityDecay > 0}>
+              {summary.popularityDecay > 0
+                ? `沉寂衰减 -${summary.popularityDecay}`
+                : "无衰减"}
+            </dd>
+          </div>
+          <div>
+            <dt>精力恢复</dt>
+            <dd className="ws-month-receipt__income">
+              +{summary.energyRecoveredBy}
+            </dd>
+          </div>
+        </dl>
+
+        {summary.eraTransitionTitle && (
+          <div className="ws-month-receipt__era" role="status">
+            <SparkleIcon size={14} weight="fill" aria-hidden="true" />
+            <span>{summary.eraTransitionTitle}</span>
+          </div>
+        )}
+
+        {promotedRank && (
+          <div className="ws-month-receipt__rank" role="status">
+            <CrownSimpleIcon size={14} weight="fill" aria-hidden="true" />
+            <span>
+              咖位晋升：{promotedRank.level}/6 {promotedRank.title}！
+            </span>
+          </div>
+        )}
+
+        {summary.annualAwardSummary?.awardWon && (
+          <div className="ws-month-receipt__award" role="status">
+            <TrophyIcon size={14} weight="fill" aria-hidden="true" />
+            <span>
+              年度金曲大赏：{summary.annualAwardSummary.awardWon.title}
+            </span>
+          </div>
+        )}
+
+        {summary.newVenueLevel && (
+          <div className="ws-month-receipt__unlock">
+            <SparkleIcon size={14} weight="fill" aria-hidden="true" />
+            <span>永久解锁 {summary.newVenueLevel} 级场地</span>
+          </div>
+        )}
+
+        {summary.contractMessage && (
+          <p className="ws-month-receipt__note">{summary.contractMessage}</p>
+        )}
+      </section>
     </Dialog>
   );
 }

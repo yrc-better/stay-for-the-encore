@@ -104,7 +104,7 @@ function estimateEncoreSuccessPercent(game: GameState): {
   const attributes = selectBandAttributes(game);
   const chemistry = summarizeBandChemistryBonuses(game.members);
   const teamTalents = summarizeTeamTalents(game.members);
-  const genreBonus = STYLE_MODIFIERS[game.band.genre].encoreBonusPercent;
+  const genreBonus = STYLE_MODIFIERS[game.band.genre]?.encoreBonusPercent ?? 0;
   const chemistryBonus = chemistry.encoreBonus;
   const talentBonus = teamTalents.encoreBonusPercent;
   const baseChance =
@@ -135,9 +135,7 @@ function statScorePreview(
       return Math.round(
         clamp(
           game.band.musicianship +
-            (game.band.genre === "metal"
-              ? STYLE_MODIFIERS.metal.albumMusicianship
-              : 0),
+            (STYLE_MODIFIERS[game.band.genre]?.albumMusicianship ?? 0),
         ),
       );
     case "stagecraft":
@@ -606,7 +604,7 @@ export function LiveShowModal({
                     </span>
                     {encorePreview.genreBonus > 0 && (
                       <StatusBadge tone="accent" showIcon={false}>
-                        朋克风格 +{encorePreview.genreBonus}%
+                        风格加成 +{encorePreview.genreBonus}%
                       </StatusBadge>
                     )}
                     {encorePreview.talentBonus > 0 && (
