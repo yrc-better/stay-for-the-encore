@@ -81,7 +81,7 @@ describe("game store v4 完整入口", () => {
     const store = createGameStore(null);
     store.getState().startNewGame({
       bandName: "潮汐背面",
-      genre: "punk",
+      genre: "indie",
       protagonist: { name: "陈默", avatarId: "player-midnight" },
       selectedMembers: members,
       seed: 101,

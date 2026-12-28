@@ -166,10 +166,7 @@ function basePerformanceDifference(
   const attributes = selectBandAttributes(state);
   const chemistry = summarizeBandChemistryBonuses(state.members);
   const effectiveMusicianship = clamp(
-    state.band.musicianship +
-      (state.band.genre === "metal"
-        ? STYLE_MODIFIERS.metal.albumMusicianship
-        : 0),
+    state.band.musicianship + STYLE_MODIFIERS[state.band.genre].albumMusicianship,
   );
   const baseAbility =
     effectiveMusicianship * 0.4 +
@@ -239,9 +236,7 @@ function statScoreForMomentOption(
     case "musicianship":
       return clamp(
         state.band.musicianship +
-          (state.band.genre === "metal"
-            ? STYLE_MODIFIERS.metal.albumMusicianship
-            : 0),
+          STYLE_MODIFIERS[state.band.genre].albumMusicianship,
       );
     case "stagecraft":
       return attributes.stagecraft;
@@ -488,7 +483,7 @@ function settlePerformanceCommon(
     for (const member of nextState.members) {
       member.mood = shiftMood(member.mood, 1);
     }
-    if (nextState.band.genre === "punk") {
+    if (finalRating === "legendary") {
       nextState.band.temporaryTeamBonus = clamp(
         nextState.band.temporaryTeamBonus + 2,
         0,

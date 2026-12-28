@@ -1,9 +1,11 @@
+import type { GenreId } from "./types";
+
 export interface ReleaseCommentTemplate {
   id: string;
   tier: "masterpiece" | "solid" | "mixed" | "flop";
   stance: "fan" | "casual" | "critic" | "hater";
   workKind?: "single" | "album";
-  genres?: Array<"pop" | "indie" | "punk" | "metal">;
+  genres?: Array<GenreId>;
   eras?: Array<"indieLivehouse" | "shortVideoBoom" | "festivalRevival" | "aiAndLegacy">;
   authorHandles: string[];
   text: string;
@@ -34,12 +36,12 @@ export const RELEASE_COMMENTS: ReleaseCommentTemplate[] = [
     text: "《{title}》有音源了啊啊啊！手机里那版终于可以删了，半首都是我自己在跑调。",
   },
   {
-    id: "phantom-elbow",
+    id: "rehearsal-room-echo",
     tier: "masterpiece",
     stance: "fan",
-    genres: ["punk"],
+    genres: ["indie"],
     authorHandles: ["塑料拖鞋", "过期小面包", "大头别低头"],
-    text: "好家伙，躺床上听个{genre}，差点以为自己又挨了一肘子",
+    text: "好家伙，躺床上听个{genre}，尾奏一进我人直接站回了当年地下室最后一排。",
   },
   {
     id: "old-group-awakes",
@@ -72,12 +74,12 @@ export const RELEASE_COMMENTS: ReleaseCommentTemplate[] = [
     text: "买菜路上随手点开的，为了听完整张，提着葱在小区多绕了三圈。《{title}》出实体吗？",
   },
   {
-    id: "wedding-playlist",
+    id: "late-bus-window",
     tier: "masterpiece",
     stance: "casual",
-    genres: ["pop"],
+    genres: ["indie"],
     authorHandles: ["黄桃罐头呀", "小孟不加冰", "山楂树下等你"],
-    text: "挑婚礼入场曲挑得我俩快散了，今天在厨房听见这一段，两个人同时回头。",
+    text: "下雨天打车回家电台放的这首，本来困得要死，听完让师傅绕高架多开了五分钟。",
   },
   {
     id: "wrong-clip",
@@ -113,9 +115,9 @@ export const RELEASE_COMMENTS: ReleaseCommentTemplate[] = [
     id: "shifting-accents",
     tier: "masterpiece",
     stance: "critic",
-    genres: ["metal"],
+    genres: ["indie"],
     authorHandles: ["低音部的徐师傅", "踩镲没关", "黑胶过敏"],
-    text: "今年听{genre}最过瘾的一段。以为贝斯一直贴着底鼓走，等吉他一撤才听出重音早就挪了。",
+    text: "今年听{genre}最过瘾的一段。以为贝斯一直贴着底鼓走，等吉他失真一撤才听出重音早就挪了。",
   },
   {
     id: "drum-skin",
@@ -188,12 +190,12 @@ export const RELEASE_COMMENTS: ReleaseCommentTemplate[] = [
     text: "第一遍只爱前两首，今天早上刷牙哼的居然是倒数第二首。回来给《{title}》加一星。",
   },
   {
-    id: "left-foot-on-probation",
+    id: "pedalboard-homework",
     tier: "solid",
     stance: "fan",
-    genres: ["metal"],
+    genres: ["indie"],
     authorHandles: ["小鼓手胖达", "排练别迟到", "脚踩两只猫"],
-    text: "试着扒了段双踩，右脚说能跟上，左脚申请暂时按六成速度上班。等我交作业！",
+    text: "试着扒了副歌那段清音分解，左手说能按住，右手说混响尾音实在模仿不出来。等我交作业！",
   },
   {
     id: "sausage-stand",
@@ -264,12 +266,12 @@ export const RELEASE_COMMENTS: ReleaseCommentTemplate[] = [
     text: "比起副歌，更喜欢第二段主歌里突然少掉的那一拍，跟人讲到一半临时改口似的。",
   },
   {
-    id: "major-key",
+    id: "major-key-turn",
     tier: "solid",
     stance: "critic",
-    genres: ["pop"],
+    genres: ["indie"],
     authorHandles: ["迟到的和声", "南窗听雨", "米色收音机"],
-    text: "华语{genre}歌里副歌转大调的多了，能把转之前那点别扭留在和声里的不多。",
+    text: "华语{genre}里副歌转亮调的多了，能把转之前那点酸涩留在失真毛边里的不多。",
   },
   {
     id: "synth-up-front",
@@ -305,9 +307,9 @@ export const RELEASE_COMMENTS: ReleaseCommentTemplate[] = [
     id: "grandma-claps",
     tier: "solid",
     stance: "hater",
-    genres: ["punk"],
+    genres: ["indie"],
     authorHandles: ["四根弦够了", "胡同口小霸王", "胶带补鞋"],
-    text: "这也叫{genre}？我奶奶听了都能跟着拍手。刚她又点了一遍，说比我平常放的强。",
+    text: "这也叫{genre}？副歌抓耳得我奶奶听了都能跟着拍手。刚她又点了一遍，说比我平常放的强。",
   },
   {
     id: "talent-show-tears",
@@ -342,12 +344,12 @@ export const RELEASE_COMMENTS: ReleaseCommentTemplate[] = [
     text: "这首在现场明明能把房顶掀了，怎么录出来像隔壁有人备考，全团都在让着他。",
   },
   {
-    id: "familiar-tune",
+    id: "familiar-reverb",
     tier: "mixed",
     stance: "fan",
-    genres: ["pop"],
+    genres: ["indie"],
     authorHandles: ["不吃香菜的安安", "哼唱识别失败", "一碗阳春面"],
-    text: "{band}写{genre}歌是真顺耳，可我咋记得上次散场一路哼回家的也是这个调啊……",
+    text: "{band}写{genre}旋律是真顺耳，可我咋记得上次散场一路哼回家的也是这个四和弦进行啊……",
   },
   {
     id: "landlord-demo",
@@ -380,12 +382,12 @@ export const RELEASE_COMMENTS: ReleaseCommentTemplate[] = [
     text: "同事让我从第三首开始听，第五首听完就可以关了。整张听了一遍，确实是个好同事。",
   },
   {
-    id: "punks-for-overtime",
+    id: "overtime-anthem",
     tier: "mixed",
     stance: "casual",
-    genres: ["punk"],
+    genres: ["indie"],
     authorHandles: ["背锅侠不接锅", "螺蛳粉加辣", "电子厂在逃组长"],
-    text: "加完班想听点{genre}替我骂两句，前面骂得好好的，怎么最后还劝上我了？",
+    text: "加完班想听点{genre}替我把世界骂两句，前面吉他铺得挺凶，怎么最后还劝我早点睡了？",
   },
   {
     id: "family-voice-test",
@@ -456,12 +458,12 @@ export const RELEASE_COMMENTS: ReleaseCommentTemplate[] = [
     text: "01:26 空降成功，恭喜各位省下一分多钟的寿命",
   },
   {
-    id: "drill-dynamics",
+    id: "reverb-wash-dynamics",
     tier: "mixed",
     stance: "hater",
-    genres: ["metal"],
+    genres: ["indie"],
     authorHandles: ["楼上住着谁", "九点还没醒", "水泥袋子"],
-    text: "别拿我不懂{genre}当借口，隔壁电钻跟我隔着两堵墙，我都能听出个轻重来。",
+    text: "别拿我不懂{genre}当借口，隔壁电钻跟我隔着两堵墙，都比这首糊成一团的混响听得出轻重。",
   },
   {
     id: "apology-to-the-wind",
@@ -537,9 +539,9 @@ export const RELEASE_COMMENTS: ReleaseCommentTemplate[] = [
     id: "soundproofing-test",
     tier: "flop",
     stance: "casual",
-    genres: ["metal"],
+    genres: ["indie"],
     authorHandles: ["租房不想押三", "鲨鱼住四楼", "小林看房记"],
-    text: "跟中介说我爱听{genre}，他放这个试隔音。邻居还没敲墙我先喊停了。",
+    text: "跟中介说我爱听{genre}，他外放这个试隔音。邻居还没敲墙我先替主唱把伴奏关了。",
   },
   {
     id: "festival-queue",
@@ -575,9 +577,9 @@ export const RELEASE_COMMENTS: ReleaseCommentTemplate[] = [
     id: "three-endings",
     tier: "flop",
     stance: "critic",
-    genres: ["punk"],
+    genres: ["indie"],
     authorHandles: ["叁号排练室", "半截鼓棒", "李师傅的失真"],
-    text: "{genre}演得糙点没事，齐停那一下能听出三个人各自的散场时间，就有点过了。",
+    text: "{genre}录得糙点叫粗糙美学，齐停那一下能听出三个人各自的散场时间，就有点过了。",
   },
   {
     id: "copied-cough",
@@ -613,9 +615,9 @@ export const RELEASE_COMMENTS: ReleaseCommentTemplate[] = [
     id: "renovation-trend",
     tier: "flop",
     stance: "hater",
-    genres: ["pop"],
+    genres: ["indie"],
     authorHandles: ["楼下老孙", "周六别吵", "半梦半醒之间"],
-    text: "说这是{genre}也没错，我们小区装修就流行早晨七点半准时来这么一段。",
+    text: "说这是{genre}也没错，我们小区楼下装修队每周六早晨七点半也爱这么即兴来一段。",
   },
   {
     id: "cancel-rsvp",

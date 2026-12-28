@@ -2,7 +2,7 @@ import type { BandRankLevel, MusicEraId } from "../data/eras";
 
 export type { BandRankLevel, MusicEraId };
 
-export const GENRES = ["pop", "indie", "punk", "metal"] as const;
+export const GENRES = ["indie"] as const;
 export type Genre = (typeof GENRES)[number];
 
 export const MEMBER_ROLES = [

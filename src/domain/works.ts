@@ -74,14 +74,13 @@ export function sanitizeWorkTitle(rawTitle: string): string {
 }
 
 export function createStarterInspiration(
-  genre: Genre,
+  _genre: Genre,
   rng: RngState,
 ): { item: InspirationItem; rng: RngState } {
   const preferred = INSPIRATIONS.filter(
     (item) =>
       item.rarity === "common" &&
-      item.favoredEras.includes("indieLivehouse") &&
-      item.favoredGenres.includes(genre),
+      item.favoredEras.includes("indieLivehouse"),
   );
   const pool =
     preferred.length > 0
@@ -142,12 +141,12 @@ export function dropInspiration(
     state.band.inspirations.map((item) => item.templateId),
   );
   const eraId = state.band.currentEraId;
-  const genre = state.band.genre;
+  const era = getMusicEraById(eraId);
 
   const weights = pool.map((template) => {
     let weight = 1;
     if (template.favoredEras.includes(eraId)) weight *= 2.2;
-    if (template.favoredGenres.includes(genre)) weight *= 1.6;
+    if (era.hotMoodTags.includes(template.moodTag)) weight *= 1.45;
     if (heldTemplateIds.has(template.id)) weight *= 0.25;
     return weight;
   });
@@ -796,14 +795,14 @@ export function releaseWork(
   for (const templateId of work.inspirationIds) {
     const template = INSPIRATIONS_BY_ID[templateId];
     if (!template) continue;
-    const genreMatch = template.favoredGenres.includes(genre);
+    const directionMatch = template.favoredDirections.includes(work.direction);
     const eraMatch = template.favoredEras.includes(era.id);
     const moodMatch = era.hotMoodTags.includes(template.moodTag);
     const synergyMult =
       1 +
-      (genreMatch ? 0.2 : 0) +
-      (eraMatch ? 0.2 : 0) +
-      (moodMatch ? 0.1 : 0);
+      (directionMatch ? 0.22 : 0) +
+      (eraMatch ? 0.18 : 0) +
+      (moodMatch ? 0.15 : 0);
     rawInspCreativity += template.bonuses.creativity * synergyMult;
     rawInspViral += template.bonuses.viral * synergyMult;
     rawInspReputation += template.bonuses.reputation * synergyMult;
@@ -837,9 +836,19 @@ export function releaseWork(
   const viralTalentDecimal = leadTalent.effects.leadWriterViralBonus ?? 0;
   const talentScoreBonus = scoreFloorTalent * 0.3 + repTalent * 0.04;
 
-  // 5. Era & direction fit
-  const directionFit = era.hotDirection === work.direction ? 0.2 : 0;
-  const genreFit = era.hotGenres.includes(genre) ? 0.15 : 0;
+  // 5. Era direction & mood keyword fit (Indie Rock centric)
+  const eraDirectionMatch = era.hotDirection === work.direction;
+  const matchedEraMoodCount = work.inspirationIds.reduce(
+    (count, templateId) => {
+      const template = INSPIRATIONS_BY_ID[templateId];
+      return template && era.hotMoodTags.includes(template.moodTag)
+        ? count + 1
+        : count;
+    },
+    0,
+  );
+  const directionFit = eraDirectionMatch ? 0.25 : 0;
+  const eraMoodFit = Math.min(0.24, matchedEraMoodCount * 0.12);
   const aiLegacyDelta =
     era.id === "aiAndLegacy"
       ? work.kind === "single" &&
@@ -871,7 +880,7 @@ export function releaseWork(
     featuredScoreBonus +
     talentScoreBonus +
     directionFit +
-    genreFit +
+    eraMoodFit +
     aiLegacyDelta +
     kindCraftBonus +
     coWritingBonus +
@@ -902,6 +911,13 @@ export function releaseWork(
       ? 0.85
       : 1;
 
+  const eraTrendViralMultiplier =
+    eraDirectionMatch && matchedEraMoodCount > 0
+      ? era.marketMultipliers.favoredDirectionBonus + 0.05
+      : eraDirectionMatch || matchedEraMoodCount > 0
+        ? era.marketMultipliers.favoredDirectionBonus
+        : 1;
+
   const viralPower =
     (nextState.band.popularity * 0.52 +
       criticScore * 3.9 +
@@ -914,7 +930,7 @@ export function releaseWork(
       chartJitter.value) *
     eraWorkViralMultiplier *
     (1 + viralTalentDecimal) *
-    (era.hotGenres.includes(genre) ? era.marketMultipliers.favoredGenreBonus : 1) *
+    eraTrendViralMultiplier *
     aiLowRepViralPenalty;
 
   const chartPeak =
@@ -929,11 +945,9 @@ export function releaseWork(
         ? `全网热歌榜 #${chartPeak}`
         : work.kind === "album" && chartPeak <= 10
           ? `华语畅销专辑榜 #${chartPeak}`
-          : genre === "indie" || era.id === "indieLivehouse"
-            ? `独立新声榜 #${chartPeak}`
-            : work.kind === "single"
-              ? `新歌飙升榜 #${chartPeak}`
-              : `华语专辑榜 #${chartPeak}`;
+          : work.direction === "commercial" && chartPeak <= 20
+            ? `新歌飙升榜 #${chartPeak}`
+            : `独立新声榜 #${chartPeak}`;
 
   // 8. Streams & Revenue
   const baseStreams =
@@ -945,16 +959,12 @@ export function releaseWork(
     featuredStreamMultiplier;
   const streams = Math.max(1_200, Math.round(baseStreams));
 
-  const popCommercialMult =
-    genre === "pop" && work.direction === "commercial"
-      ? styleMod.commercialAlbumGrossMultiplier
-      : 1;
   const directionRevenueMult =
     work.direction === "commercial"
-      ? 1.15
+      ? styleMod.commercialAlbumGrossMultiplier
       : work.direction === "artistic"
         ? 0.96
-        : 1.02;
+        : 1.03;
   const scoreRevenueMult =
     criticScore >= 8.8
       ? 1.55
@@ -969,13 +979,11 @@ export function releaseWork(
       ? (800 + nextState.band.popularity * 55 + viralPower * 18) *
         scoreRevenueMult *
         era.marketMultipliers.singleViral *
-        directionRevenueMult *
-        popCommercialMult
+        directionRevenueMult
       : (3_000 + nextState.band.popularity * 240 + viralPower * 65) *
         scoreRevenueMult *
         era.marketMultipliers.albumSales *
         directionRevenueMult *
-        popCommercialMult *
         featuredStreamMultiplier;
 
   const grossRevenue = Math.max(500, Math.round(baseGross / 100) * 100);

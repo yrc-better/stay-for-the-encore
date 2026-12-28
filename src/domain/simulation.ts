@@ -23,7 +23,6 @@ import { normalizeSeed } from "./rng";
 import { selectBandAttributes } from "./selectors";
 import { getMemberTalent } from "./talents";
 import {
-  GENRES,
   type ActionCommand,
   type AlbumDirection,
   type BandRankLevel,
@@ -73,29 +72,44 @@ function candidateSeedById(id: string): MemberSeed {
   };
 }
 
+export const SIMULATION_PLAYSTYLES = [
+  "commercial",
+  "artistic",
+  "technical",
+  "live",
+] as const;
+
+export type SimulationPlaystyle = (typeof SIMULATION_PLAYSTYLES)[number];
+
 /**
- * Selects real CANDIDATES rosters tailored to each genre (with deterministic
- * seed variants) so every simulated run exercises real MemberTalentProfiles.
+ * Selects real CANDIDATES rosters tailored to each Indie Rock playstyle (with
+ * deterministic seed variants) so every simulated run exercises real MemberTalentProfiles.
  */
-function rosterForSimulation(seed: number, genre: Genre): MemberSeed[] {
+function rosterForSimulation(
+  seed: number,
+  playstyle: SimulationPlaystyle,
+): MemberSeed[] {
   const variant = normalizeSeed(seed) % 3;
-  const presets: Record<Genre, readonly (readonly [string, string, string, string])[]> = {
-    pop: [
+  const presets: Record<
+    SimulationPlaystyle,
+    readonly (readonly [string, string, string, string])[]
+  > = {
+    commercial: [
       ["gu-yanchuan", "shen-anning", "han-zimo", "song-qinghe"],
       ["lin-jianxia", "shen-anning", "su-tang", "chen-xingyao"],
       ["zhou-jibai", "shen-anning", "han-zimo", "chen-xingyao"],
     ],
-    indie: [
+    artistic: [
       ["zhou-jibai", "xu-zhiyao", "han-zimo", "lu-sixian"],
       ["gu-yanchuan", "xu-zhiyao", "wei-xingzhi", "chen-xingyao"],
       ["zhou-jibai", "xu-zhiyao", "wei-xingzhi", "lu-sixian"],
     ],
-    punk: [
+    live: [
       ["lin-jianxia", "xu-zhiyao", "su-tang", "chen-xingyao"],
       ["lin-jianxia", "shen-anning", "su-tang", "lu-sixian"],
       ["lin-jianxia", "tang-wenzhou", "su-tang", "song-qinghe"],
     ],
-    metal: [
+    technical: [
       ["gu-yanchuan", "tang-wenzhou", "wei-xingzhi", "song-qinghe"],
       ["gu-yanchuan", "tang-wenzhou", "wei-xingzhi", "lu-sixian"],
       ["lin-jianxia", "tang-wenzhou", "wei-xingzhi", "song-qinghe"],
@@ -103,7 +117,7 @@ function rosterForSimulation(seed: number, genre: Genre): MemberSeed[] {
   };
 
   // Fallback check against CANDIDATES_BY_ROLE to guarantee all 4 roles are valid
-  const chosenIds = presets[genre][variant];
+  const chosenIds = presets[playstyle][variant];
   const fallbackIds = [
     CANDIDATES_BY_ROLE.leadGuitar[0].id,
     CANDIDATES_BY_ROLE.bass[0].id,
@@ -118,6 +132,7 @@ function rosterForSimulation(seed: number, genre: Genre): MemberSeed[] {
 
 export interface SimulationStrategy {
   genre: Genre;
+  playstyle: SimulationPlaystyle;
   emergencyFundFloor: number;
   performanceIntervalMonths: number;
 }
@@ -137,19 +152,22 @@ export interface SimResult {
   endingReason: EndingReason | null;
 }
 
-function defaultGenre(seed: number): Genre {
-  return GENRES[normalizeSeed(seed) % GENRES.length];
+function defaultPlaystyle(seed: number): SimulationPlaystyle {
+  return SIMULATION_PLAYSTYLES[
+    normalizeSeed(seed) % SIMULATION_PLAYSTYLES.length
+  ];
 }
 
 function resolveStrategy(
   seed: number,
   strategy: Partial<SimulationStrategy>,
 ): SimulationStrategy {
-  const genre = strategy.genre ?? defaultGenre(seed);
-  const defaultInterval =
-    genre === "punk" ? 3 : genre === "pop" ? 4 : genre === "metal" ? 4 : 4;
+  const genre: Genre = strategy.genre ?? "indie";
+  const playstyle = strategy.playstyle ?? defaultPlaystyle(seed);
+  const defaultInterval = playstyle === "live" ? 3 : 4;
   return {
     genre,
+    playstyle,
     emergencyFundFloor: Math.max(0, strategy.emergencyFundFloor ?? 3_500),
     performanceIntervalMonths: Math.max(
       1,
@@ -158,19 +176,22 @@ function resolveStrategy(
   };
 }
 
-function createSimulationState(seed: number, genre: Genre): GameState {
+function createSimulationState(
+  seed: number,
+  strategy: SimulationStrategy,
+): GameState {
   const normalizedSeed = normalizeSeed(seed);
   return createInitialGameState({
     bandName: `长局测试乐队 ${normalizedSeed}`,
-    genre,
+    genre: strategy.genre,
     protagonist: {
       id: "player",
       name: "陈默",
       avatarId: "player-midnight",
     },
-    selectedMembers: rosterForSimulation(normalizedSeed, genre),
+    selectedMembers: rosterForSimulation(normalizedSeed, strategy.playstyle),
     seed: normalizedSeed,
-    gameId: `simulation-${genre}-${normalizedSeed}`,
+    gameId: `simulation-${strategy.playstyle}-${normalizedSeed}`,
     createdAt: "2026-07-17T00:00:00.000Z",
   });
 }
@@ -237,6 +258,7 @@ function playShow(
   state: GameState,
   invitation: PerformanceInvitation,
   useQuick: boolean,
+  playstyle: SimulationPlaystyle,
 ): GameState {
   const plan = invitationToPlan(invitation);
   if (useQuick) {
@@ -259,7 +281,7 @@ function playShow(
     risk.label === "稳妥"
   ) {
     approach = "promoteAlbum";
-  } else if (current.band.genre === "punk" && risk.difference >= 10) {
+  } else if (playstyle === "live" && risk.difference >= 10) {
     approach = "improvisedRisk";
   }
 
@@ -277,8 +299,12 @@ function playShow(
     const attributes = selectBandAttributes(current);
     const shouldEncore =
       current.band.energy >= 40 &&
-      (rating === "crowdIgnited" || rating === "steady") &&
-      (current.band.genre === "punk" || attributes.stagecraft >= 58);
+      (playstyle === "live"
+        ? rating === "crowdIgnited" ||
+          rating === "legendary" ||
+          rating === "steady"
+        : (rating === "crowdIgnited" || rating === "steady") &&
+          attributes.stagecraft >= 64);
     const finished = finishPerformanceSession(current, shouldEncore);
     if (finished.ok) {
       current = finished.state;
@@ -288,7 +314,11 @@ function playShow(
   return current;
 }
 
-function handleZeroApOpportunities(state: GameState, seed: number): GameState {
+function handleZeroApOpportunities(
+  state: GameState,
+  strategy: SimulationStrategy,
+  seed: number,
+): GameState {
   let current = state;
   const avgBond =
     current.members.reduce((sum, member) => sum + member.bond, 0) /
@@ -306,8 +336,8 @@ function handleZeroApOpportunities(state: GameState, seed: number): GameState {
   if (!current.activeContract && current.month.contractOffers.length > 0) {
     const offer = current.month.contractOffers[0];
     const wantsContract =
-      current.band.genre === "pop" ||
-      (current.band.genre !== "indie" && normalizeSeed(seed) % 2 === 0) ||
+      strategy.playstyle === "commercial" ||
+      (strategy.playstyle !== "artistic" && normalizeSeed(seed) % 2 === 0) ||
       current.band.funds <
         operatingCostForRankLevel(current.band.rankLevel).cost * 2;
     if (wantsContract) {
@@ -320,7 +350,7 @@ function handleZeroApOpportunities(state: GameState, seed: number): GameState {
 
   // Opportunistic equipment upgrades when cash reserve is comfortable
   const tierCost = operatingCostForRankLevel(current.band.rankLevel).cost;
-  const reserveFactor = current.band.genre === "metal" ? 3 : 4;
+  const reserveFactor = strategy.playstyle === "technical" ? 3 : 4;
   const tiers: readonly Exclude<EquipmentTier, "starter">[] = [
     "advanced",
     "professional",
@@ -362,12 +392,23 @@ function handleZeroApOpportunities(state: GameState, seed: number): GameState {
   return current;
 }
 
-function preferredDirection(state: GameState, seed: number): AlbumDirection {
+function preferredDirection(
+  state: GameState,
+  playstyle: SimulationPlaystyle,
+  seed: number,
+): AlbumDirection {
   const era = getMusicEraById(state.band.currentEraId);
-  if (state.band.genre === "pop") return "commercial";
-  if (state.band.genre === "indie") return "artistic";
-  if (state.band.genre === "metal") return "technical";
-  return normalizeSeed(seed) % 2 === 0 ? era.hotDirection : "artistic";
+  if (playstyle === "commercial") return "commercial";
+  if (playstyle === "artistic") return "artistic";
+  if (playstyle === "technical") return "technical";
+  const cycle: readonly AlbumDirection[] = [
+    "artistic",
+    "commercial",
+    "technical",
+  ];
+  return (state.releasedWorks.length + normalizeSeed(seed)) % 4 === 0
+    ? era.hotDirection
+    : cycle[state.releasedWorks.length % cycle.length];
 }
 
 function chooseLeadWriter(
@@ -391,15 +432,19 @@ function chooseLeadWriter(
   return scored[0]?.member ?? state.members[0];
 }
 
-function chooseInspirationsForWork(state: GameState, maxCount: number): string[] {
-  const eraId = state.band.currentEraId;
-  const genre = state.band.genre;
+function chooseInspirationsForWork(
+  state: GameState,
+  maxCount: number,
+  direction: AlbumDirection,
+): string[] {
+  const era = getMusicEraById(state.band.currentEraId);
   const scored = state.band.inspirations.map((item) => {
     const template = INSPIRATIONS_BY_ID[item.templateId];
     let score = RARITY_SCORE[item.rarity] * 10;
     if (template) {
-      if (template.favoredEras.includes(eraId)) score += 8;
-      if (template.favoredGenres.includes(genre)) score += 6;
+      if (template.favoredEras.includes(era.id)) score += 8;
+      if (template.favoredDirections.includes(direction)) score += 7;
+      if (era.hotMoodTags.includes(template.moodTag)) score += 6;
       score +=
         template.bonuses.creativity +
         template.bonuses.reputation +
@@ -486,7 +531,7 @@ function playMonth(
   seed: number,
   surpriseCounter: { count: number },
 ): GameState {
-  let current = handleZeroApOpportunities(state, seed);
+  let current = handleZeroApOpportunities(state, strategy, seed);
   // Acknowledge pending annual recap cleanly in automated sim
   if (current.pendingAnnualRecap !== null) {
     current = { ...current, pendingAnnualRecap: null };
@@ -518,9 +563,9 @@ function playMonth(
   // 2. Month 1–2 fast-track: start & finish first single quickly so player feels early loop!
   if (absoluteMonth <= 2 && current.releasedWorks.length === 0) {
     if (!current.activeWork && current.month.actionPointsRemaining >= 1) {
-      const direction = preferredDirection(current, seed);
+      const direction = preferredDirection(current, strategy.playstyle, seed);
       const lead = chooseLeadWriter(current, direction);
-      const inspIds = chooseInspirationsForWork(current, 1);
+      const inspIds = chooseInspirationsForWork(current, 1, direction);
       current = attemptAction(current, {
         type: "composeWork",
         mode: "start",
@@ -556,7 +601,12 @@ function playMonth(
       current.month.actionPointsRemaining >= invitation.actionPointCost &&
       current.band.energy >= 28
     ) {
-      current = playShow(current, invitation, absoluteMonth % 2 === 0);
+      current = playShow(
+        current,
+        invitation,
+        strategy.playstyle !== "live" && absoluteMonth % 2 === 0,
+        strategy.playstyle,
+      );
     } else if (current.month.actionPointsRemaining >= 1) {
       current = attemptAction(current, { type: "sideGig" });
     }
@@ -578,8 +628,13 @@ function playMonth(
       (needsTourCash && invitation.fee >= tierCost * 1.4));
 
   if (shouldPlayShow && invitation) {
-    // Mix interactive Encore (2/3 of shows) & quickPerform (1/3 of shows)
-    current = playShow(current, invitation, absoluteMonth % 3 === 0);
+    // Mix interactive Encore & quickPerform (live playstyle always plays interactive Encore)
+    current = playShow(
+      current,
+      invitation,
+      strategy.playstyle !== "live" && absoluteMonth % 3 === 0,
+      strategy.playstyle,
+    );
   }
 
   // 5. Try one worthwhile surprise card if AP allows
@@ -627,11 +682,12 @@ function playMonth(
           current.band.funds >= 6_000);
 
       const kind = shouldMakeAlbum ? "album" : "single";
-      const direction = preferredDirection(current, seed);
+      const direction = preferredDirection(current, strategy.playstyle, seed);
       const lead = chooseLeadWriter(current, direction);
       const inspIds = chooseInspirationsForWork(
         current,
         kind === "album" ? 3 : 2,
+        direction,
       );
       const featuredSingleIds =
         kind === "album"
@@ -730,7 +786,7 @@ export function simulateCareer(
 ): SimResult {
   const resolvedStrategy = resolveStrategy(seed, strategy);
   const requestedMonths = Math.max(0, Math.trunc(months));
-  let state = createSimulationState(seed, resolvedStrategy.genre);
+  let state = createSimulationState(seed, resolvedStrategy);
   let simulatedMonths = 0;
   const surpriseCounter = { count: 0 };
 

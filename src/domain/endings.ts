@@ -57,55 +57,71 @@ function endingTitle(state: GameState, reason: EndingReason): string {
     (work) => work.direction === "technical",
   ).length;
 
-  const awardsWon = state.band.awardsHistory.filter(
-    (entry) => entry.awardWon !== null,
-  ).length;
+  const totalWorks = state.releasedWorks.length;
+  const hasIndependenceTag = state.members.some(
+    (member) =>
+      member.hiddenTags.includes("独立精神") ||
+      member.hiddenTags.includes("地下口碑"),
+  );
+  const dominantCommercial =
+    commercialWorks > 0 &&
+    commercialWorks >= artisticWorks &&
+    commercialWorks >= technicalWorks &&
+    commercialWorks / Math.max(1, totalWorks) >= 0.45;
+  const dominantTechnical =
+    technicalWorks > 0 &&
+    technicalWorks >= commercialWorks &&
+    technicalWorks >= artisticWorks &&
+    technicalWorks / Math.max(1, totalWorks) >= 0.45;
 
-  // 1. 流行/大厂牌商业路线优先判定「商业巨星」
+  // 1. 主流商业破圈路线 -> 「商业巨星」
   if (
     attributes.popularity >= 82 &&
     albums.length >= 3 &&
-    (state.band.genre === "pop" ||
-      (state.activeContract?.kind === "majorLabel" &&
-        commercialWorks >= 3 &&
-        state.band.genre !== "metal" &&
-        state.band.genre !== "punk"))
+    dominantCommercial &&
+    (state.activeContract?.kind === "majorLabel"
+      ? commercialWorks >= 3
+      : commercialWorks >= 5)
   ) {
     return "商业巨星";
   }
-  // 2. 金属/高演奏技术路线优先判定「技术标杆」
+  // 2. 高演奏硬核编曲技术路线 -> 「技术标杆」
   if (
     attributes.musicianship >= 86 &&
-    (state.band.genre === "metal" ||
-      (technicalWorks >= 8 && state.band.genre !== "punk"))
+    dominantTechnical &&
+    (technicalWorks >= 5 ||
+      (technicalWorks >= 3 && attributes.musicianship >= attributes.creativity))
   ) {
     return "技术标杆";
   }
-  // 3. 朋克/返场狂人优先判定「现场之王」
+  // 3. 巡演常胜与返场封神路线 -> 「现场之王」
   if (
     legendaryShows >= 4 &&
-    (state.band.genre === "punk" ||
-      (encoreLegendaryShows >= 6 && state.band.genre !== "indie"))
+    (encoreLegendaryShows >= 4 ||
+      (encoreLegendaryShows >= 2 && state.performanceRecords.length >= 28))
   ) {
     return "现场之王";
   }
-  // 4. 独立坚持无厂牌合约路线：高口碑但不过度商业化 -> 「地下传奇」
+  // 4. 守住创作主权、不签厂牌的地下高口碑路线 -> 「地下传奇」
   if (
-    (state.band.genre === "indie" || state.band.genre === "punk") &&
     state.activeContract === null &&
     bestScore >= 8.2 &&
     attributes.reputation >= 65 &&
-    (attributes.popularity < 92 || awardsWon <= 6)
+    attributes.popularity >= 35 &&
+    (attributes.popularity < 85 ||
+      (attributes.popularity < 92 && hasIndependenceTag))
   ) {
     return "地下传奇";
   }
-  // 5. 独立/高创作高分艺术路线 -> 「创作名团」
+  // 5. 高创作高分艺术路线 -> 「创作名团」
   if (
+    attributes.popularity >= 30 &&
     (attributes.creativity >= 84 || bestScore >= 8.8) &&
-    (state.band.genre === "indie" || artisticWorks >= 4)
+    (artisticWorks >= 4 || bestScore >= 9.0)
   ) {
     return "创作名团";
   }
+  // 6. 现场实力次级判定 -> 「现场之王」
   if (
     legendaryShows >= 3 &&
     (encoreLegendaryShows >= 1 ||
@@ -114,6 +130,11 @@ function endingTitle(state: GameState, reason: EndingReason): string {
   ) {
     return "现场之王";
   }
+  // 7. 失落天才：高口碑佳作但始终未能破圈（位于高分次级兜底之前）
+  if (bestScore >= 8.2 && attributes.popularity < 30) {
+    return "失落天才";
+  }
+  // 8. 次级技术标杆 / 创作名团 / 地下传奇
   if (attributes.musicianship >= 86) {
     return "技术标杆";
   }
@@ -121,12 +142,13 @@ function endingTitle(state: GameState, reason: EndingReason): string {
     return "创作名团";
   }
   if (
-    (state.band.genre === "indie" || state.band.genre === "punk") &&
+    state.activeContract === null &&
     bestScore >= 8.0 &&
-    attributes.popularity >= 40
+    attributes.popularity >= 35
   ) {
     return "地下传奇";
   }
+  // 9. 长青乐队：相伴十五年以上、团魂深厚
   if (
     state.calendar.completedMonths >= 180 &&
     attributes.teamSpirit >= 60 &&
@@ -134,9 +156,7 @@ function endingTitle(state: GameState, reason: EndingReason): string {
   ) {
     return "长青乐队";
   }
-  if (bestScore >= 8.2 && attributes.popularity < 30) {
-    return "失落天才";
-  }
+  // 10. 昙花一现：高热度但作品寥寥
   if (attributes.popularity >= 45 && state.releasedWorks.length <= 2) {
     return "昙花一现";
   }

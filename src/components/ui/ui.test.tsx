@@ -149,7 +149,7 @@ describe("UI foundation", () => {
       name: "失真电报 专辑《写给二十岁的最后一首安可曲》封面",
     });
     expect(nextCover).toHaveAttribute("data-template", "stage-light");
-    expect(nextCover).toHaveAttribute("data-genre", "pop");
+    expect(nextCover).toHaveAttribute("data-genre", "indie");
     expect(
       container.querySelector(".bb-vinyl-cover__disc"),
     ).not.toBeInTheDocument();
@@ -157,23 +157,23 @@ describe("UI foundation", () => {
 
   it("deterministically maps legacy, bare, and genre-prefixed cover IDs across all 6 templates", () => {
     expect(PROCEDURAL_ALBUM_COVER_TEMPLATES).toHaveLength(6);
-    expect(formatAlbumCoverId("metal", "monolith")).toBe("metal-monolith");
+    expect(formatAlbumCoverId("indie", "monolith")).toBe("indie-monolith");
 
-    // Existing genre-prefixed cover IDs
+    // Legacy genre-prefixed cover IDs preserve template and normalize to indie
     expect(resolveProceduralAlbumCover("pop-stage-light")).toMatchObject({
-      genre: "pop",
+      genre: "indie",
       template: "stage-light",
     });
     expect(resolveProceduralAlbumCover("punk-night-route")).toMatchObject({
-      genre: "punk",
+      genre: "indie",
       template: "night-route",
     });
 
-    // Explicit genre overrides prefix palette while preserving template
+    // Explicit indie genre preserves template
     expect(
-      resolveProceduralAlbumCover("pop-tape-collage", "metal"),
+      resolveProceduralAlbumCover("pop-tape-collage", "indie"),
     ).toMatchObject({
-      genre: "metal",
+      genre: "indie",
       template: "tape-collage",
     });
 
@@ -184,17 +184,24 @@ describe("UI foundation", () => {
     });
 
     // Legacy & simulation cover IDs map deterministically
-    const legacyA = resolveProceduralAlbumCover("legacy-cover", "punk");
-    const legacyB = resolveProceduralAlbumCover("legacy-cover", "punk");
+    const legacyA = resolveProceduralAlbumCover("legacy-cover", "indie");
+    const legacyB = resolveProceduralAlbumCover("legacy-cover", "indie");
     expect(legacyA).toEqual(legacyB);
-    expect(legacyA.genre).toBe("punk");
+    expect(legacyA.genre).toBe("indie");
 
-    const nullFallbackA = resolveProceduralAlbumCover(null, "pop", "同题专辑|乐队");
-    const nullFallbackB = resolveProceduralAlbumCover(null, "pop", "同题专辑|乐队");
+    const nullFallbackA = resolveProceduralAlbumCover(
+      null,
+      "indie",
+      "同题专辑|乐队",
+    );
+    const nullFallbackB = resolveProceduralAlbumCover(
+      null,
+      "indie",
+      "同题专辑|乐队",
+    );
     expect(nullFallbackA).toEqual(nullFallbackB);
 
-    // Render all 6 templates × 4 genres cleanly with unique SVG defs IDs
-    const genres = ["pop", "indie", "punk", "metal"] as const;
+    // Render all 6 templates cleanly with unique SVG defs IDs
     const { container } = render(
       <div>
         {PROCEDURAL_ALBUM_COVER_TEMPLATES.map((tpl, idx) => (
@@ -202,7 +209,7 @@ describe("UI foundation", () => {
             key={tpl.id}
             title={`测试专辑 ${idx + 1}`}
             bandName="测试乐队"
-            genre={genres[idx % genres.length]}
+            genre="indie"
             coverId={tpl.id}
             releaseLabel={`LP0${idx + 1}`}
           />

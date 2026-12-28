@@ -598,6 +598,95 @@ describe("本地存档 v4 与全链路迁移（legacy / v1 / v2 / v3 -> v4）", 
     });
   });
 
+  it("兼容旧流派存档：v4 / v3 / legacyHead 中的 pop、punk、metal 与中文流派标签均无损归并为 indie", () => {
+    // 1. 既有 v4 本地存档与导入 JSON 含 pop / punk / metal / 中文流派标签 & 旧封面 ID
+    for (const legacyGenre of ["pop", "punk", "metal", "流行", "朋克", "金属"]) {
+      const storage = new MemoryStorage();
+      const rawV4 = jsonClone(createState(`legacy-genre-${legacyGenre}`));
+      (rawV4.band as Record<string, unknown>).genre = legacyGenre;
+      rawV4.releasedWorks = [
+        {
+          id: "w-1",
+          kind: "single",
+          title: "旧风格单曲",
+          coverId: "pop-stage-light",
+          direction: "commercial",
+          leadWriterMemberId: "player",
+          inspirationIds: [],
+          inspirationNames: [],
+          featuredSingleIds: [],
+          releasedInMonth: 2,
+          eraId: "indieLivehouse",
+          criticScore: 8.0,
+          chartPeak: 12,
+          chartLabel: "独立新声榜 #12",
+          comments: [],
+          streams: 18_000,
+          grossRevenue: 6_000,
+          netRevenue: 6_000,
+          royaltyMonthsRemaining: 3,
+          totalRoyalties: 800,
+          awardWon: null,
+        },
+      ];
+      const envelope = {
+        saveVersion: 4,
+        savedAt: "2026-07-16T00:00:00.000Z",
+        state: rawV4,
+      };
+      storage.setItem(SAVE_KEY, JSON.stringify(envelope));
+
+      const loaded = loadGame(storage);
+      expect(loaded.status, legacyGenre).toBe("loaded");
+      if (loaded.status === "loaded") {
+        expect(loaded.state.band.genre).toBe("indie");
+        expect(loaded.state.releasedWorks[0].coverId).toBe("indie-stage-light");
+      }
+
+      const importDest = new MemoryStorage();
+      expect(importSavedGame(JSON.stringify(envelope), importDest)).toEqual({
+        ok: true,
+      });
+      const imported = loadGame(importDest);
+      expect(imported.status).toBe("loaded");
+      if (imported.status === "loaded") {
+        expect(imported.state.band.genre).toBe("indie");
+      }
+    }
+
+    // 2. v3 存档含 genre: "metal" 及 coverId: "metal-night-route"
+    const v3Storage = new MemoryStorage();
+    const v3Env = createV3Envelope("v3-metal");
+    (v3Env.state.band as Record<string, unknown>).genre = "metal";
+    (v3Env.state.releasedAlbums[0] as Record<string, unknown>).coverId =
+      "metal-night-route";
+    v3Storage.setItem(LEGACY_V3_SAVE_KEY, JSON.stringify(v3Env));
+    const v3Loaded = loadGame(v3Storage);
+    expect(v3Loaded.status).toBe("loaded");
+    if (v3Loaded.status === "loaded") {
+      expect(v3Loaded.state.band.genre).toBe("indie");
+      expect(v3Loaded.state.releasedWorks[0].coverId).toBe("indie-night-route");
+    }
+
+    // 3. legacyHead v5 的 technician / performer / rebel 路线全部归一化为 indie
+    for (const route of ["technician", "performer", "rebel"] as const) {
+      const sHead = new MemoryStorage();
+      const oldHead = createOldHeadSave();
+      oldHead.state.route = route;
+      sHead.setItem(LEGACY_HEAD_SAVE_KEY, JSON.stringify(oldHead));
+      const rHead = loadGame(sHead);
+      expect(rHead.status, route).toBe("loaded");
+      if (rHead.status === "loaded") {
+        expect(rHead.state.band.genre).toBe("indie");
+      }
+    }
+
+    // 4. 真正损坏的非法 genre 值依然被 schema 拒绝
+    const corrupted = jsonClone(createState());
+    (corrupted.band as Record<string, unknown>).genre = "corrupted-genre";
+    expect(gameStateSchema.safeParse(corrupted).success).toBe(false);
+  });
+
   it("schema 拒绝多主角、重复成员 ID 和不完整角色阵容，清除主存档保留备份", () => {
     const multiplePlayers = jsonClone(createState());
     (multiplePlayers.members as Array<Record<string, unknown>>)[1].isPlayer =

@@ -235,17 +235,11 @@ export function App() {
     if (typeof document === "undefined") {
       return;
     }
-    const activeGenre =
-      view === "workstation" ? (game?.band.genre ?? null) : null;
-    if (activeGenre) {
-      document.documentElement.dataset.genre = activeGenre;
-    } else {
-      delete document.documentElement.dataset.genre;
-    }
+    document.documentElement.dataset.genre = "indie";
     return () => {
       delete document.documentElement.dataset.genre;
     };
-  }, [game?.band.genre, view]);
+  }, []);
 
   useEffect(() => {
     if (view !== "workstation" || !game || game.month.eventPrepared) {

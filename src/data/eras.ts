@@ -1,4 +1,4 @@
-import type { GenreId } from "./types";
+import type { AlbumDirection } from "./types";
 import type { VenueLevel } from "./career";
 
 export const MUSIC_ERA_IDS = [
@@ -14,7 +14,7 @@ export const BAND_RANK_LEVELS = [1, 2, 3, 4, 5, 6] as const;
 
 export type BandRankLevel = (typeof BAND_RANK_LEVELS)[number];
 
-export type EraHotDirection = "commercial" | "artistic" | "technical";
+export type EraHotDirection = AlbumDirection;
 
 export interface MusicEraMarketMultipliers {
   /** 单曲传播与上榜爆发倍率 */
@@ -29,8 +29,8 @@ export interface MusicEraMarketMultipliers {
   commercialOffer: number;
   /** 乐评口碑对榜单与年度大赏的权重倍率 */
   reputationWeight: number;
-  /** 命中时代热门曲风时的额外创作/热榜加成倍率 */
-  favoredGenreBonus: number;
+  /** 命中时代热门创作方向或情绪关键词时的额外热榜爆发倍率 */
+  favoredDirectionBonus: number;
 }
 
 export interface MusicEraDefinition {
@@ -42,7 +42,6 @@ export interface MusicEraDefinition {
   title: string;
   subtitle: string;
   trendSummary: string;
-  hotGenres: readonly GenreId[];
   hotMoodTags: readonly string[];
   hotDirection: EraHotDirection;
   marketMultipliers: MusicEraMarketMultipliers;
@@ -58,8 +57,7 @@ export const MUSIC_ERAS = [
     title: "Livehouse 与豆瓣独立潮",
     subtitle: "地下排练室、小站试听与面对面攒出来的第一批听众",
     trendSummary:
-      "独立现场与真实词曲口碑当道，靠扎实排练与高共鸣作品更容易在小圈层杀出重围；纯商业预算偏小。",
-    hotGenres: ["indie", "punk"],
+      "独立现场与真实词曲口碑当道，偏艺术表达与深夜生活气作品更容易在小圈层杀出重围；纯商业预算偏小。",
     hotMoodTags: ["深夜", "夜归", "毕业以后", "死磕", "早八", "宵夜"],
     hotDirection: "artistic",
     marketMultipliers: {
@@ -69,7 +67,7 @@ export const MUSIC_ERAS = [
       liveShowPayout: 1.15,
       commercialOffer: 0.85,
       reputationWeight: 1.2,
-      favoredGenreBonus: 1.15,
+      favoredDirectionBonus: 1.15,
     },
   },
   {
@@ -81,8 +79,7 @@ export const MUSIC_ERAS = [
     title: "短视频与音综流量潮",
     subtitle: "十五秒副歌决定破圈速度，话题与算法重塑乐队身价",
     trendSummary:
-      "抓耳单曲与热点宣发极易冲上全网热歌榜，商演和综艺预算井喷；但舆论波动剧烈，纯慢工专辑回本更慢。",
-    hotGenres: ["pop", "punk"],
+      "抓耳商业向单曲与情绪话题极易冲上全网热歌榜，商演和综艺预算井喷；但舆论波动剧烈，纯慢工专辑回本更慢。",
     hotMoodTags: ["窝火", "合拍", "近乡情怯", "街拍", "带货", "邪门"],
     hotDirection: "commercial",
     marketMultipliers: {
@@ -92,7 +89,7 @@ export const MUSIC_ERAS = [
       liveShowPayout: 1.0,
       commercialOffer: 1.35,
       reputationWeight: 0.9,
-      favoredGenreBonus: 1.15,
+      favoredDirectionBonus: 1.15,
     },
   },
   {
@@ -104,8 +101,7 @@ export const MUSIC_ERAS = [
     title: "音乐节大爆发与怀旧潮",
     subtitle: "户外草坪、万人大合唱与硬核现场实力重新掌权",
     trendSummary:
-      "全国户外音乐节与怀旧巡演全面开花，现场出场费与安可口碑迎来巅峰，过硬演奏与完整专辑价值走高。",
-    hotGenres: ["punk", "metal", "indie"],
+      "全国户外音乐节与怀旧巡演全面开花，现场出场费与安可口碑迎来巅峰，技术编排与完整专辑价值走高。",
     hotMoodTags: ["万人合唱", "江湖义气", "暴雨", "长大", "出逃", "慢摇"],
     hotDirection: "technical",
     marketMultipliers: {
@@ -115,7 +111,7 @@ export const MUSIC_ERAS = [
       liveShowPayout: 1.4,
       commercialOffer: 1.15,
       reputationWeight: 1.1,
-      favoredGenreBonus: 1.15,
+      favoredDirectionBonus: 1.15,
     },
   },
   {
@@ -127,8 +123,7 @@ export const MUSIC_ERAS = [
     title: "AI 编曲冲击与经典殿堂期",
     subtitle: "算法能批量生成顺耳副歌，却复制不了二十年的真嗓与现场",
     trendSummary:
-      "同质化快餐单曲迅速贬值，真实人味、顶尖演奏、高分传世专辑与二十年经典曲库的长尾版税迎来高光时刻。",
-    hotGenres: ["indie", "metal"],
+      "同质化快餐单曲迅速贬值，真实人味、高艺术浓度传世专辑与二十年经典曲库的长尾版税迎来高光时刻。",
     hotMoodTags: ["来时路", "后生可畏", "旧声", "乡音", "老当益壮", "恍惚"],
     hotDirection: "artistic",
     marketMultipliers: {
@@ -138,7 +133,7 @@ export const MUSIC_ERAS = [
       liveShowPayout: 1.25,
       commercialOffer: 1.0,
       reputationWeight: 1.3,
-      favoredGenreBonus: 1.15,
+      favoredDirectionBonus: 1.15,
     },
   },
 ] as const satisfies readonly MusicEraDefinition[];

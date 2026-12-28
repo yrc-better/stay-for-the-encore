@@ -227,24 +227,23 @@ describe("月初流程、去弹窗通告板与 4 时代事件加权", () => {
     expect(era1Weights["era2-viral-hook"]).toBeUndefined();
     expect(era1Weights["needs-work"]).toBeUndefined();
 
-    // Month 72 is Era 2 (M61-M120)
-    const popGame = createTestGame();
-    popGame.band.genre = "pop";
-    popGame.band.energy = 28; // < 35 low energy boost
-    popGame.band.reputation = 60;
-    popGame.calendar.completedMonths = 71; // Month 72 (Era 2)
-    popGame.band.conflictPenalty = 3;
-    popGame.financialCrisis = {
+    // Month 72 is Era 2 (M61-M120) with active work, high reputation, financial strain & tension
+    const busyGame = createTestGame();
+    busyGame.band.energy = 28; // < 35 low energy boost
+    busyGame.band.reputation = 60;
+    busyGame.calendar.completedMonths = 71; // Month 72 (Era 2)
+    busyGame.band.conflictPenalty = 3;
+    busyGame.financialCrisis = {
       active: true,
       monthsRemaining: 4,
       consecutiveNegativeMonths: 6,
     };
-    popGame.activeWork = {
+    busyGame.activeWork = {
       id: "work-1",
       kind: "single",
       workingTitle: "霓虹样本",
       direction: "commercial",
-      leadWriterMemberId: popGame.members[0].id,
+      leadWriterMemberId: busyGame.members[0].id,
       inspirationIds: [],
       inspirationNames: [],
       featuredSingleIds: [],
@@ -253,14 +252,14 @@ describe("月初流程、去弹窗通告板与 4 时代事件加权", () => {
       eventQualityDelta: 0,
       startedInMonth: 72,
     };
-    popGame.releasedWorks = [
+    busyGame.releasedWorks = [
       {
         id: "rel-1",
         kind: "single",
         title: "夜车",
-        coverId: "pop-stage-light",
+        coverId: "indie-stage-light",
         direction: "commercial",
-        leadWriterMemberId: popGame.members[0].id,
+        leadWriterMemberId: busyGame.members[0].id,
         inspirationIds: [],
         inspirationNames: [],
         featuredSingleIds: [],
@@ -278,39 +277,38 @@ describe("月初流程、去弹窗通告板与 4 时代事件加权", () => {
         awardWon: null,
       },
     ];
-    popGame.members[0].hiddenTags = ["共同创作"];
+    busyGame.members[0].hiddenTags = ["共同创作"];
 
-    const popWeights = Object.fromEntries(
-      buildWeightedEventCandidates(popGame, mockCatalog).map((item) => [
+    const busyWeights = Object.fromEntries(
+      buildWeightedEventCandidates(busyGame, mockCatalog).map((item) => [
         item.id,
         item.weight,
       ]),
     );
 
-    const indieGame = createTestGame();
-    indieGame.band.genre = "indie";
-    indieGame.calendar.completedMonths = 71;
-    const indieWeights = Object.fromEntries(
-      buildWeightedEventCandidates(indieGame, mockCatalog).map((item) => [
+    const calmGame = createTestGame();
+    calmGame.calendar.completedMonths = 71;
+    const calmWeights = Object.fromEntries(
+      buildWeightedEventCandidates(calmGame, mockCatalog).map((item) => [
         item.id,
         item.weight,
       ]),
     );
 
-    expect(popWeights["industry-base"]).toBeGreaterThan(
-      indieWeights["industry-base"],
+    expect(busyWeights["industry-base"]).toBeGreaterThan(
+      calmWeights["industry-base"],
     );
-    expect(popWeights["era2-viral-hook"]).toBeGreaterThan(3);
-    expect(popWeights["work-active"]).toBeGreaterThan(1);
-    expect(indieWeights["work-active"]).toBeUndefined();
-    expect(popWeights["needs-work"]).toBeDefined();
-    expect(indieWeights["needs-work"]).toBeUndefined();
+    expect(busyWeights["era2-viral-hook"]).toBeGreaterThan(3);
+    expect(busyWeights["work-active"]).toBeGreaterThan(1);
+    expect(calmWeights["work-active"]).toBeUndefined();
+    expect(busyWeights["needs-work"]).toBeDefined();
+    expect(calmWeights["needs-work"]).toBeUndefined();
     // Conflict + low energy boost member tension event
-    expect(popWeights["member-tension"]).toBeGreaterThan(
-      indieWeights["member-tension"],
+    expect(busyWeights["member-tension"]).toBeGreaterThan(
+      calmWeights["member-tension"],
     );
-    expect(popWeights["tag-callback"]).toBeGreaterThan(2.5);
-    expect(indieWeights["tag-callback"]).toBeUndefined();
+    expect(busyWeights["tag-callback"]).toBeGreaterThan(2.5);
+    expect(calmWeights["tag-callback"]).toBeUndefined();
   });
 
   it("进入工作站准备月初事件时向 store 传入带权重的候选数组", async () => {

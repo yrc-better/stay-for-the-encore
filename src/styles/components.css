@@ -212,19 +212,10 @@
   transform: rotate(3.5deg);
 }
 
-/* Genre-specific panel surface personality */
-[data-genre="indie"] .bb-panel:not([data-variant="flat"]) {
+/* Unified Indie Rock tactile analog zine inner stitch */
+.bb-panel:not([data-variant="flat"]):not([data-variant="inset"]) {
   outline: 1px dashed rgb(243 236 226 / 7%);
   outline-offset: -5px;
-}
-
-[data-genre="punk"] .bb-panel[data-accent="true"]::before {
-  width: 5px;
-}
-
-[data-genre="metal"] .bb-panel:not([data-variant="flat"]) {
-  outline: 1px solid rgb(166 178 192 / 14%);
-  outline-offset: -4px;
 }
 
 .bb-panel__header {

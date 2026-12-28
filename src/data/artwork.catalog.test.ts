@@ -84,13 +84,13 @@ describe("production artwork catalog", () => {
     for (const portrait of legacy) expectWebp(portrait, [256, 512]);
   });
 
-  it("ships every genre-specific album cover and opening illustration", () => {
+  it("ships all Indie Rock album covers, genre artwork, and opening illustrations", () => {
     const covers = Object.values(ALBUM_COVERS);
-    expect(covers).toHaveLength(12);
-    expect(new Set(covers.map((cover) => cover.src)).size).toBe(12);
+    expect(covers).toHaveLength(3);
+    expect(new Set(covers.map((cover) => cover.src)).size).toBe(3);
     for (const cover of covers) expectWebp(cover, [256, 512]);
 
-    expect(Object.values(GENRE_ARTWORK)).toHaveLength(4);
+    expect(Object.values(GENRE_ARTWORK)).toHaveLength(1);
     for (const artwork of Object.values(GENRE_ARTWORK)) {
       expectWebp(artwork, [512]);
     }
@@ -100,10 +100,10 @@ describe("production artwork catalog", () => {
     }
   });
 
-  it("maps all 98+ events and gives every priority story its own scene", () => {
-    expect(EVENTS.length).toBeGreaterThanOrEqual(98);
+  it("maps all 92+ Indie Rock events and gives every priority story its own scene", () => {
+    expect(EVENTS.length).toBeGreaterThanOrEqual(92);
     expect(Object.values(EVENT_POOL_ARTWORK)).toHaveLength(8);
-    expect(SPECIAL_EVENT_IDS.size).toBe(28);
+    expect(SPECIAL_EVENT_IDS.size).toBe(22);
 
     const mapped = EVENTS.map((event) => ({
       event,

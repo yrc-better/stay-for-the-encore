@@ -89,12 +89,12 @@ export function HomeScreen({
           />
           <div className="home-kicker">
             <GuitarIcon size={18} weight="fill" aria-hidden="true" />
-            <span>乐队后台工作站</span>
+            <span>独立摇滚乐队后台工作站</span>
             <small>v3.0</small>
           </div>
-          <h1 id="game-title">毕业以后，组一支不会轻易散场的乐队。</h1>
+          <h1 id="game-title">毕业以后，组一支不会轻易散场的独立摇滚乐队。</h1>
           <p>
-            捡灵感写歌开盲盒、刷热评冲榜、迎战每月限定机缘，从地下草台一路跨越四大音乐时代，把五个人二十年的乐队履历演到安可灯海。
+            从一间合租地下排练室出发，捡灵感写歌开盲盒、刷热评冲榜、迎战每月限定机缘，跨越四大音乐时代，把五个人二十年的独立摇滚履历演到安可灯海。
           </p>
           <div className="home-actions">
             <Button
@@ -142,15 +142,15 @@ export function HomeScreen({
             <li>
               <span>01</span>
               <div>
-                <strong>选风格与天赋搭档</strong>
-                <small>流行、独立摇滚、朋克或金属，12 位队友自带专属乐手天赋与群聊性格</small>
+                <strong>组建五人独立乐队</strong>
+                <small>12 位独立乐手各带专属天赋与群聊性格，自由拼出你的首发五人阵容</small>
               </div>
             </li>
             <li>
               <span>02</span>
               <div>
                 <strong>捡灵感发片刷热评</strong>
-                <small>单曲 2 步快测、专辑 4 步冲榜，0 AP 开盲盒揭晓乐评、榜单与听众热评墙</small>
+                <small>单曲 2 步快测、专辑 4 步冲榜，按商业 / 艺术 / 技术方向 0 AP 开盲盒看热评墙</small>
               </div>
             </li>
             <li>
@@ -251,7 +251,7 @@ export function HomeScreen({
         }
       >
         <p className="dialog-copy">
-          重玩不会继承属性、成员或解锁内容。新的乐队将重新选择风格和全部成员。
+          重玩不会继承属性、成员或解锁内容。新的乐队将从毕业之夜重新组队并选择全部成员。
         </p>
       </Dialog>
     </main>

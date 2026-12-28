@@ -123,11 +123,6 @@ function buildInvitations(state: GameState): PerformanceInvitation[] {
         Math.min(0.14, popularity * 0.0014) +
         contactAvailabilityBonus +
         (state.activeContract?.kind === "majorLabel" ? 0.07 : 0) +
-        (state.band.genre === "pop"
-          ? 0.03
-          : state.band.genre === "indie"
-            ? -0.03
-            : 0) +
         (storyTags.has("场地联系人") ? 0.08 : 0) -
         (storyTags.has("场地联系降温") ? 0.12 : 0),
     ),
@@ -243,7 +238,7 @@ function maybeCommercialOffer(state: GameState): CommercialOffer[] {
     0.05,
     0.85,
   );
-  const periodicInterval = state.band.genre === "indie" ? 6 : 4;
+  const periodicInterval = 5;
   const chance = nextRandom(state.rng);
   state.rng = chance.rng;
   if (chance.value >= effectiveChance && currentMonth % periodicInterval !== 0) {

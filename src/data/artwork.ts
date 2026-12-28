@@ -113,13 +113,12 @@ export const ALBUM_COVER_VARIANTS = (
 ).map(([id, label]) => ({ id, label }));
 
 const GENRE_LABELS: Readonly<Record<GenreId, string>> = {
-  pop: "流行",
   indie: "独立摇滚",
-  punk: "朋克",
-  metal: "金属",
 };
 
-const GENRE_IDS: readonly GenreId[] = ["pop", "indie", "punk", "metal"];
+const GENRE_IDS: readonly GenreId[] = ["indie"];
+
+const LEGACY_COVER_PREFIX_RE = /^(?:pop|punk|metal)-/u;
 
 export const ALBUM_COVERS = Object.fromEntries(
   GENRE_IDS.flatMap((genre) =>
@@ -145,16 +144,21 @@ export const ALBUM_COVERS = Object.fromEntries(
 export function resolveAlbumCover(
   coverId: string | null | undefined,
 ): ArtworkResource | undefined {
-  return coverId && Object.hasOwn(ALBUM_COVERS, coverId)
-    ? ALBUM_COVERS[coverId as AlbumCoverId]
+  if (!coverId) {
+    return undefined;
+  }
+  const normalized = coverId.trim().toLowerCase();
+  if (Object.hasOwn(ALBUM_COVERS, normalized)) {
+    return ALBUM_COVERS[normalized as AlbumCoverId];
+  }
+  const migrated = normalized.replace(LEGACY_COVER_PREFIX_RE, "indie-");
+  return Object.hasOwn(ALBUM_COVERS, migrated)
+    ? ALBUM_COVERS[migrated as AlbumCoverId]
     : undefined;
 }
 
 const GENRE_ARTWORK_ALTS: Readonly<Record<GenreId, string>> = {
-  pop: "流行乐队在洋红与金色聚光灯下的舞台插画",
-  indie: "独立摇滚乐队在青蓝月光与暖色模拟录音室里的插画",
-  punk: "朋克乐队在电黄与橙红频闪灯下的地下现场插画",
-  metal: "金属乐队在深红与冷钢光束下的重型舞台插画",
+  indie: "独立摇滚乐队在海盐青绿月光与暖钨丝灯模拟录音室里的插画",
 };
 
 export const GENRE_ARTWORK = Object.fromEntries(
@@ -361,7 +365,7 @@ export const EVENT_POOL_ARTWORK: Readonly<Record<EventPool, ArtworkResource>> = 
       1536,
     ),
     sizes: "(max-width: 720px) 92vw, 640px",
-    alt: "四束不同色彩的舞台灯交汇在乐器上",
+    alt: "暖琥珀与海盐青绿舞台灯交汇在独立摇滚乐器上",
     width: 1536,
     height: 864,
     focalPoint: "50% 50%",
@@ -381,14 +385,8 @@ export const SPECIAL_EVENT_IDS: ReadonlySet<string> = new Set([
   "candidate-chen-xingyao-breathing-chords",
   "candidate-song-qinghe-backup-routing",
   "candidate-lu-sixian-night-road-intro",
-  "pop-chorus-challenge",
-  "pop-dance-remix",
   "indie-zine-interview",
   "indie-room-take",
-  "punk-benefit-show",
-  "punk-stage-barrier",
-  "metal-double-kick-clinic",
-  "metal-night-festival",
   "creative-split-session",
   "creative-split-follow-up",
   "old-venue-message",

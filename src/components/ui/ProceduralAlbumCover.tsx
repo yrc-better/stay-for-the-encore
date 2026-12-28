@@ -46,7 +46,7 @@ export const PROCEDURAL_ALBUM_COVER_TEMPLATES: readonly ProceduralAlbumCoverOpti
     },
     {
       id: "monolith",
-      label: "金属巨石",
+      label: "黑曜巨石",
       description: "暗铜冷银巨石光影切面",
     },
   ];
@@ -54,7 +54,13 @@ export const PROCEDURAL_ALBUM_COVER_TEMPLATES: readonly ProceduralAlbumCoverOpti
 const TEMPLATE_IDS: readonly ProceduralAlbumCoverTemplate[] =
   PROCEDURAL_ALBUM_COVER_TEMPLATES.map((item) => item.id);
 
-const GENRE_IDS: readonly GenreId[] = ["pop", "indie", "punk", "metal"];
+const GENRE_IDS: readonly GenreId[] = ["indie"];
+const LEGACY_GENRE_PREFIXES: ReadonlySet<string> = new Set([
+  "indie",
+  "pop",
+  "punk",
+  "metal",
+]);
 
 interface GenreCoverPalette {
   bgDeep: string;
@@ -70,53 +76,17 @@ interface GenreCoverPalette {
 }
 
 const GENRE_PALETTES: Readonly<Record<GenreId, GenreCoverPalette>> = {
-  pop: {
-    bgDeep: "#130912",
-    bgBase: "#241122",
-    bgMid: "#391936",
-    primary: "#e8569c",
-    secondary: "#ff99c8",
-    highlight: "#ffd6a5",
-    ink: "#fff4f8",
-    mutedInk: "#dfb9cc",
-    labelTag: "POP // STUDIO EDITION",
-    vinylLabel: "#e8569c",
-  },
   indie: {
     bgDeep: "#0c1414",
     bgBase: "#162423",
     bgMid: "#223634",
     primary: "#58b5a8",
-    secondary: "#e0a96d",
+    secondary: "#e08e45",
     highlight: "#b6e3da",
     ink: "#f4ede2",
     mutedInk: "#b8c6bf",
-    labelTag: "INDIE // ANALOG PRESS",
+    labelTag: "INDIE ROCK // ANALOG PRESS",
     vinylLabel: "#58b5a8",
-  },
-  punk: {
-    bgDeep: "#100e0b",
-    bgBase: "#1c1812",
-    bgMid: "#2c2419",
-    primary: "#e8c536",
-    secondary: "#e2583e",
-    highlight: "#fff1a8",
-    ink: "#f7f0df",
-    mutedInk: "#c9bea5",
-    labelTag: "PUNK // RAW CUT",
-    vinylLabel: "#e8c536",
-  },
-  metal: {
-    bgDeep: "#0b0b0e",
-    bgBase: "#17171c",
-    bgMid: "#262830",
-    primary: "#c4514e",
-    secondary: "#8c98a6",
-    highlight: "#e89f76",
-    ink: "#f0eae4",
-    mutedInk: "#b4b9c0",
-    labelTag: "METAL // HEAVY PRESS",
-    vinylLabel: "#c4514e",
   },
 };
 
@@ -143,10 +113,6 @@ function seededUnit(seed: number, salt: number): number {
   return x / 0xffffffff;
 }
 
-function isGenreId(value: string): value is GenreId {
-  return (GENRE_IDS as readonly string[]).includes(value);
-}
-
 function isTemplateId(value: string): value is ProceduralAlbumCoverTemplate {
   return (TEMPLATE_IDS as readonly string[]).includes(value);
 }
@@ -164,7 +130,6 @@ export function resolveProceduralAlbumCover(
   fallbackSeedText = "",
 ): ResolvedProceduralAlbumCover {
   const normalized = (coverId ?? "").trim().toLowerCase();
-  let parsedGenre: GenreId | undefined;
   let parsedTemplate: ProceduralAlbumCoverTemplate | undefined;
 
   if (normalized) {
@@ -175,10 +140,7 @@ export function resolveProceduralAlbumCover(
       if (dashIndex > 0) {
         const prefix = normalized.slice(0, dashIndex);
         const rest = normalized.slice(dashIndex + 1);
-        if (isGenreId(prefix)) {
-          parsedGenre = prefix;
-        }
-        if (isTemplateId(rest)) {
+        if (LEGACY_GENRE_PREFIXES.has(prefix) && isTemplateId(rest)) {
           parsedTemplate = rest;
         }
       }
@@ -192,8 +154,7 @@ export function resolveProceduralAlbumCover(
 
   const templateSeedSource = normalized || fallbackSeedText || "encore-lp";
   const templateHash = hashString(templateSeedSource);
-  const resolvedGenre: GenreId =
-    genre ?? parsedGenre ?? GENRE_IDS[templateHash % GENRE_IDS.length];
+  const resolvedGenre: GenreId = genre ?? GENRE_IDS[0];
   const resolvedTemplate: ProceduralAlbumCoverTemplate =
     parsedTemplate ?? TEMPLATE_IDS[templateHash % TEMPLATE_IDS.length];
 
