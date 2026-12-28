@@ -1,39 +1,42 @@
 import {
   ChatCircleDotsIcon,
+  CrownSimpleIcon,
   MicrophoneStageIcon,
   MusicNotesIcon,
   SparkleIcon,
   VinylRecordIcon,
+  WaveformIcon,
 } from "@phosphor-icons/react";
+import { playSound } from "../../audio/soundEngine";
 import { ArtworkImage, PortraitPlaceholder, StatusBadge } from "../../components";
 import {
-  LEGACY_PORTRAITS,
+  ERA_ARTWORK,
   OPENING_ARTWORK,
-  portraitArtwork,
   VENUE_ARTWORK,
-  type ArtworkResource,
 } from "../../data/artwork";
-import { PLAYER_AVATARS } from "../../data/avatars";
-import { CANDIDATES } from "../../data/candidates";
 import { CAREER_VENUE_LEVELS } from "../../data/career";
 import { GENRES } from "../../data/genres";
-import type { PortraitResource } from "../../data/types";
 import {
   calculateBandChemistry,
-  operatingCostForVenueLevel,
+  operatingCostForRankLevel,
   selectAbsoluteMonth,
-  STYLE_MODIFIERS,
+  selectBandRank,
+  selectCurrentEra,
   type GameState,
   type Member,
+  type MusicEraId,
   type VenueLevel,
 } from "../../domain";
-import { playSound } from "../../audio/soundEngine";
 import {
+  ALBUM_DIRECTION_LABELS,
   formatCurrency,
-  getCareerStage,
+  GROUP_CHAT_CATEGORY_LABELS,
+  MOOD_LABELS,
+  moodTone,
+  resolveMemberPortraitArtwork,
+  resolveMemberPortraitResource,
   ROLE_SHORT_LABELS,
-  STATUS_LABELS,
-  statusTone,
+  WORK_KIND_LABELS,
 } from "./workstationHelpers";
 import "./band-stage-banner.css";
 
@@ -43,12 +46,16 @@ export interface BandStageBannerProps {
 }
 
 export type BannerSpeechSituation =
+  | "groupChat"
   | "financialCrisis"
   | "belongingCrisis"
-  | "albumReady"
-  | "recentLegendary"
+  | "workReady"
+  | "recentAward"
+  | "recentHit"
+  | "lowEnergy"
   | "anniversary"
-  | "albumProduction"
+  | "workProduction"
+  | "eraFlavor"
   | "calmRehearsal";
 
 export interface BannerSpeech {
@@ -66,7 +73,34 @@ const VENUE_SHORT_NAMES: Readonly<Record<VenueLevel, string>> = {
   5: "万人巡演主舞台",
 };
 
+const GENRE_LABELS: Readonly<Record<string, string>> = Object.fromEntries(
+  GENRES.map((item) => [item.id, item.label]),
+);
+
 const MILESTONE_ANNIVERSARY_YEARS = new Set([5, 10, 15, 19, 20]);
+
+const ERA_FLAVOR_LINES: Readonly<Record<MusicEraId, readonly string[]>> = {
+  indieLivehouse: [
+    "豆瓣同城那条拼盘活动底下已经有十几个想参加了，今晚把节奏抠严实点，别辜负买票来站一晚上的听众。",
+    "地下排练室虽然闷热，但推开 Livehouse 铁门听见第一声反馈时，还是觉得这行当值得拿青春换。",
+    "小站试听的播放量又悄悄涨了一截，有陌生人在留言里问咱们什么时候发第一支正式单曲。",
+  ],
+  shortVideoBoom: [
+    "刷短视频发现好多乐队都在剪十五秒副歌钩子，咱们既要借这波流量破圈，也别把自己的根给剪没了。",
+    "音综后台和甲方电话越来越密了——热点来得快去得也快，趁手热赶紧把最抓耳的歌推上榜！",
+    "最近算法推歌简直玄学，但好旋律永远是硬通货，先把副歌那四小节练到听一遍就忘不掉。",
+  ],
+  festivalRevival: [
+    "各地户外音乐节一轮接一轮官宣，草坪灯海和万人大合唱的时代回来了，现场功底就是最硬的通行证。",
+    "夏天黄昏在主舞台试音的风一吹过来，浑身鸡皮疙瘩都起来了——咱们要演就演成全场最燃的压轴！",
+    "越来越多老乐迷带着当年的旧周边来现场打卡，真现场的厚度，是任何修音棚都替代不了的。",
+  ],
+  aiAndLegacy: [
+    "最近满大街都是 AI 十秒生成的精致罐头歌，可真正让听众红眼眶的，还是咱们五个真人错半拍也要硬顶上去的呼吸。",
+    "二十年长跑来到最后阶段，老专辑的版税还在源源不断回流——趁这股厚重手感，再留一张传世之作吧。",
+    "母带棚里数字波形闪得发蓝，老管箱依然发着烫。算法学得会和弦，却学不会咱们一起扛过的这些年。",
+  ],
+};
 
 function deterministicHash(seed: string): number {
   let hash = 0x811c9dc5;
@@ -80,30 +114,6 @@ function deterministicHash(seed: string): number {
 function pickDeterministic<T>(items: readonly T[], seed: string): T {
   const index = deterministicHash(seed) % items.length;
   return items[index];
-}
-
-function resolveMemberPortraitResource(
-  member: Member,
-): PortraitResource | undefined {
-  return member.isPlayer
-    ? PLAYER_AVATARS.find((avatar) => avatar.id === member.avatarId)?.portrait
-    : CANDIDATES.find(
-        (candidate) =>
-          candidate.id === member.avatarId || candidate.id === member.id,
-      )?.portrait;
-}
-
-function resolveMemberBannerArtwork(
-  member: Member,
-): ArtworkResource | undefined {
-  const resource = resolveMemberPortraitResource(member);
-  if (resource?.available) {
-    return portraitArtwork(resource, "(max-width: 720px) 18vw, 84px");
-  }
-  const legacyId = member.avatarId || member.id;
-  return Object.hasOwn(LEGACY_PORTRAITS, legacyId)
-    ? LEGACY_PORTRAITS[legacyId as keyof typeof LEGACY_PORTRAITS]
-    : undefined;
 }
 
 function resolveBandmates(game: GameState): Member[] {
@@ -123,24 +133,59 @@ function findRecentLegendaryShow(game: GameState) {
     );
 }
 
+function findRecentHitWork(game: GameState) {
+  const currentMonth = selectAbsoluteMonth(game);
+  return [...game.releasedWorks]
+    .reverse()
+    .find(
+      (work) =>
+        work.criticScore >= 8.0 &&
+        currentMonth - work.releasedInMonth >= 0 &&
+        currentMonth - work.releasedInMonth <= 2,
+    );
+}
+
+function findRecentAward(game: GameState) {
+  if (game.calendar.month > 3) return null;
+  const previousYear = game.calendar.year - 1;
+  if (previousYear < 1) return null;
+  const record = game.band.awardsHistory.find(
+    (entry) => entry.year === previousYear && entry.awardWon !== null,
+  );
+  return record?.awardWon ? record : null;
+}
+
 export function selectBannerSpeech(game: GameState): BannerSpeech {
   const bandmates = resolveBandmates(game);
-  const seedBase = `${game.band.name}|${game.calendar.completedMonths}|${game.band.genre}|${game.band.unlockedVenueLevel}`;
+  const seedBase = `${game.band.name}|${game.calendar.completedMonths}|${game.band.genre}|${game.band.rankLevel}|${game.band.currentEraId}`;
   const defaultSpeaker = pickDeterministic(bandmates, `${seedBase}|speaker`);
 
-  // 1. Financial crisis / negative funds
+  // 1. Live group chat message this month takes priority
+  if (game.month.groupChatMessage) {
+    const chat = game.month.groupChatMessage;
+    const speaker =
+      game.members.find((member) => member.id === chat.memberId) ??
+      defaultSpeaker;
+    return {
+      situation: "groupChat",
+      situationLabel: `群聊 · ${GROUP_CHAT_CATEGORY_LABELS[chat.category]}`,
+      speaker,
+      line: chat.text,
+    };
+  }
+
+  // 2. Financial crisis / negative funds
   if (game.financialCrisis.active || game.band.funds < 0) {
     const loyalSpeaker =
-      [...bandmates].sort((a, b) => b.stats.belonging - a.stats.belonging)[0] ??
-      defaultSpeaker;
+      [...bandmates].sort((a, b) => b.bond - a.bond)[0] ?? defaultSpeaker;
     const speaker =
       deterministicHash(`${seedBase}|fin-who`) % 2 === 0
         ? loyalSpeaker
         : defaultSpeaker;
     const lines = [
-      "账上见底也没关系，器材一台都不能卖——我去多接两晚代课，排练房的房租咱们凑出来。",
-      "泡面我多买了一箱放在音箱后面。咬牙顶过这两个月，等下场演出把欠款一点点挣回来。",
-      "最难的时候更不能散架，把歌排稳了，咱们接几场小活也能把现金流拉回正数。",
+      "账上见底也没关系，器材一台都不能卖——咱们去接个外快或者跑场小演出，把房租凑出来。",
+      "泡面我多买了一箱放在音箱后面。咬牙顶过这两个月，现金流很快就能拉回正数。",
+      "最难的时候更不能散架，把歌排稳了，接两单活儿就能重新把账本翻红。",
       "账单我帮你一起盯着。只要排练室的灯还亮着，这支乐队就还有翻盘的底气。",
     ];
     return {
@@ -151,25 +196,23 @@ export function selectBannerSpeech(game: GameState): BannerSpeech {
     };
   }
 
-  // 2. Belonging crisis
-  const lowestTeammate = [...bandmates].sort(
-    (a, b) => a.stats.belonging - b.stats.belonging,
-  )[0];
+  // 3. Belonging / bond crisis
+  const lowestTeammate = [...bandmates].sort((a, b) => a.bond - b.bond)[0];
   const crisisMember =
     game.belongingCrises.length > 0
-      ? game.members.find((m) => m.id === game.belongingCrises[0].memberId) ??
-        lowestTeammate
-      : lowestTeammate && lowestTeammate.stats.belonging < 25
+      ? (game.members.find((m) => m.id === game.belongingCrises[0].memberId) ??
+        lowestTeammate)
+      : lowestTeammate && lowestTeammate.bond < 25
         ? lowestTeammate
         : undefined;
 
   if (game.belongingCrises.length > 0 || crisisMember !== undefined) {
     const speaker = crisisMember ?? defaultSpeaker;
     const lines = [
-      "排练结束后先别急着走，咱们在楼下坐会儿吧……有些心里话憋太久，对乐队反而不好。",
-      "我不是不想继续弹下去，只是最近总觉得咱们快听不见彼此的声音了。今晚好好聊一次，行吗？",
-      "说实话，我这阵子有点累了。但只要大家还肯把真心摊开讲，我愿意再试着把步调对齐。",
-      "别只盯着行程表和账本了，抽个晚上去吃顿夜宵吧，我们很久没像刚组队时那样聊天了。",
+      "排练结束后先别急着走，咱们去老地方吃顿宵夜吧……有些心里话憋太久，对乐队反而不好。",
+      "我不是不想继续弹下去，只是最近总觉得咱们快听不见彼此的声音了。抽空聚一顿好好聊聊行吗？",
+      "说实话，我这阵子有点绷不住了。但只要大家还肯把真心摊开讲，我愿意再把步调对齐。",
+      "别只盯着行程表和账本了，今晚去喝两杯把话说开吧，咱们很久没像刚组队时那样笑过了。",
     ];
     return {
       situation: "belongingCrisis",
@@ -179,62 +222,96 @@ export function selectBannerSpeech(game: GameState): BannerSpeech {
     };
   }
 
-  // 3. Active album at 100% ready to release
-  if (game.activeAlbum && game.activeAlbum.progress >= 100) {
-    const albumTitle = game.activeAlbum.workingTitle;
-    const creativeSpeaker =
-      [...bandmates].sort((a, b) => b.stats.creativity - a.stats.creativity)[0] ??
+  // 4. Active work ready to release (0 AP blind-box!)
+  if (
+    game.activeWork &&
+    game.activeWork.stepsCompleted >= game.activeWork.totalSteps
+  ) {
+    const work = game.activeWork;
+    const kindLabel = WORK_KIND_LABELS[work.kind];
+    const leadSpeaker =
+      game.members.find((member) => member.id === work.leadWriterMemberId) ??
       defaultSpeaker;
-    const speaker =
-      deterministicHash(`${seedBase}|ready-who`) % 2 === 0
-        ? creativeSpeaker
-        : defaultSpeaker;
     const lines = [
-      `《${albumTitle}》母带终于彻底过审了！手心都在冒汗，就等你拍板定下发行日了。`,
-      `昨晚又把《${albumTitle}》从头到尾听了两遍，最后一轨收尾时起了一身鸡皮疙瘩——该让外面听见它了。`,
-      `封面样张和分轨文件都打包好了，《${albumTitle}》随时可以推上台面，今晚就发吧！`,
+      `${kindLabel}《${work.workingTitle}》母带彻底过审了！不耗行动点，就等你点发行开盲盒看热评了！`,
+      `昨晚又把《${work.workingTitle}》从头到尾听了两遍，最后一轨收尾起了一身鸡皮疙瘩——今晚就上线吧！`,
+      `封面样张和分轨都打包好了，${kindLabel}《${work.workingTitle}》随时可以推上台面，看看听众怎么夸！`,
     ];
     return {
-      situation: "albumReady",
-      situationLabel: "待发冲刺",
-      speaker,
-      line: pickDeterministic(lines, `${seedBase}|albumReady|${albumTitle}`),
-    };
-  }
-
-  // 4. Recent legendary performance (within last 2 months)
-  const recentLegendary = findRecentLegendaryShow(game);
-  if (recentLegendary) {
-    const stageSpeaker =
-      [...bandmates].sort(
-        (a, b) => b.stats.performance - a.stats.performance,
-      )[0] ?? defaultSpeaker;
-    const speaker =
-      deterministicHash(`${seedBase}|legend-who`) % 2 === 0
-        ? stageSpeaker
-        : defaultSpeaker;
-    const lines = [
-      `「${recentLegendary.title}」那晚全场大合唱的回响，我现在摘下耳机都还能听见！`,
-      `后台视频已经刷屏了，「${recentLegendary.title}」真是咱们演过最滚烫的一晚，手感还在发烫！`,
-      `从「${recentLegendary.title}」下台到现在我还没缓过来，趁这股劲头还没散，赶紧把下一首歌也点燃吧！`,
-    ];
-    return {
-      situation: "recentLegendary",
-      situationLabel: "余温未散",
-      speaker,
+      situation: "workReady",
+      situationLabel: "0 AP 待发",
+      speaker: leadSpeaker,
       line: pickDeterministic(
         lines,
-        `${seedBase}|legendary|${recentLegendary.id}`,
+        `${seedBase}|workReady|${work.workingTitle}`,
       ),
     };
   }
 
-  // 5. Milestone anniversaries (Year 5 / 10 / 15 / 19-20)
+  // 5. Recent annual award won
+  const recentAward = findRecentAward(game);
+  if (recentAward && recentAward.awardWon) {
+    const speaker =
+      game.members.find(
+        (member) => member.id === recentAward.teammateGroupQuote.memberId,
+      ) ?? defaultSpeaker;
+    return {
+      situation: "recentAward",
+      situationLabel: "金曲折桂",
+      speaker,
+      line: `「${recentAward.awardWon.title}」的奖杯摆在排练室音箱顶上越看越带劲——今年咱们继续把野心放大一点！`,
+    };
+  }
+
+  // 6. Recent hit release or legendary performance
+  const recentHit = findRecentHitWork(game);
+  const recentLegendary = findRecentLegendaryShow(game);
+  if (recentHit) {
+    const leadSpeaker =
+      game.members.find(
+        (member) => member.id === recentHit.leadWriterMemberId,
+      ) ?? defaultSpeaker;
+    const kindLabel = WORK_KIND_LABELS[recentHit.kind];
+    return {
+      situation: "recentHit",
+      situationLabel: `热评 ${recentHit.criticScore.toFixed(1)}`,
+      speaker: leadSpeaker,
+      line: `${kindLabel}《${recentHit.title}》评论区还在疯狂盖楼，评分冲到了 ${recentHit.criticScore.toFixed(
+        1,
+      )}${recentHit.chartPeak ? `（最高 #${recentHit.chartPeak}）` : ""}！趁这波热度别停脚！`,
+    };
+  }
+  if (recentLegendary) {
+    return {
+      situation: "recentHit",
+      situationLabel: "余温未散",
+      speaker: defaultSpeaker,
+      line: `「${recentLegendary.title}」那晚全场大合唱的回响，我现在摘下耳机都还能听见！手感正烫，赶紧趁热出新歌！`,
+    };
+  }
+
+  // 7. Low team energy
+  if (game.band.energy < 35) {
+    const tiredMember =
+      bandmates.find((m) => m.mood === "burnt" || m.mood === "strained") ??
+      defaultSpeaker;
+    const lines = [
+      "队长，大家黑眼圈都快掉到效果器上了……全队精力见底了，要不要安排一顿聚餐休整回回血？",
+      "刚才合奏连拍子都开始漂了，不是手生，是真太累了。歇一轮或者吃顿好的，回来效率翻倍。",
+    ];
+    return {
+      situation: "lowEnergy",
+      situationLabel: "体力告急",
+      speaker: tiredMember,
+      line: pickDeterministic(lines, `${seedBase}|lowEnergy`),
+    };
+  }
+
+  // 8. Milestone anniversaries (Year 5 / 10 / 15 / 19-20)
   const year = game.calendar.year;
   if (MILESTONE_ANNIVERSARY_YEARS.has(year)) {
     const veteranSpeaker =
-      [...bandmates].sort((a, b) => b.stats.belonging - a.stats.belonging)[0] ??
-      defaultSpeaker;
+      [...bandmates].sort((a, b) => b.bond - a.bond)[0] ?? defaultSpeaker;
     const milestoneLines: Record<number, readonly string[]> = {
       5: [
         "一转眼竟然第五年了。当年挤在地下室调音箱的样子，总觉得还是上周的事。",
@@ -266,44 +343,38 @@ export function selectBannerSpeech(game: GameState): BannerSpeech {
     };
   }
 
-  // 6. Active album in production
-  if (game.activeAlbum) {
-    const albumTitle = game.activeAlbum.workingTitle;
-    const progress = game.activeAlbum.progress;
-    const studioLines =
-      progress < 40
-        ? [
-            `《${albumTitle}》的副歌转调我昨晚又改了一版，待会儿排练咱们试试加半拍留白？`,
-            `别急着定稿，《${albumTitle}》里那段动机已经很有味道了，再磨两遍就能立住整张专辑的魂。`,
-          ]
-        : progress < 70
-          ? [
-              `《${albumTitle}》编曲过半了，低频和鼓点咬合得越来越紧，过门那一下特别过瘾。`,
-              `刚把《${albumTitle}》的乐器声部重新排了一遍，进棚之前咱们再把速度稳一稳。`,
-            ]
-          : [
-              `《${albumTitle}》录到 ${progress}% 了，棚里那条一次性录完的音轨情绪特别真实，留着吧！`,
-              `录音棚空调开太冷了，我给大家泡了热茶——再冲最后一段，《${albumTitle}》就快完工了。`,
-            ];
+  // 9. Active work in production
+  if (game.activeWork) {
+    const work = game.activeWork;
+    const kindLabel = WORK_KIND_LABELS[work.kind];
+    const leadSpeaker =
+      game.members.find((member) => member.id === work.leadWriterMemberId) ??
+      defaultSpeaker;
+    const lines = [
+      `${kindLabel}《${work.workingTitle}》推进到 ${work.stepsCompleted}/${work.totalSteps} 步了，把剩下的段落一鼓作气录完吧！`,
+      `《${work.workingTitle}》的编曲质感越来越对了，再推进 ${
+        work.totalSteps - work.stepsCompleted
+      } 步就能直接开盲盒上线！`,
+    ];
     return {
-      situation: "albumProduction",
-      situationLabel: "录音室日常",
-      speaker: defaultSpeaker,
+      situation: "workProduction",
+      situationLabel: `${kindLabel}制作中`,
+      speaker: leadSpeaker,
       line: pickDeterministic(
-        studioLines,
-        `${seedBase}|studio|${albumTitle}|${progress}`,
+        lines,
+        `${seedBase}|workProd|${work.workingTitle}|${work.stepsCompleted}`,
       ),
     };
   }
 
-  // 7. Calm rehearsal day (with dedicated month-1 opening banter)
+  // 10. Month 1 opening banter or current Music Era flavor
   if (
     game.calendar.completedMonths === 0 &&
     game.performanceRecords.length === 0
   ) {
     const firstDayLines = [
-      `音箱刚预热好，这就是「${game.band.name}」第一次五个人站在一起排练。来，从第一段前奏起！`,
-      "排练房虽然小了点，但混响听着意外地顺耳。先磨熟三首歌，咱们早点去把第一场演出拿下！",
+      `音箱刚预热好，这就是「${game.band.name}」第一次五个人站在一起排练。先捡几条灵感，咱们早点把首支单曲发出去！`,
+      "排练房虽然小了点，但混响听着意外地顺耳。先排练攒灵感或者直接立项单曲，让外面听见咱们的声音！",
       "线材都接稳了，节拍器也对好了。队长，给个起手势，看看咱们五个撞在一起会是什么声音。",
     ];
     return {
@@ -314,41 +385,36 @@ export function selectBannerSpeech(game: GameState): BannerSpeech {
     };
   }
 
-  const calmLines = [
-    "今天音色特别顺手，趁大家状态都不错，把新写的几段副歌顺一遍？",
-    "刚在楼下买了五杯冰美式，歇十分钟咱们继续合奏——感觉这段过门还能再干脆一点。",
-    "排练室风扇嗡嗡响着，突然觉得能一直这样安安静静把歌磨好，其实挺幸福的。",
-    "刚才那遍合奏大家呼吸完全对上了，回头拿手机录段小样留着，说不定就是下张专的主打。",
-    "外面天都黑透了，再走完最后一遍全曲就收琴吧，明天手还得留着练新段子呢。",
-  ];
+  const eraLines = ERA_FLAVOR_LINES[game.band.currentEraId];
   return {
-    situation: "calmRehearsal",
-    situationLabel: "排练室闲聊",
+    situation: "eraFlavor",
+    situationLabel: selectCurrentEra(game).yearRangeLabel,
     speaker: defaultSpeaker,
-    line: pickDeterministic(calmLines, `${seedBase}|calm`),
+    line: pickDeterministic(eraLines, `${seedBase}|eraFlavor`),
   };
 }
 
 function bannerHeadline(game: GameState): string {
-  if (game.activeAlbum) {
-    if (game.activeAlbum.progress >= 100) {
-      return `《${game.activeAlbum.workingTitle}》母带已就绪，随时准备发行`;
+  if (game.activeWork) {
+    const kindLabel = WORK_KIND_LABELS[game.activeWork.kind];
+    if (game.activeWork.stepsCompleted >= game.activeWork.totalSteps) {
+      return `${kindLabel}《${game.activeWork.workingTitle}》已完工，0 AP 即可发行开盲盒`;
     }
-    return `正在打磨《${game.activeAlbum.workingTitle}》（${game.activeAlbum.progress}%）`;
+    return `正在打磨${kindLabel}《${game.activeWork.workingTitle}》（${game.activeWork.stepsCompleted}/${game.activeWork.totalSteps} 步）`;
   }
   if (game.financialCrisis.active || game.band.funds < 0) {
-    return "资金吃紧，先稳住排练室现金流";
+    return "资金吃紧，先接活或登台稳住现金流";
   }
   if (game.belongingCrises.length > 0) {
-    return "队内情绪紧绷，抽空倾听彼此的声音";
+    return "队内羁绊亮起红灯，抽空聚餐聊聊真心话";
   }
-  if (game.performanceRecords.length === 0) {
-    return "排练室灯光亮起，准备迎接第一场公开演出";
+  if (game.band.energy < 35) {
+    return "全队精力偏低，适时聚餐休整能让发挥更稳";
   }
-  if (game.releasedAlbums.length > 0) {
-    return "继续演出与创作，让乐队的声音走得更远";
+  if (game.releasedWorks.length === 0) {
+    return "排练室灯光亮起，抓紧灵感发出第一支单曲吧";
   }
-  return "积累舞台履历，酝酿第一张正式专辑";
+  return `${selectBandRank(game).title}阶段稳步向前，迎着时代浪潮冲击更高咖位`;
 }
 
 export function BandStageBanner({
@@ -364,23 +430,23 @@ export function BandStageBanner({
     ? OPENING_ARTWORK.firstRehearsal
     : VENUE_ARTWORK[game.band.unlockedVenueLevel];
 
-  const careerStage = getCareerStage(game.calendar.year);
-  const operatingTier = operatingCostForVenueLevel(game.band.unlockedVenueLevel);
+  const currentEra = selectCurrentEra(game);
+  const eraArtwork = ERA_ARTWORK[game.band.currentEraId];
+  const bandRank = selectBandRank(game);
+  const operatingTier = operatingCostForRankLevel(game.band.rankLevel);
   const chemistryTraits = calculateBandChemistry(game.members);
   const speech = selectBannerSpeech(game);
-  const activeRoyaltyStreams = game.releasedAlbums.filter(
-    (album) => album.royaltyMonthsRemaining > 0,
+  const activeRoyaltyStreams = game.releasedWorks.filter(
+    (work) => work.royaltyMonthsRemaining > 0,
   ).length;
   const genreInfo = GENRES.find((item) => item.id === game.band.genre);
   const venueInfo = CAREER_VENUE_LEVELS.find(
     (item) => item.level === game.band.unlockedVenueLevel,
   );
-  const inactivityWarningThreshold = Math.max(
-    1,
-    STYLE_MODIFIERS[game.band.genre].inactivityDecayStartMonth - 1,
-  );
-  const inactivityAtRisk =
-    game.band.publicInactivityMonths >= inactivityWarningThreshold;
+  const hotGenreNames = currentEra.hotGenres
+    .map((id) => GENRE_LABELS[id] ?? id)
+    .join(" / ");
+  const hotDirectionLabel = ALBUM_DIRECTION_LABELS[currentEra.hotDirection];
 
   const venueTierBadgeLabel = isFirstRehearsal
     ? "1 级 · 初次排练室"
@@ -390,6 +456,7 @@ export function BandStageBanner({
     <section
       className="stage-banner"
       data-genre={game.band.genre}
+      data-era={game.band.currentEraId}
       data-venue-level={game.band.unlockedVenueLevel}
       data-scene-mode={isFirstRehearsal ? "rehearsal" : "stage"}
       aria-label={`${game.band.name}排练室与舞台场景窗`}
@@ -411,11 +478,17 @@ export function BandStageBanner({
                 {isFirstRehearsal ? "FIRST REHEARSAL" : "BACKSTAGE LIVE WINDOW"}
               </span>
               <StatusBadge
-                tone="accent"
-                showIcon={false}
+                tone="warning"
+                icon={
+                  <CrownSimpleIcon
+                    size={12}
+                    weight="fill"
+                    aria-hidden="true"
+                  />
+                }
                 className="stage-banner__badge"
               >
-                {careerStage.label}
+                {bandRank.level}/6 {bandRank.title}
               </StatusBadge>
               <span title={venueInfo?.name}>
                 <StatusBadge
@@ -440,7 +513,6 @@ export function BandStageBanner({
             </div>
 
             <h2 className="stage-banner__headline">{bannerHeadline(game)}</h2>
-            <p className="stage-banner__subtitle">{careerStage.subtitle}</p>
           </div>
 
           <div
@@ -470,23 +542,58 @@ export function BandStageBanner({
           </div>
         </header>
 
+        {/* Sleek Current Music Era Wave Strip */}
+        <div
+          className="stage-banner__era-wave"
+          data-era={currentEra.id}
+          aria-label="当前音乐时代浪潮"
+        >
+          <ArtworkImage
+            artwork={eraArtwork}
+            className="stage-banner__era-art"
+            decorative
+          />
+          <div className="stage-banner__era-body">
+            <div className="stage-banner__era-top">
+              <span className="stage-banner__era-order">
+                <WaveformIcon size={13} weight="bold" aria-hidden="true" />
+                <span>
+                  ERA {currentEra.order}/4 · {currentEra.yearRangeLabel}
+                </span>
+              </span>
+              <strong className="stage-banner__era-title">
+                {currentEra.title}
+              </strong>
+              <span className="stage-banner__era-hot">
+                风口：{hotGenreNames} · {hotDirectionLabel}
+              </span>
+            </div>
+            <p className="stage-banner__era-subtitle">
+              {currentEra.subtitle} — {currentEra.trendSummary}
+            </p>
+          </div>
+        </div>
+
         <div
           className="stage-banner__roster"
           role="list"
           aria-label="乐队五人阵容场景"
         >
           {game.members.map((member) => {
-            const artwork = resolveMemberBannerArtwork(member);
+            const artwork = resolveMemberPortraitArtwork(
+              member,
+              "(max-width: 720px) 18vw, 84px",
+            );
             const resource = resolveMemberPortraitResource(member);
             const isSpeaking = member.id === speech.speaker.id;
             const roleLabel = ROLE_SHORT_LABELS[member.role];
-            const statusLabel = STATUS_LABELS[member.status];
+            const moodLabel = MOOD_LABELS[member.mood];
 
             const innerContent = (
               <>
                 <span
                   className="stage-banner__avatar-aura"
-                  data-status={member.status}
+                  data-mood={member.mood}
                   data-speaking={isSpeaking}
                 >
                   <PortraitPlaceholder
@@ -498,8 +605,8 @@ export function BandStageBanner({
                     objectPosition={artwork?.focalPoint}
                     alt={artwork?.alt ?? resource?.alt ?? member.name}
                     fallback={resource?.placeholder}
-                    statusTone={statusTone(member.status)}
-                    statusLabel={statusLabel}
+                    statusTone={moodTone(member.mood)}
+                    statusLabel={moodLabel}
                     className="stage-banner__portrait"
                   />
                   {isSpeaking && (
@@ -531,13 +638,13 @@ export function BandStageBanner({
                   <button
                     type="button"
                     className="stage-banner__member-card stage-banner__member-card--interactive"
-                    data-status={member.status}
+                    data-mood={member.mood}
                     data-speaking={isSpeaking}
                     onClick={() => {
                       playSound("uiClick");
                       onSelectMember(member.id);
                     }}
-                    aria-label={`查看成员 ${member.name}（${roleLabel}），状态${statusLabel}`}
+                    aria-label={`查看成员 ${member.name}（${roleLabel}），心态${moodLabel}`}
                   >
                     {innerContent}
                   </button>
@@ -553,7 +660,7 @@ export function BandStageBanner({
               >
                 <div
                   className="stage-banner__member-card"
-                  data-status={member.status}
+                  data-mood={member.mood}
                   data-speaking={isSpeaking}
                 >
                   {innerContent}
@@ -591,17 +698,19 @@ export function BandStageBanner({
             </dd>
           </div>
           <div className="stage-banner__ledger-item">
-            <dt>连续沉寂</dt>
+            <dt>未演出间隔</dt>
             <dd
               className="bb-mono-number"
-              data-tone={inactivityAtRisk ? "warning" : "normal"}
+              data-tone={
+                game.band.monthsSinceLastShow >= 2 ? "warning" : "normal"
+              }
             >
-              {game.band.publicInactivityMonths} 个月
+              {game.band.monthsSinceLastShow} 个月
             </dd>
           </div>
           <div
             className="stage-banner__ledger-item"
-            title={`当前场地维护档位：${operatingTier.label}`}
+            title={`当前咖位维护档位：${operatingTier.label}`}
           >
             <dt>月末运营费</dt>
             <dd className="bb-mono-number">
@@ -616,7 +725,7 @@ export function BandStageBanner({
               data-tone={activeRoyaltyStreams > 0 ? "accent" : "muted"}
             >
               <VinylRecordIcon size={13} weight="duotone" aria-hidden="true" />
-              <span>{activeRoyaltyStreams} 张在收</span>
+              <span>{activeRoyaltyStreams} 部在收</span>
             </dd>
           </div>
         </dl>

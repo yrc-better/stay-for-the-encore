@@ -3,6 +3,7 @@ import {
   CheckIcon,
   FireIcon,
   GuitarIcon,
+  LightbulbIcon,
   LightningIcon,
   MicrophoneStageIcon,
   MusicNotesIcon,
@@ -17,12 +18,12 @@ import { ArtworkImage, Button, Dialog, StatusBadge } from "../../components";
 import { VENUE_ARTWORK } from "../../data/artwork";
 import {
   STYLE_MODIFIERS,
-  averageStatusModifier,
   clamp,
   equipmentModifier,
   performanceRatingLabel,
   selectBandAttributes,
   summarizeBandChemistryBonuses,
+  summarizeTeamTalents,
   type ActionFeedback,
   type ActivePerformanceSession,
   type GameState,
@@ -35,6 +36,7 @@ import { useGameStore } from "../../store";
 import {
   formatCurrency,
   presentFeedbackEffects,
+  RARITY_LABELS,
   type WorkstationSoundCue,
 } from "./workstationHelpers";
 import "./live-show-modal.css";
@@ -44,7 +46,7 @@ interface SettledLiveShow {
   feedback: ActionFeedback;
   record: PerformanceRecord | null;
   milestoneMessage: string | null;
-  royaltyExtendedAlbum: string | null;
+  royaltyExtendedWork: string | null;
 }
 
 export interface LiveShowModalProps {
@@ -55,12 +57,12 @@ export interface LiveShowModalProps {
 
 const APPROACH_LABELS: Readonly<Record<PerformanceApproach, string>> = {
   steadySetlist: "稳妥经典歌单",
-  promoteAlbum: "强推新专曲目",
+  promoteAlbum: "强推新作曲目",
   improvisedRisk: "高危即兴炸场",
 };
 
 const CHECK_STAT_LABELS: Readonly<Record<LiveMomentCheckStat, string>> = {
-  musicianship: "演奏力",
+  musicianship: "演奏",
   stagecraft: "舞台力",
   teamSpirit: "团魂",
   equipment: "设备",
@@ -86,9 +88,7 @@ function ratingTone(rating: PerformanceRating) {
   return "info" as const;
 }
 
-function stageStepIndex(
-  stage: ActivePerformanceSession["stage"],
-): number {
+function stageStepIndex(stage: ActivePerformanceSession["stage"]): number {
   if (stage === "approach") return 1;
   if (stage === "moment") return 2;
   if (stage === "encore") return 3;
@@ -99,18 +99,21 @@ function estimateEncoreSuccessPercent(game: GameState): {
   percent: number;
   genreBonus: number;
   chemistryBonus: number;
+  talentBonus: number;
 } {
   const attributes = selectBandAttributes(game);
   const chemistry = summarizeBandChemistryBonuses(game.members);
+  const teamTalents = summarizeTeamTalents(game.members);
   const genreBonus = STYLE_MODIFIERS[game.band.genre].encoreBonusPercent;
   const chemistryBonus = chemistry.encoreBonus;
+  const talentBonus = teamTalents.encoreBonusPercent;
   const baseChance =
-    0.45 +
+    0.44 +
     (attributes.stagecraft - 50) * 0.005 +
     (attributes.teamSpirit - 50) * 0.004 +
-    averageStatusModifier(game.members) * 0.02;
+    (game.band.energy - 60) * 0.003;
   const clamped = clamp(
-    baseChance + genreBonus / 100 + chemistryBonus / 100,
+    baseChance + (genreBonus + chemistryBonus + talentBonus) / 100,
     0.15,
     0.92,
   );
@@ -118,6 +121,7 @@ function estimateEncoreSuccessPercent(game: GameState): {
     percent: Math.round(clamped * 100),
     genreBonus,
     chemistryBonus,
+    talentBonus,
   };
 }
 
@@ -130,7 +134,7 @@ function statScorePreview(
     case "musicianship":
       return Math.round(
         clamp(
-          attributes.musicianship +
+          game.band.musicianship +
             (game.band.genre === "metal"
               ? STYLE_MODIFIERS.metal.albumMusicianship
               : 0),
@@ -141,11 +145,15 @@ function statScorePreview(
     case "teamSpirit":
       return Math.round(attributes.teamSpirit);
     case "equipment":
-      return Math.round(40 + equipmentModifier(game, "performanceCheckBonus") * 8);
+      return Math.round(
+        42 + equipmentModifier(game, "performanceCheckBonus") * 8,
+      );
   }
 }
 
-function soundForRating(rating: PerformanceRating | null | undefined): WorkstationSoundCue {
+function soundForRating(
+  rating: PerformanceRating | null | undefined,
+): WorkstationSoundCue {
   if (rating === "accident") return "showAccident";
   if (rating === "legendary" || rating === "crowdIgnited") {
     return "showLegendary";
@@ -194,9 +202,9 @@ export function LiveShowModal({
 
   const plan = displaySession.plan;
   const venueArtwork = VENUE_ARTWORK[plan.venueLevel];
-  const latestAlbum =
-    game.releasedAlbums.length > 0
-      ? game.releasedAlbums[game.releasedAlbums.length - 1]
+  const latestWork =
+    game.releasedWorks.length > 0
+      ? game.releasedWorks[game.releasedWorks.length - 1]
       : null;
   const currentStepIndex = stageStepIndex(displaySession.stage);
   const showTitle = plan.title ?? `${plan.venueLevel} 级场地演出`;
@@ -223,22 +231,24 @@ export function LiveShowModal({
       milestoneMessage = "达成 4 级优秀演出里程碑，满足 5 级万人巡演前置条件！";
     }
 
-    const promotedAlbum =
+    const promotedWork =
       session.approach === "promoteAlbum" &&
       latestRecord &&
       latestRecord.rating !== "accident" &&
       latestRecord.rating !== "barelyCompleted" &&
-      nextState.releasedAlbums.length > 0
-        ? nextState.releasedAlbums[nextState.releasedAlbums.length - 1].title
+      nextState.releasedWorks.length > 0
+        ? nextState.releasedWorks[nextState.releasedWorks.length - 1].title
         : null;
 
-    onPlaySound(soundForRating(latestRecord?.rating ?? session.preliminaryRating));
+    onPlaySound(
+      soundForRating(latestRecord?.rating ?? session.preliminaryRating),
+    );
     setSettled({
       session,
       feedback,
       record: latestRecord,
       milestoneMessage,
-      royaltyExtendedAlbum: promotedAlbum,
+      royaltyExtendedWork: promotedWork,
     });
   }
 
@@ -342,9 +352,7 @@ export function LiveShowModal({
           />
           <div className="live-show__hero-overlay">
             <div className="live-show__hero-badges">
-              <StatusBadge tone="accent">
-                {plan.venueLevel} 级场地
-              </StatusBadge>
+              <StatusBadge tone="accent">{plan.venueLevel} 级场地</StatusBadge>
               <StatusBadge tone="neutral" showIcon={false}>
                 {plan.kind === "invited" ? "正式邀约" : "自主主办"}
               </StatusBadge>
@@ -390,10 +398,7 @@ export function LiveShowModal({
         </ol>
 
         {displaySession.stage === "approach" && (
-          <section
-            className="live-show__stage"
-            aria-label="选择登台策略"
-          >
+          <section className="live-show__stage" aria-label="选择登台策略">
             <header className="live-show__stage-head">
               <p className="live-show__kicker">STEP 1 · SETLIST STRATEGY</p>
               <h3>灯光渐暗，今晚打算怎样开场？</h3>
@@ -425,7 +430,7 @@ export function LiveShowModal({
               <button
                 type="button"
                 className="live-show__approach-card"
-                disabled={!latestAlbum}
+                disabled={!latestWork}
                 onClick={() => handleChooseApproach("promoteAlbum")}
               >
                 <div className="live-show__approach-top">
@@ -433,17 +438,17 @@ export function LiveShowModal({
                     <VinylRecordIcon size={22} weight="duotone" />
                   </span>
                   <StatusBadge
-                    tone={latestAlbum ? "info" : "neutral"}
+                    tone={latestWork ? "info" : "neutral"}
                     showIcon={false}
                   >
-                    {latestAlbum ? "专辑联动" : "需已发专辑"}
+                    {latestWork ? "作品联动" : "需已发作品"}
                   </StatusBadge>
                 </div>
-                <h4>强推新专曲目</h4>
+                <h4>强推新作曲目</h4>
                 <p>
-                  {latestAlbum
-                    ? `把《${latestAlbum.title}》核心曲目排进主场段，现场带火长尾收听。`
-                    : "需至少发行 1 张正式专辑后才可启用此策略。"}
+                  {latestWork
+                    ? `把《${latestWork.title}》排进主场段，现场带火长尾收听与版税。`
+                    : "需至少发行 1 首单曲或专辑后才可启用此策略。"}
                 </p>
                 <ul className="live-show__tradeoffs">
                   <li data-tone="warning">演出判定 -2</li>
@@ -476,10 +481,7 @@ export function LiveShowModal({
         )}
 
         {displaySession.stage === "moment" && (
-          <section
-            className="live-show__stage"
-            aria-label="处理现场突发瞬间"
-          >
+          <section className="live-show__stage" aria-label="处理现场突发瞬间">
             <div className="live-show__moment-spotlight">
               <p className="live-show__kicker">STEP 2 · LIVE MOMENT</p>
               <h3>{displaySession.momentTitle}</h3>
@@ -527,12 +529,12 @@ export function LiveShowModal({
                       )}
                       {option.belongingDelta > 0 && (
                         <span data-tone="positive">
-                          归属感 +{option.belongingDelta}
+                          全员羁绊 +{option.belongingDelta}
                         </span>
                       )}
                       {option.statusDelta < 0 && (
                         <span data-tone="danger">
-                          额外状态 {option.statusDelta} 级
+                          额外精力 -{Math.abs(option.statusDelta) * 6}
                         </span>
                       )}
                     </div>
@@ -545,10 +547,7 @@ export function LiveShowModal({
 
         {displaySession.stage === "encore" &&
           displaySession.preliminaryRating && (
-            <section
-              className="live-show__stage"
-              aria-label="Encore 返场抉择"
-            >
+            <section className="live-show__stage" aria-label="Encore 返场抉择">
               {displaySession.momentOutcomeText && (
                 <div className="live-show__recap">
                   <SparkleIcon size={18} weight="duotone" aria-hidden="true" />
@@ -569,7 +568,8 @@ export function LiveShowModal({
                     <StatusBadge
                       tone={ratingTone(displaySession.preliminaryRating)}
                     >
-                      差值 {formatSigned(displaySession.preliminaryDifference ?? 0)}
+                      差值{" "}
+                      {formatSigned(displaySession.preliminaryDifference ?? 0)}
                     </StatusBadge>
                   </div>
                 </div>
@@ -587,14 +587,18 @@ export function LiveShowModal({
                   </p>
                   <h3>台下灯海未散，全场齐喊“Encore!”</h3>
                   <p>
-                    现在体能已经消耗了一整晚。是见好就收保住当下评价，还是再多留一首歌赌一个传奇之夜？
+                    现在精力已经消耗了一整晚。是见好就收保住当下评价，还是再多留一首歌赌一个传奇之夜？
                   </p>
                 </header>
 
                 {encorePreview && (
                   <div className="live-show__encore-odds">
                     <span>
-                      <LightningIcon size={15} weight="fill" aria-hidden="true" />
+                      <LightningIcon
+                        size={15}
+                        weight="fill"
+                        aria-hidden="true"
+                      />
                       预计返场成功率{" "}
                       <strong className="bb-mono-number">
                         {encorePreview.percent}%
@@ -603,6 +607,11 @@ export function LiveShowModal({
                     {encorePreview.genreBonus > 0 && (
                       <StatusBadge tone="accent" showIcon={false}>
                         朋克风格 +{encorePreview.genreBonus}%
+                      </StatusBadge>
+                    )}
+                    {encorePreview.talentBonus > 0 && (
+                      <StatusBadge tone="info" showIcon={false}>
+                        队友天赋 +{encorePreview.talentBonus}%
                       </StatusBadge>
                     )}
                     {encorePreview.chemistryBonus > 0 && (
@@ -628,7 +637,7 @@ export function LiveShowModal({
                     <p>
                       按当前「
                       {performanceRatingLabel(displaySession.preliminaryRating)}
-                      」直接结算报酬与人气，不额外消耗全员体力。
+                      」直接结算报酬、口碑与人气，不额外消耗精力。
                     </p>
                   </button>
 
@@ -644,7 +653,7 @@ export function LiveShowModal({
                       </StatusBadge>
                     </div>
                     <p>
-                      全员状态额外 -1 级。成功可让演出评价跃升一档并获全员归属感 +2 与额外人气；失手则评价回落一档。
+                      全队额外消耗 10 精力。成功可让演出评价跃升一档并获全员羁绊 +3 与额外人气；失手则评价回落一档。
                     </p>
                   </button>
                 </div>
@@ -677,7 +686,9 @@ export function LiveShowModal({
                   </h3>
                   {displaySession.encoreAttempted && (
                     <StatusBadge
-                      tone={displaySession.encoreSucceeded ? "positive" : "warning"}
+                      tone={
+                        displaySession.encoreSucceeded ? "positive" : "warning"
+                      }
                     >
                       {displaySession.encoreSucceeded
                         ? "Encore 返场成功"
@@ -743,19 +754,36 @@ export function LiveShowModal({
               </dl>
             )}
 
-            {(settled.milestoneMessage || settled.royaltyExtendedAlbum) && (
+            {(settled.milestoneMessage ||
+              settled.royaltyExtendedWork ||
+              settled.feedback.droppedInspiration) && (
               <div className="live-show__callouts">
+                {settled.feedback.droppedInspiration && (
+                  <div className="live-show__callout" data-tone="accent">
+                    <LightbulbIcon size={16} weight="fill" aria-hidden="true" />
+                    <span>
+                      现场炸出
+                      {RARITY_LABELS[settled.feedback.droppedInspiration.rarity]}
+                      灵感：「{settled.feedback.droppedInspiration.name}」（
+                      {settled.feedback.droppedInspiration.moodTag}）
+                    </span>
+                  </div>
+                )}
                 {settled.milestoneMessage && (
                   <div className="live-show__callout" data-tone="accent">
                     <SparkleIcon size={16} weight="fill" aria-hidden="true" />
                     <span>{settled.milestoneMessage}</span>
                   </div>
                 )}
-                {settled.royaltyExtendedAlbum && (
+                {settled.royaltyExtendedWork && (
                   <div className="live-show__callout" data-tone="positive">
-                    <VinylRecordIcon size={16} weight="fill" aria-hidden="true" />
+                    <VinylRecordIcon
+                      size={16}
+                      weight="fill"
+                      aria-hidden="true"
+                    />
                     <span>
-                      现场力推生效：《{settled.royaltyExtendedAlbum}》长尾版税周期延长 3 个月
+                      现场力推生效：《{settled.royaltyExtendedWork}》长尾版税周期延长 3 个月
                     </span>
                   </div>
                 )}
@@ -776,7 +804,7 @@ export function LiveShowModal({
                 <header>
                   <span>
                     <GuitarIcon size={14} weight="duotone" aria-hidden="true" />
-                    本场数值与状态变化
+                    本场数值与精力变化
                   </span>
                   <span className="bb-mono-number">
                     <UsersThreeIcon size={13} aria-hidden="true" />

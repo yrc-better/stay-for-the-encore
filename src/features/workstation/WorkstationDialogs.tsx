@@ -5,6 +5,7 @@ import {
   ClockCountdownIcon,
   CurrencyCnyIcon,
   FloppyDiskIcon,
+  LightbulbIcon,
   LightningIcon,
   ListChecksIcon,
   PaperPlaneTiltIcon,
@@ -24,15 +25,15 @@ import {
 } from "react";
 import type { AudioSettings } from "../../audio/soundEngine";
 import { Button, Dialog, Feedback, StatusBadge } from "../../components";
+import { getBandRankByLevel } from "../../data/eras";
 import {
-  operatingCostForVenueLevel,
-  selectTeammates,
+  operatingCostForRankLevel,
   type ActionFeedback,
-  type ActionId,
+  type ActiveWork,
+  type BandRankLevel,
   type GameState,
-  type MemberStatKey,
   type MonthSummary,
-  type VenueLevel,
+  type TimelineEntry,
 } from "../../domain";
 import {
   createFeedbackSubmissionId,
@@ -45,15 +46,11 @@ import {
 } from "./feedback";
 import {
   ACTION_ICONS,
-  actionButtonLabel,
-  actionIsDisabled,
-  BAND_TRAINING_STATS,
   feedbackTone,
   formatCurrency,
-  MEMBER_STAT_LABELS,
-  PERSONAL_TRAINING_STATS,
   presentFeedbackEffects,
-  ROLE_LABELS,
+  RARITY_LABELS,
+  WORK_KIND_LABELS,
 } from "./workstationHelpers";
 
 export interface GameFeedbackDraft {
@@ -78,6 +75,20 @@ export const INITIAL_GAME_FEEDBACK_STATUS: GameFeedbackStatus = {
   formError: null,
 };
 
+const TIMELINE_TYPE_LABELS: Readonly<Record<TimelineEntry["type"], string>> = {
+  work: "作品",
+  performance: "演出",
+  milestone: "里程碑",
+  month: "月度",
+  event: "事件",
+  contract: "合约",
+  commercial: "商业",
+  equipment: "设备",
+  award: "大赏",
+  surprise: "机缘",
+  action: "行动",
+};
+
 export function HistoryDialog({
   game,
   onClose,
@@ -92,7 +103,7 @@ export function HistoryDialog({
       open
       onClose={onClose}
       title="乐队生涯履历"
-      description="从成立、行动、专辑到现场，已经发生的经历都会保存在这里。"
+      description="从成立、作品、限定机缘、演出现场到年度大赏，走过的每一步都记录在这里。"
       size="lg"
       footer={<Button onClick={onClose}>关闭履历</Button>}
     >
@@ -105,23 +116,7 @@ export function HistoryDialog({
               <div>
                 <span>第 {entry.month} 月</span>
                 <StatusBadge tone="neutral" showIcon={false}>
-                  {entry.type === "album"
-                    ? "专辑"
-                    : entry.type === "performance"
-                      ? "演出"
-                      : entry.type === "milestone"
-                        ? "里程碑"
-                        : entry.type === "month"
-                          ? "月度"
-                          : entry.type === "event"
-                            ? "事件"
-                            : entry.type === "contract"
-                              ? "合约"
-                              : entry.type === "commercial"
-                                ? "商业"
-                                : entry.type === "equipment"
-                                  ? "设备"
-                                  : "行动"}
+                  {TIMELINE_TYPE_LABELS[entry.type] ?? "行动"}
                 </StatusBadge>
               </div>
               <section>
@@ -202,12 +197,23 @@ export function ActionResultDialog({
           </div>
         </div>
 
+        {feedback.droppedInspiration && (
+          <div className="ws-feed-item__drop" data-rarity={feedback.droppedInspiration.rarity}>
+            <LightbulbIcon size={15} weight="fill" aria-hidden="true" />
+            <span>
+              收获{RARITY_LABELS[feedback.droppedInspiration.rarity]}灵感：「
+              {feedback.droppedInspiration.name}」·{" "}
+              {feedback.droppedInspiration.moodTag}
+            </span>
+          </div>
+        )}
+
         <section
           className="ws-action-result__changes"
           aria-labelledby={changesTitleId}
         >
           <div>
-            <h3 id={changesTitleId}>状态变化</h3>
+            <h3 id={changesTitleId}>数值变化</h3>
             <span>{presentedEffects.length} 项</span>
           </div>
           {presentedEffects.length > 0 ? (
@@ -248,12 +254,16 @@ export function MonthDynamicsDialog({
   lastMonthSummary: MonthSummary | null;
   onClose: () => void;
 }) {
+  const promotedRank = lastMonthSummary?.newRankLevel
+    ? getBandRankByLevel(lastMonthSummary.newRankLevel)
+    : null;
+
   return (
     <Dialog
       open
       onClose={onClose}
       title="本月动态"
-      description={`第 ${game.calendar.year} 年 ${game.calendar.month} 月，回看已经发生的行动与状态变化。`}
+      description={`第 ${game.calendar.year} 年 ${game.calendar.month} 月，回看已经发生的行动、限定机缘与灵感掉落。`}
       size="lg"
       footer={
         <Button variant="primary" onClick={onClose}>
@@ -279,7 +289,8 @@ export function MonthDynamicsDialog({
               lastMonthSummary.royaltyIncome > 0
                 ? `流媒体长尾版税 +${formatCurrency(lastMonthSummary.royaltyIncome)}，`
                 : null,
-              `扣除运营费（${lastMonthSummary.operatingTierLabel}）${formatCurrency(lastMonthSummary.operatingCost)}，月末余额 ${formatCurrency(lastMonthSummary.fundsAfterSettlement)}。`,
+              `扣除运营费（${lastMonthSummary.operatingTierLabel}）${formatCurrency(lastMonthSummary.operatingCost)}，月末余额 ${formatCurrency(lastMonthSummary.fundsAfterSettlement)}，精力恢复 +${lastMonthSummary.energyRecoveredBy}。`,
+              promotedRank ? `咖位晋升至 ${promotedRank.level}/6 ${promotedRank.title}！` : null,
               lastMonthSummary.eraTransitionTitle,
               lastMonthSummary.contractMessage,
               lastMonthSummary.newVenueLevel
@@ -312,146 +323,43 @@ export function MonthDynamicsDialog({
   );
 }
 
-export function TrainingDialog({
-  kind,
-  game,
-  selectedMemberId,
-  selectedStat,
-  onMemberChange,
-  onStatChange,
-  onClose,
-  onConfirm,
-  error,
-}: {
-  kind: "personal" | "band";
-  game: GameState;
-  selectedMemberId: string;
-  selectedStat: MemberStatKey;
-  onMemberChange: (memberId: string) => void;
-  onStatChange: (stat: MemberStatKey) => void;
-  onClose: () => void;
-  onConfirm: () => void;
-  error: string | null;
-}) {
-  const teammates = selectTeammates(game);
-  const statOptions =
-    kind === "personal" ? PERSONAL_TRAINING_STATS : BAND_TRAINING_STATS;
-  const actionId: ActionId =
-    kind === "personal" ? "personalTraining" : "bandTraining";
-  const confirmDisabled =
-    actionIsDisabled(actionId, game) ||
-    (kind === "band" && !selectedMemberId);
-  const confirmLabel = confirmDisabled
-    ? actionButtonLabel(actionId, game)
-    : "确认训练";
-
-  return (
-    <Dialog
-      open
-      onClose={onClose}
-      title={kind === "personal" ? "安排个人训练" : "安排成员训练"}
-      description={
-        kind === "personal"
-          ? "选择主角本月重点练习的一项能力。"
-          : "选择一名队友和一项需要补强的能力。"
-      }
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            取消
-          </Button>
-          <Button
-            variant="primary"
-            onClick={onConfirm}
-            disabled={confirmDisabled}
-          >
-            {confirmLabel}
-          </Button>
-        </>
-      }
-    >
-      <div className="ws-form">
-        {error && (
-          <Feedback
-            tone="danger"
-            role="alert"
-            title="训练未完成"
-            description={error}
-          />
-        )}
-        {kind === "band" && (
-          <label>
-            <span>训练成员</span>
-            <select
-              value={selectedMemberId}
-              onChange={(event) => onMemberChange(event.target.value)}
-            >
-              {teammates.map((member) => (
-                <option value={member.id} key={member.id}>
-                  {member.name}（{ROLE_LABELS[member.role]}）
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <fieldset>
-          <legend>训练属性</legend>
-          <div className="ws-choice-grid">
-            {statOptions.map((stat) => (
-              <label
-                className="ws-choice"
-                data-selected={selectedStat === stat}
-                key={stat}
-              >
-                <input
-                  type="radio"
-                  name="training-stat"
-                  value={stat}
-                  checked={selectedStat === stat}
-                  onChange={() => onStatChange(stat)}
-                />
-                <span>{MEMBER_STAT_LABELS[stat]}</span>
-                <small>固定提升 +2</small>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      </div>
-    </Dialog>
-  );
-}
-
 export function RulesDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog
       open
       onClose={onClose}
-      title="工作站规则"
-      description="这里列出每个月最常用的经营规则与快捷键。"
+      title="工作站规则（v3.0）"
+      description="快速查阅核心经营节奏与键盘快捷键。"
       size="lg"
       footer={<Button onClick={onClose}>知道了</Button>}
     >
       <div className="ws-rules-grid">
         <section>
           <LightningIcon size={22} weight="duotone" aria-hidden="true" />
-          <h3>每月三个行动点</h3>
-          <p>所有个人行动和乐队行动共享行动点，同一种行动当月只能安排一次。</p>
-        </section>
-        <section>
-          <CalendarBlankIcon size={22} weight="duotone" aria-hidden="true" />
-          <h3>月末自动结算</h3>
-          <p>队友状态自然恢复一级，扣除运营费，并处理沉寂、人气与危机期限。</p>
+          <h3>每月 3 AP · 6 核心 + 机缘卡</h3>
+          <p>
+            6 大固定行动每月各限一次，另有 0–2 张贴合时代的限定机缘卡；支持一键沿用上月常规安排。
+          </p>
         </section>
         <section>
           <VinylRecordIcon size={22} weight="duotone" aria-hidden="true" />
-          <h3>一张专辑一张专辑发行</h3>
-          <p>同一时间只能制作一张专辑，达到100%后需要另用一次行动正式发行。</p>
+          <h3>灵感拼歌 · 0 AP 开盲盒</h3>
+          <p>
+            单曲 2 步快测、专辑 4 步冲榜；指定主创队友触发天赋，完工后 0 AP 立刻发片看评分与热评墙。
+          </p>
+        </section>
+        <section>
+          <CalendarBlankIcon size={22} weight="duotone" aria-hidden="true" />
+          <h3>6 档咖位与四大音乐时代</h3>
+          <p>
+            每 5 年切换时代风口，每年 12 月结算年度金曲大赏；月末自动恢复精力并结算阶梯运营费与版税。
+          </p>
         </section>
         <section>
           <UsersThreeIcon size={22} weight="duotone" aria-hidden="true" />
-          <h3>阵容始终固定</h3>
+          <h3>快捷键与双模式演出</h3>
           <p>
-            五名成员不会被替换。按 1–5 切换页面，按 E 结束本月（余点为 0 时直接结算）。
+            演出支持「亲自盯场 (Encore)」与「一键速演」。按 1–5 切页，按 E 结束本月（AP 为 0 时直接结算）。
           </p>
         </section>
       </div>
@@ -461,16 +369,17 @@ export function RulesDialog({ onClose }: { onClose: () => void }) {
 
 export function EndMonthConfirmDialog({
   remainingActionPoints,
-  unlockedVenueLevel = 1,
+  rankLevel = 1,
   onClose,
   onConfirm,
 }: {
   remainingActionPoints: number;
-  unlockedVenueLevel?: VenueLevel;
+  rankLevel?: BandRankLevel;
   onClose: () => void;
   onConfirm: () => void;
 }) {
-  const operatingTier = operatingCostForVenueLevel(unlockedVenueLevel);
+  const operatingTier = operatingCostForRankLevel(rankLevel);
+  const expectedEnergyRecovery = 12 + remainingActionPoints * 8;
 
   return (
     <Dialog
@@ -495,7 +404,8 @@ export function EndMonthConfirmDialog({
           <span>
             <strong>剩余行动点</strong>
             <small>
-              {remainingActionPoints} 点，将在月末用于恢复主角状态
+              {remainingActionPoints} 点，月末预计恢复全队精力 +
+              {expectedEnergyRecovery}
             </small>
           </span>
         </div>
@@ -509,11 +419,47 @@ export function EndMonthConfirmDialog({
         <div>
           <ClockCountdownIcon size={20} weight="duotone" aria-hidden="true" />
           <span>
-            <strong>队友自然恢复</strong>
-            <small>四名队友状态自动恢复一级</small>
+            <strong>版税与心态结算</strong>
+            <small>自动入账在收作品版税，并在精力充足时修复疲惫心态</small>
           </span>
         </div>
       </div>
+    </Dialog>
+  );
+}
+
+export function AbandonWorkDialog({
+  work,
+  onClose,
+  onConfirm,
+}: {
+  work: ActiveWork;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  const kindLabel = WORK_KIND_LABELS[work.kind];
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`放弃当前${kindLabel}`}
+      description={`确认停止制作${kindLabel}《${work.workingTitle}》吗？已经投入的步数与灵感词条不会退还。`}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            继续制作
+          </Button>
+          <Button variant="danger" onClick={onConfirm}>
+            确认放弃
+          </Button>
+        </>
+      }
+    >
+      <p className="ws-dialog-warning">
+        放弃后可以立即重新立项新的单曲或专辑，但当前进度（{work.stepsCompleted}/
+        {work.totalSteps} 步）与已支付的棚时成本无法恢复。
+      </p>
     </Dialog>
   );
 }
@@ -680,7 +626,7 @@ export function SettingsDialog({
       open
       onClose={onClose}
       title="设置"
-      description="管理存档、乐队生涯和游戏反馈。"
+      description="管理音效、存档、乐队生涯和游戏反馈。"
       size="md"
       closeLabel="关闭设置"
     >
@@ -902,9 +848,7 @@ export function SettingsDialog({
           <Button
             className="ws-settings-item__action"
             size="sm"
-            icon={
-              <FloppyDiskIcon size={16} weight="bold" aria-hidden="true" />
-            }
+            icon={<FloppyDiskIcon size={16} weight="bold" aria-hidden="true" />}
             onClick={onSave}
           >
             手动保存
@@ -917,7 +861,7 @@ export function SettingsDialog({
           </span>
           <div className="ws-settings-item__copy">
             <h3>主动结束生涯</h3>
-            <p>根据真实专辑、演出、成员和资金生成最终总结。</p>
+            <p>根据真实作品、演出、成员羁绊与奖项生成最终生涯档案。</p>
           </div>
           {!confirmingEnd && (
             <Button
