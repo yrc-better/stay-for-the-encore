@@ -67,16 +67,10 @@ export const WORK_ROYALTY_CYCLE_MONTHS: Readonly<
   Record<"single" | "album", Readonly<Record<Genre, number>>>
 > = {
   single: {
-    pop: 6,
     indie: 9,
-    punk: 6,
-    metal: 6,
   },
   album: {
-    pop: 12,
     indie: 18,
-    punk: 12,
-    metal: 12,
   },
 };
 
@@ -109,65 +103,20 @@ export const STYLE_MODIFIERS: Readonly<
     }
   >
 > = {
-  pop: {
-    promotionPopularity: 2,
-    albumCreativity: 0,
-    albumMusicianship: 0,
-    performance: 0,
-    commercialPayoutMultiplier: 1.2,
-    commercialOfferChanceMultiplier: 1.15,
-    commercialAlbumGrossMultiplier: 1.15,
-    independentRoyaltyMultiplier: 1,
-    encoreBonusPercent: 0,
-    liveRngSpread: 7,
-    equipmentModifierMultiplier: 1,
-    inactivityDecayStartMonth: 3,
-    inactivityDecayIntervalMonths: 1,
-  },
   indie: {
     promotionPopularity: 0,
     albumCreativity: 5,
     albumMusicianship: 0,
     performance: 0,
     commercialPayoutMultiplier: 1,
-    commercialOfferChanceMultiplier: 0.75,
-    commercialAlbumGrossMultiplier: 1,
+    commercialOfferChanceMultiplier: 0.9,
+    commercialAlbumGrossMultiplier: 1.15,
     independentRoyaltyMultiplier: 1.18,
-    encoreBonusPercent: 0,
+    encoreBonusPercent: 4,
     liveRngSpread: 7,
     equipmentModifierMultiplier: 1,
     inactivityDecayStartMonth: 4,
     inactivityDecayIntervalMonths: 1,
-  },
-  punk: {
-    promotionPopularity: 0,
-    albumCreativity: 0,
-    albumMusicianship: 0,
-    performance: 5,
-    commercialPayoutMultiplier: 1,
-    commercialOfferChanceMultiplier: 1,
-    commercialAlbumGrossMultiplier: 1,
-    independentRoyaltyMultiplier: 1,
-    encoreBonusPercent: 10,
-    liveRngSpread: 9,
-    equipmentModifierMultiplier: 1,
-    inactivityDecayStartMonth: 4,
-    inactivityDecayIntervalMonths: 1,
-  },
-  metal: {
-    promotionPopularity: 0,
-    albumCreativity: 0,
-    albumMusicianship: 5,
-    performance: 2,
-    commercialPayoutMultiplier: 1,
-    commercialOfferChanceMultiplier: 1,
-    commercialAlbumGrossMultiplier: 1,
-    independentRoyaltyMultiplier: 1,
-    encoreBonusPercent: 0,
-    liveRngSpread: 7,
-    equipmentModifierMultiplier: 1.5,
-    inactivityDecayStartMonth: 4,
-    inactivityDecayIntervalMonths: 2,
   },
 };
 

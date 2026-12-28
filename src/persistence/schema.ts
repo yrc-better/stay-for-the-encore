@@ -25,6 +25,43 @@ const bandRankLevelSchema = z.union([
   z.literal(BAND_RANK_LEVELS[4]),
   z.literal(BAND_RANK_LEVELS[5]),
 ]);
+const LEGACY_GENRE_ALIASES = new Set([
+  "indie",
+  "pop",
+  "punk",
+  "metal",
+  "独立",
+  "独立摇滚",
+  "流行",
+  "朋克",
+  "金属",
+  "重金属",
+]);
+
+const LEGACY_COVER_PREFIX_RE =
+  /^(?:pop|punk|metal)-(stage-light|city-noise|night-route|vinyl-ring|tape-collage|monolith)$/iu;
+
+const genreSchema = z.preprocess((value) => {
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    if (LEGACY_GENRE_ALIASES.has(normalized)) {
+      return "indie";
+    }
+  }
+  return value;
+}, z.enum(GENRES));
+
+const coverIdSchema = z.preprocess((value) => {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    const match = LEGACY_COVER_PREFIX_RE.exec(trimmed);
+    if (match) {
+      return `indie-${match[1].toLowerCase()}`;
+    }
+  }
+  return value;
+}, nonEmptyString);
+
 const musicEraIdSchema = z.enum(MUSIC_ERA_IDS);
 const albumDirectionSchema = z.enum(ALBUM_DIRECTIONS);
 const workKindSchema = z.enum(WORK_KINDS);
@@ -267,7 +304,7 @@ const releasedWorkSchema = z
     id: nonEmptyString,
     kind: workKindSchema,
     title: nonEmptyString,
-    coverId: nonEmptyString,
+    coverId: coverIdSchema,
     direction: albumDirectionSchema,
     leadWriterMemberId: nonEmptyString,
     inspirationIds: z.array(nonEmptyString),
@@ -473,7 +510,7 @@ const gameStateObjectSchema = z
     band: z
       .object({
         name: nonEmptyString,
-        genre: z.enum(GENRES),
+        genre: genreSchema,
         creativity: boundedAttribute,
         musicianship: boundedAttribute,
         popularity: boundedAttribute,

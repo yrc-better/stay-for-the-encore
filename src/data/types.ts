@@ -1,4 +1,6 @@
-export type GenreId = "pop" | "indie" | "punk" | "metal";
+export type GenreId = "indie";
+
+export type AlbumDirection = "commercial" | "artistic" | "technical";
 
 export type RecruitableRole =
   | "leadGuitar"

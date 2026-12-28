@@ -9,7 +9,6 @@ import {
 function preparedForSeed(
   seed: number,
   overrides: {
-    genre?: "pop" | "indie" | "punk" | "metal";
     socialContacts?: number;
     rankLevel?: 1 | 2 | 3 | 4 | 5 | 6;
     eraId?: "indieLivehouse" | "shortVideoBoom" | "festivalRevival" | "aiAndLegacy";
@@ -20,7 +19,6 @@ function preparedForSeed(
   game.rng = { seed: spreadSeed, state: spreadSeed, draws: 0 };
   game.band.unlockedVenueLevel = 5;
   game.band.popularity = 100;
-  if (overrides.genre) game.band.genre = overrides.genre;
   if (overrides.socialContacts !== undefined) {
     game.band.socialContacts = overrides.socialContacts;
   }
@@ -77,53 +75,59 @@ describe("月初职业机会与限定机缘卡（v4）", () => {
     expect(second).toBe(first);
   });
 
-  it("人脉提升演出邀约与商业合作报酬，流行合作高20%，独立合作频次更低，金属设备修正×1.5", () => {
-    let popOffers = 0;
-    let indieOffers = 0;
-    let popPayoutSum = 0;
-    let punkPayoutSum = 0;
-    let punkOffers = 0;
+  it("人脉提升演出邀约与商业合作报酬，流量时代商业预算显著提升，设备按独立摇滚标准提供加成", () => {
+    let era1Offers = 0;
+    let era2Offers = 0;
+    let era1PayoutSum = 0;
+    let era2PayoutSum = 0;
     let highContactInvites = 0;
     let zeroContactInvites = 0;
+    let highContactPayoutSum = 0;
+    let highContactOffers = 0;
 
     for (let seed = 1; seed <= 120; seed += 1) {
-      const pop = preparedForSeed(seed, { genre: "pop", socialContacts: 0 });
-      const indie = preparedForSeed(seed, { genre: "indie", socialContacts: 0 });
-      const punk = preparedForSeed(seed, { genre: "punk", socialContacts: 0 });
+      const era1 = preparedForSeed(seed, {
+        eraId: "indieLivehouse",
+        socialContacts: 0,
+      });
+      const era2 = preparedForSeed(seed, {
+        eraId: "shortVideoBoom",
+        socialContacts: 0,
+      });
       const highContacts = preparedForSeed(seed, {
-        genre: "indie",
+        eraId: "indieLivehouse",
         socialContacts: 80,
       });
 
-      popOffers += pop.month.commercialOffers.length;
-      indieOffers += indie.month.commercialOffers.length;
-      punkOffers += punk.month.commercialOffers.length;
-      popPayoutSum += pop.month.commercialOffers.reduce((s, o) => s + o.payout, 0);
-      punkPayoutSum += punk.month.commercialOffers.reduce((s, o) => s + o.payout, 0);
+      era1Offers += era1.month.commercialOffers.length;
+      era2Offers += era2.month.commercialOffers.length;
+      era1PayoutSum += era1.month.commercialOffers.reduce(
+        (s, o) => s + o.payout,
+        0,
+      );
+      era2PayoutSum += era2.month.commercialOffers.reduce(
+        (s, o) => s + o.payout,
+        0,
+      );
+      highContactOffers += highContacts.month.commercialOffers.length;
+      highContactPayoutSum += highContacts.month.commercialOffers.reduce(
+        (s, o) => s + o.payout,
+        0,
+      );
       highContactInvites += highContacts.month.performanceInvitations.length;
-      zeroContactInvites += indie.month.performanceInvitations.length;
+      zeroContactInvites += era1.month.performanceInvitations.length;
     }
 
-    expect(popOffers).toBeGreaterThan(indieOffers);
-    expect(popPayoutSum / popOffers).toBeGreaterThan(
-      (punkPayoutSum / punkOffers) * 1.12,
+    expect(era2Offers).toBeGreaterThan(era1Offers);
+    expect(era2PayoutSum / era2Offers).toBeGreaterThan(
+      (era1PayoutSum / era1Offers) * 1.35,
+    );
+    expect(highContactPayoutSum / highContactOffers).toBeGreaterThan(
+      (era1PayoutSum / era1Offers) * 1.1,
     );
     expect(highContactInvites).toBeGreaterThan(zeroContactInvites);
 
-    // 金属设备修正倍率 ×1.5
-    const metal = createTestGame();
-    metal.band.genre = "metal";
-    metal.band.funds = 50_000;
-    const upgradedMetal = buyEquipment(metal, "guitar", "professional");
-    expect(upgradedMetal.ok).toBe(true);
-    if (upgradedMetal.ok) {
-      expect(equipmentModifier(upgradedMetal.state, "performanceCheckBonus")).toBe(
-        3,
-      );
-    }
-
     const indie = createTestGame();
-    indie.band.genre = "indie";
     indie.band.funds = 50_000;
     const upgradedIndie = buyEquipment(indie, "guitar", "professional");
     expect(upgradedIndie.ok).toBe(true);

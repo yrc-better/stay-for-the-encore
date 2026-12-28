@@ -17,7 +17,8 @@ import { MEMBER_TALENTS } from "./memberTalents";
 import { RELEASE_COMMENTS } from "./releaseComments";
 import { SURPRISE_ACTIONS } from "./surpriseActions";
 
-const VALID_GENRES = new Set(["pop", "indie", "punk", "metal"]);
+const VALID_GENRES = new Set(["indie"]);
+const VALID_DIRECTIONS = new Set(["commercial", "artistic", "technical"]);
 const VALID_ERAS = new Set<string>(MUSIC_ERA_IDS);
 const VALID_RARITIES = new Set(["common", "rare", "epic"]);
 const VALID_INSPIRATION_SOURCES = new Set([
@@ -67,7 +68,7 @@ describe("v3.0 内容数据层契约", () => {
     expect(new Set(ids).size).toBe(INSPIRATIONS.length);
 
     const seenRarities = new Set<string>();
-    const seenGenres = new Set<string>();
+    const seenDirections = new Set<string>();
     const seenEras = new Set<string>();
     const seenSources = new Set<string>();
 
@@ -87,10 +88,14 @@ describe("v3.0 内容数据层契约", () => {
         seenSources.add(source);
       }
 
-      expect(item.favoredGenres.length, item.id).toBeGreaterThan(0);
-      for (const genre of item.favoredGenres) {
-        expect(VALID_GENRES.has(genre), `${item.id}:${genre}`).toBe(true);
-        seenGenres.add(genre);
+      expect(item.favoredDirections.length, item.id).toBeGreaterThanOrEqual(1);
+      expect(item.favoredDirections.length, item.id).toBeLessThanOrEqual(2);
+      for (const direction of item.favoredDirections) {
+        expect(
+          VALID_DIRECTIONS.has(direction),
+          `${item.id}:${direction}`,
+        ).toBe(true);
+        seenDirections.add(direction);
       }
 
       expect(item.favoredEras.length, item.id).toBeGreaterThan(0);
@@ -116,7 +121,7 @@ describe("v3.0 内容数据层契约", () => {
     }
 
     expect(seenRarities).toEqual(VALID_RARITIES);
-    expect(seenGenres).toEqual(VALID_GENRES);
+    expect(seenDirections).toEqual(VALID_DIRECTIONS);
     expect(seenEras).toEqual(VALID_ERAS);
     expect(seenSources).toEqual(VALID_INSPIRATION_SOURCES);
   });
@@ -334,11 +339,8 @@ describe("v3.0 内容数据层契约", () => {
       expect(era.title.trim().length).toBeGreaterThan(0);
       expect(era.subtitle.trim().length).toBeGreaterThan(0);
       expect(era.trendSummary.trim().length).toBeGreaterThan(0);
-      expect(era.hotGenres.length).toBeGreaterThan(0);
+      expect(VALID_DIRECTIONS.has(era.hotDirection), era.id).toBe(true);
       expect(era.hotMoodTags.length).toBeGreaterThan(0);
-      for (const genre of era.hotGenres) {
-        expect(VALID_GENRES.has(genre), era.id).toBe(true);
-      }
       for (const multiplier of Object.values(era.marketMultipliers)) {
         expect(Number.isFinite(multiplier) && multiplier > 0, era.id).toBe(true);
       }
@@ -407,7 +409,7 @@ describe("v3.0 内容数据层契约", () => {
 
   it("完整校验 24 个时代人间真实事件结构与目录合入契约", () => {
     expect(ERA_REALISM_EVENTS).toHaveLength(24);
-    expect(EVENTS.length).toBeGreaterThanOrEqual(98);
+    expect(EVENTS.length).toBeGreaterThanOrEqual(92);
 
     const eventIdSet = new Set(EVENTS.map((event) => event.id));
     const eraEventIds = ERA_REALISM_EVENTS.map((event) => event.id);

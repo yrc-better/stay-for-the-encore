@@ -43,41 +43,7 @@ body {
     );
 }
 
-/* Progressive ambient glow alignment when an inner view sets [data-genre] */
-body:has([data-genre="pop"]) {
-  --bb-tungsten-glow: radial-gradient(
-    ellipse 64% 44% at 48% -8%,
-    rgb(232 86 156 / 18%),
-    transparent 66%
-  );
-}
-
-body:has([data-genre="indie"]) {
-  --bb-tungsten-glow: radial-gradient(
-    ellipse 68% 45% at 50% -6%,
-    rgb(88 181 168 / 14%),
-    rgb(224 142 69 / 7%) 42%,
-    transparent 72%
-  );
-}
-
-body:has([data-genre="punk"]) {
-  --bb-tungsten-glow: radial-gradient(
-    ellipse 62% 40% at 50% -8%,
-    rgb(232 197 54 / 15%),
-    transparent 65%
-  );
-}
-
-body:has([data-genre="metal"]) {
-  --bb-tungsten-glow: radial-gradient(
-    ellipse 64% 42% at 50% -8%,
-    rgb(196 81 78 / 17%),
-    transparent 68%
-  );
-}
-
-/* Overhead warm tungsten bloom (replaces legacy cold diagonal hatch) */
+/* Overhead warm tungsten amber & sea-salt teal rehearsal bloom */
 body::before {
   position: fixed;
   inset: 0;
@@ -87,7 +53,7 @@ body::before {
   background:
     radial-gradient(
       ellipse 56% 36% at 50% -10%,
-      rgb(255 204 142 / 11%),
+      rgb(224 142 69 / 13%),
       transparent 72%
     ),
     radial-gradient(

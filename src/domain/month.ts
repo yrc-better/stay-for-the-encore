@@ -86,9 +86,9 @@ function settleFinancialCrisis(state: GameState): void {
 function settleMonthlyRoyalties(state: GameState): number {
   const era = getMusicEraById(state.band.currentEraId);
   const contractShare = state.activeContract?.revenueShare ?? 1;
-  const indieIndependentMultiplier =
-    state.band.genre === "indie" && state.activeContract === null
-      ? STYLE_MODIFIERS.indie.independentRoyaltyMultiplier
+  const independentRoyaltyMultiplier =
+    state.activeContract === null
+      ? STYLE_MODIFIERS[state.band.genre].independentRoyaltyMultiplier
       : 1;
 
   let totalIncome = 0;
@@ -110,7 +110,7 @@ function settleMonthlyRoyalties(state: GameState): number {
       directionMultiplier *
       era.marketMultipliers.streamingRoyalty *
       contractShare *
-      indieIndependentMultiplier;
+      independentRoyaltyMultiplier;
     const payout =
       work.grossRevenue > 0 ? Math.max(80, Math.round(rawPayout)) : 0;
     work.totalRoyalties += payout;

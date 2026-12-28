@@ -1,5 +1,6 @@
 .superpowers/
 .worktrees/
+output/
 node_modules
 dist
 coverage

@@ -23,12 +23,7 @@ const REQUIRED_POOLS: readonly EventPool[] = [
   "genre",
 ];
 
-const REQUIRED_GENRES: readonly GenreId[] = [
-  "pop",
-  "indie",
-  "punk",
-  "metal",
-];
+const REQUIRED_GENRES: readonly GenreId[] = ["indie"];
 
 const REQUIRED_EVENT_CHAINS = [
   "creative-disagreement-repair",
@@ -172,7 +167,7 @@ describe("事件目录契约", () => {
     }
   });
 
-  it("每种风格至少有两条专属事件", () => {
+  it("独立摇滚风格拥有至少两条专属事件且不含已移除曲风", () => {
     for (const genre of REQUIRED_GENRES) {
       const genreEvents = EVENT_CATALOG.filter(
         (event) =>
@@ -182,6 +177,12 @@ describe("事件目录契约", () => {
       );
 
       expect(genreEvents.length).toBeGreaterThanOrEqual(2);
+    }
+
+    for (const event of EVENT_CATALOG) {
+      for (const genre of event.genres ?? []) {
+        expect(genre, event.id).toBe("indie");
+      }
     }
   });
 

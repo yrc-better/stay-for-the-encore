@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { selectBandAttributes } from "./selectors";
-import { simulateCareer } from "./simulation";
-import { GENRES, type GameState, type Genre } from "./types";
+import {
+  SIMULATION_PLAYSTYLES,
+  simulateCareer,
+  type SimulationPlaystyle,
+} from "./simulation";
+import type { GameState } from "./types";
 
 const LONG_RUN_SEEDS = [
   1, 7, 19, 42, 87, 123, 512, 2_027, 65_537, 999_983, -17, 0xffff_ffff,
@@ -89,23 +93,27 @@ describe("确定性长局模拟（v4：双轨作品 / 6 档咖位 / 4 时代 / �
     expect(results.some((result) => result.performances > 0)).toBe(true);
   }, 60_000);
 
-  it.each(GENRES)("让 %s 风格安全走到 240 个月生涯结局", (genre: Genre) => {
-    const seed = GENRES.indexOf(genre) + 10_000;
-    const result = simulateCareer(seed, 240, { genre });
+  it.each(SIMULATION_PLAYSTYLES)(
+    "让独立摇滚 %s 路线安全走到 240 个月生涯结局",
+    (playstyle: SimulationPlaystyle) => {
+      const seed = SIMULATION_PLAYSTYLES.indexOf(playstyle) + 10_000;
+      const result = simulateCareer(seed, 240, { playstyle });
 
-    expect(result.state.band.genre).toBe(genre);
-    expect(result.months).toBe(240);
-    expect(result.state.status).toBe("ended");
-    expect(result.endingReason).toBe("twentiethAnniversary");
-    expect(result.firstSingleMonth).toBeLessThanOrEqual(6);
-    expectAllNumbersFinite(result.state);
-    expectAttributesInBounds(result.state);
-  });
+      expect(result.state.band.genre).toBe("indie");
+      expect(result.months).toBe(240);
+      expect(result.state.status).toBe("ended");
+      expect(result.endingReason).toBe("twentiethAnniversary");
+      expect(result.firstSingleMonth).toBeLessThanOrEqual(6);
+      expectAllNumbersFinite(result.state);
+      expectAttributesInBounds(result.state);
+    },
+  );
 
-  it("40 个随机种子（每风格 10 局 × 240 个月）无死锁、无越界、首单快速上线、6 档成长合理且结局多样", () => {
-    const allResults = GENRES.flatMap((genre) =>
+  it("40 个随机种子（独立摇滚 4 种玩法路线各 10 局 × 240 个月）无死锁、无越界、首单快速上线、6 档成长合理且结局多样", () => {
+    const allResults = SIMULATION_PLAYSTYLES.flatMap((playstyle) =>
       FORTY_BALANCE_SEEDS_PER_GENRE.map((seed) => {
-        const result = simulateCareer(seed, 240, { genre });
+        const result = simulateCareer(seed, 240, { playstyle });
+        expect(result.state.band.genre).toBe("indie");
         expect(result.state.status).toBe("ended");
         expect(result.state.endingSummary).not.toBeNull();
         expect(result.months).toBeGreaterThan(0);
@@ -113,40 +121,38 @@ describe("确定性长局模拟（v4：双轨作品 / 6 档咖位 / 4 时代 / �
         expect(result.firstSingleMonth!).toBeLessThanOrEqual(6);
         expectAllNumbersFinite(result.state);
         expectAttributesInBounds(result.state);
-        return { genre, seed, result };
+        return { playstyle, seed, result };
       }),
     );
 
     expect(allResults).toHaveLength(40);
 
-    for (const genre of GENRES) {
-      const genreRuns = allResults.filter((entry) => entry.genre === genre);
-      const survived = genreRuns.filter(
+    for (const playstyle of SIMULATION_PLAYSTYLES) {
+      const runs = allResults.filter((entry) => entry.playstyle === playstyle);
+      const survived = runs.filter(
         (entry) => entry.result.endingReason === "twentiethAnniversary",
       );
-      expect(survived.length, `${genre} survival`).toBeGreaterThanOrEqual(8);
+      expect(survived.length, `${playstyle} survival`).toBeGreaterThanOrEqual(8);
 
       const avgWorks =
-        genreRuns.reduce((sum, entry) => sum + entry.result.works, 0) /
-        genreRuns.length;
+        runs.reduce((sum, entry) => sum + entry.result.works, 0) / runs.length;
       const avgAlbums =
-        genreRuns.reduce((sum, entry) => sum + entry.result.albums, 0) /
-        genreRuns.length;
+        runs.reduce((sum, entry) => sum + entry.result.albums, 0) / runs.length;
       const avgShows =
-        genreRuns.reduce((sum, entry) => sum + entry.result.performances, 0) /
-        genreRuns.length;
+        runs.reduce((sum, entry) => sum + entry.result.performances, 0) /
+        runs.length;
       const avgRank =
-        genreRuns.reduce((sum, entry) => sum + entry.result.highestRank, 0) /
-        genreRuns.length;
+        runs.reduce((sum, entry) => sum + entry.result.highestRank, 0) /
+        runs.length;
       const avgAwards =
-        genreRuns.reduce((sum, entry) => sum + entry.result.awardsWon, 0) /
-        genreRuns.length;
+        runs.reduce((sum, entry) => sum + entry.result.awardsWon, 0) /
+        runs.length;
 
-      expect(avgWorks, `${genre} avgWorks`).toBeGreaterThanOrEqual(10);
-      expect(avgAlbums, `${genre} avgAlbums`).toBeGreaterThanOrEqual(4);
-      expect(avgShows, `${genre} avgShows`).toBeGreaterThanOrEqual(20);
-      expect(avgRank, `${genre} avgRank`).toBeGreaterThanOrEqual(4.5);
-      expect(avgAwards, `${genre} avgAwards`).toBeGreaterThanOrEqual(1);
+      expect(avgWorks, `${playstyle} avgWorks`).toBeGreaterThanOrEqual(10);
+      expect(avgAlbums, `${playstyle} avgAlbums`).toBeGreaterThanOrEqual(4);
+      expect(avgShows, `${playstyle} avgShows`).toBeGreaterThanOrEqual(20);
+      expect(avgRank, `${playstyle} avgRank`).toBeGreaterThanOrEqual(4.5);
+      expect(avgAwards, `${playstyle} avgAwards`).toBeGreaterThanOrEqual(1);
     }
 
     const endingTitles = new Set(

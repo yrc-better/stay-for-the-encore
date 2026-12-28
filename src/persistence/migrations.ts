@@ -29,7 +29,40 @@ const VALID_ROLES = new Set<MemberRole>([
   "drums",
   "keyboard",
 ]);
-const VALID_GENRES = new Set<Genre>(["pop", "indie", "punk", "metal"]);
+const LEGACY_GENRE_ALIASES = new Set([
+  "indie",
+  "pop",
+  "punk",
+  "metal",
+  "独立",
+  "独立摇滚",
+  "流行",
+  "朋克",
+  "金属",
+  "重金属",
+]);
+
+const LEGACY_COVER_PREFIX_RE =
+  /^(?:pop|punk|metal)-(stage-light|city-noise|night-route|vinyl-ring|tape-collage|monolith)$/iu;
+
+export function normalizeLegacyGenre(value: unknown): Genre {
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    if (LEGACY_GENRE_ALIASES.has(normalized)) {
+      return "indie";
+    }
+  }
+  return "indie";
+}
+
+export function normalizeLegacyCoverId(coverId: string): string {
+  const trimmed = coverId.trim();
+  const match = LEGACY_COVER_PREFIX_RE.exec(trimmed);
+  if (match) {
+    return `indie-${match[1].toLowerCase()}`;
+  }
+  return trimmed;
+}
 
 function isRecord(value: unknown): value is UnknownRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -93,17 +126,8 @@ function legacyMonthIndex(value: unknown): number {
   return Math.round(clamp((year - 2027) * 12 + month - 5, 0, 240));
 }
 
-function routeToGenre(route: string): Genre {
-  switch (route) {
-    case "technician":
-      return "metal";
-    case "performer":
-      return "pop";
-    case "rebel":
-      return "punk";
-    default:
-      return "indie";
-  }
+function routeToGenre(_route: string): Genre {
+  return "indie";
 }
 
 function oldMemberStatus(
@@ -675,10 +699,7 @@ export function migrateV3State(input: unknown): MigrationCandidate | null {
   );
   const currentMonth = Math.min(240, completedMonths + 1);
   const currentEraId = getMusicEraForMonth(currentMonth).id;
-  const genre: Genre =
-    typeof band.genre === "string" && VALID_GENRES.has(band.genre as Genre)
-      ? (band.genre as Genre)
-      : "indie";
+  const genre: Genre = normalizeLegacyGenre(band.genre);
 
   // Extract v3 member stats to derive high-leverage CoreBandStats
   const profValues: number[] = [];
@@ -782,7 +803,9 @@ export function migrateV3State(input: unknown): MigrationCandidate | null {
       id: nonEmptyString(entry.id, `migrated-work-${index + 1}`),
       kind: "album" as const,
       title: nonEmptyString(entry.title, `早期专辑 ${index + 1}`),
-      coverId: nonEmptyString(entry.coverId, "indie-stage-light"),
+      coverId: normalizeLegacyCoverId(
+        nonEmptyString(entry.coverId, "indie-stage-light"),
+      ),
       direction:
         entry.direction === "commercial" ||
         entry.direction === "artistic" ||
@@ -995,6 +1018,7 @@ export function migrateV3State(input: unknown): MigrationCandidate | null {
       endingSummary: migratedEndingSummary,
       band: {
         ...restBand,
+        genre,
         creativity,
         musicianship,
         popularity,

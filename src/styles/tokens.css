@@ -9,27 +9,35 @@
   --bb-font-mono: "JetBrains Mono", "SFMono-Regular", "Cascadia Code",
     "Roboto Mono", Consolas, monospace;
 
-  /* Warm tungsten rehearsal-room palette aligned with public/og.png */
+  /* Unified Indie Rock palette: warm-dark rehearsal room + sea-salt teal + tungsten amber */
   --bb-color-canvas: #0e0b0a;
   --bb-color-canvas-raised: #130f0d;
   --bb-color-surface: #171311;
   --bb-color-surface-raised: #211b18;
   --bb-color-surface-inset: #110e0d;
   --bb-color-surface-hover: #29211d;
-  --bb-color-border: #3a302a;
-  --bb-color-border-strong: #55473e;
+  --bb-color-border: #363c37;
+  --bb-color-border-strong: #4e5952;
   --bb-color-text: #f3ece2;
   --bb-color-text-muted: #b9aea0;
   --bb-color-text-subtle: #948779;
   --bb-color-text-disabled: #6b5f55;
 
-  /* Default warm tungsten amber accent (home & neutral states) */
-  --bb-color-accent: #e08e45;
-  --bb-color-accent-hover: #f0a45e;
-  --bb-color-accent-contrast: #1b1008;
-  --bb-color-accent-soft: rgb(224 142 69 / 15%);
-  --bb-color-accent-border: rgb(224 142 69 / 46%);
-  --bb-color-accent-glow: rgb(224 142 69 / 24%);
+  /* Core Indie Rock sea-salt teal primary accent */
+  --bb-color-accent: #58b5a8;
+  --bb-color-accent-hover: #74c9bd;
+  --bb-color-accent-contrast: #081715;
+  --bb-color-accent-soft: rgb(88 181 168 / 15%);
+  --bb-color-accent-border: rgb(88 181 168 / 46%);
+  --bb-color-accent-glow: rgb(88 181 168 / 24%);
+
+  /* Companion warm tungsten amber accent */
+  --bb-color-amber: #e08e45;
+  --bb-color-amber-hover: #f0a45e;
+  --bb-color-amber-contrast: #1b1008;
+  --bb-color-amber-soft: rgb(224 142 69 / 15%);
+  --bb-color-amber-border: rgb(224 142 69 / 46%);
+  --bb-color-amber-glow: rgb(224 142 69 / 24%);
 
   --bb-color-positive: #6ebf8b;
   --bb-color-positive-soft: rgb(110 191 139 / 14%);
@@ -53,28 +61,33 @@
   --bb-space-8: 2rem;
   --bb-space-10: 2.5rem;
 
-  --bb-radius-control: 0.45rem;
-  --bb-radius-panel: 0.55rem;
+  --bb-radius-control: 0.375rem;
+  --bb-radius-panel: 0.45rem;
   --bb-radius-pill: 999px;
 
-  /* Analog film grain, tungsten ambient light & backstage surface tokens */
-  --bb-noise-opacity: 0.055;
+  /* Analog film grain, sea-salt teal + tungsten amber ambient light & tactile zine framing */
+  --bb-noise-opacity: 0.068;
   --bb-surface-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
   --bb-tungsten-glow: radial-gradient(
-    ellipse 66% 42% at 50% -6%,
-    rgb(224 142 69 / 19%),
-    transparent 68%
+    ellipse 68% 45% at 50% -6%,
+    rgb(88 181 168 / 15%),
+    rgb(224 142 69 / 11%) 44%,
+    transparent 72%
   );
   --bb-panel-border-style: solid;
-  --bb-panel-header-border-style: solid;
+  --bb-panel-header-border-style: dashed;
   --bb-panel-sheen: linear-gradient(
     180deg,
-    rgb(255 243 226 / 4.5%),
-    transparent 3.8rem
+    rgb(244 233 216 / 4.5%),
+    transparent 4rem
   );
-  --bb-panel-accent-stripe: var(--bb-color-accent);
-  --bb-panel-ring: 0 0 0 0 transparent;
-  --bb-panel-tape-bg: rgb(224 142 69 / 22%);
+  --bb-panel-accent-stripe: linear-gradient(
+    180deg,
+    var(--bb-color-accent),
+    var(--bb-color-amber)
+  );
+  --bb-panel-ring: inset 0 0 0 1px rgb(243 236 226 / 4%);
+  --bb-panel-tape-bg: rgb(224 142 69 / 24%);
   --bb-led-segment: 6px;
   --bb-led-gap: 2px;
 
@@ -92,127 +105,4 @@
   --bb-z-overlay: 100;
   --bb-z-dialog: 110;
   --bb-z-toast: 120;
-}
-
-/* Pop: glossy magenta neon & soft editorial magazine curves */
-[data-genre="pop"] {
-  --bb-color-accent: #e8569c;
-  --bb-color-accent-hover: #f574b2;
-  --bb-color-accent-contrast: #1d0813;
-  --bb-color-accent-soft: rgb(232 86 156 / 16%);
-  --bb-color-accent-border: rgb(232 86 156 / 48%);
-  --bb-color-accent-glow: rgb(232 86 156 / 28%);
-
-  --bb-color-border: #432e39;
-  --bb-color-border-strong: #634354;
-  --bb-radius-panel: 0.75rem;
-  --bb-radius-control: 0.6rem;
-  --bb-noise-opacity: 0.04;
-  --bb-tungsten-glow: radial-gradient(
-    ellipse 64% 44% at 48% -8%,
-    rgb(232 86 156 / 20%),
-    transparent 66%
-  );
-  --bb-panel-sheen: linear-gradient(
-    155deg,
-    rgb(232 86 156 / 10%),
-    rgb(255 244 250 / 3.5%) 34%,
-    transparent 64%
-  );
-  --bb-panel-ring: 0 0 26px rgb(232 86 156 / 10%);
-  --bb-panel-tape-bg: rgb(232 86 156 / 24%);
-}
-
-/* Indie: sea-salt teal, analog film vignette & tactile journal framing */
-[data-genre="indie"] {
-  --bb-color-accent: #58b5a8;
-  --bb-color-accent-hover: #74c9bd;
-  --bb-color-accent-contrast: #081715;
-  --bb-color-accent-soft: rgb(88 181 168 / 15%);
-  --bb-color-accent-border: rgb(88 181 168 / 46%);
-  --bb-color-accent-glow: rgb(88 181 168 / 24%);
-
-  --bb-color-border: #363c37;
-  --bb-color-border-strong: #4e5952;
-  --bb-radius-panel: 0.45rem;
-  --bb-radius-control: 0.375rem;
-  --bb-noise-opacity: 0.075;
-  --bb-panel-header-border-style: dashed;
-  --bb-tungsten-glow: radial-gradient(
-    ellipse 68% 45% at 50% -6%,
-    rgb(88 181 168 / 15%),
-    rgb(224 142 69 / 8%) 42%,
-    transparent 72%
-  );
-  --bb-panel-sheen: linear-gradient(
-    180deg,
-    rgb(244 233 216 / 4.5%),
-    transparent 4rem
-  );
-  --bb-panel-ring: inset 0 0 0 1px rgb(243 236 226 / 4%);
-  --bb-panel-tape-bg: rgb(226 196 140 / 24%);
-}
-
-/* Punk: gaffer-tape yellow, hard-cut edges & diagonal hazard cues */
-[data-genre="punk"] {
-  --bb-color-accent: #e8c536;
-  --bb-color-accent-hover: #f5d858;
-  --bb-color-accent-contrast: #191504;
-  --bb-color-accent-soft: rgb(232 197 54 / 16%);
-  --bb-color-accent-border: rgb(232 197 54 / 52%);
-  --bb-color-accent-glow: rgb(232 197 54 / 26%);
-
-  --bb-color-border: #4f4734;
-  --bb-color-border-strong: #7b6d4c;
-  --bb-radius-panel: 0.15rem;
-  --bb-radius-control: 0.125rem;
-  --bb-noise-opacity: 0.085;
-  --bb-tungsten-glow: radial-gradient(
-    ellipse 62% 40% at 50% -8%,
-    rgb(232 197 54 / 17%),
-    transparent 65%
-  );
-  --bb-panel-sheen: linear-gradient(
-    180deg,
-    rgb(232 197 54 / 6.5%),
-    transparent 2.6rem
-  );
-  --bb-panel-accent-stripe: repeating-linear-gradient(
-    -45deg,
-    var(--bb-color-accent) 0 5px,
-    #1b160a 5px 10px
-  );
-  --bb-panel-ring: 2px 2px 0 rgb(232 197 54 / 14%);
-  --bb-panel-tape-bg: rgb(232 197 54 / 30%);
-}
-
-/* Metal: dark copper crimson, forged steel borders & etched double-line bevel */
-[data-genre="metal"] {
-  --bb-color-accent: #c4514e;
-  --bb-color-accent-hover: #db6966;
-  --bb-color-accent-contrast: #1b0a0a;
-  --bb-color-accent-soft: rgb(196 81 78 / 16%);
-  --bb-color-accent-border: rgb(196 81 78 / 50%);
-  --bb-color-accent-glow: rgb(196 81 78 / 26%);
-
-  --bb-color-border: #4a5159;
-  --bb-color-border-strong: #6b747f;
-  --bb-radius-panel: 0.2rem;
-  --bb-radius-control: 0.175rem;
-  --bb-noise-opacity: 0.06;
-  --bb-tungsten-glow: radial-gradient(
-    ellipse 64% 42% at 50% -8%,
-    rgb(196 81 78 / 19%),
-    transparent 68%
-  );
-  --bb-panel-sheen: linear-gradient(
-    180deg,
-    rgb(186 198 212 / 6%),
-    transparent 3.4rem
-  );
-  --bb-shadow-inset:
-    inset 0 0 0 1px rgb(166 178 192 / 14%),
-    inset 0 1px 0 rgb(225 232 240 / 10%);
-  --bb-panel-ring: 0 0 0 1px rgb(94 102 112 / 24%);
-  --bb-panel-tape-bg: rgb(196 81 78 / 24%);
 }

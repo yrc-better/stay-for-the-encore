@@ -183,7 +183,6 @@ describe("一键速演与 3 步互动 Encore 演出状态机（v4）", () => {
 
     for (let seed = 1; seed <= 80 && (!sawSuccess || !sawFailure); seed += 1) {
       const game = createBandWithWork(seed);
-      game.band.genre = "punk";
       game.band.unlockedVenueLevel = 2;
       const started = startPerformanceSession(
         game,

@@ -266,12 +266,11 @@ export const LIVE_SHOW_MOMENTS: readonly LiveShowMomentContent[] = [
     text: "噪点炸开的瞬间前排掀起剧烈 Pogo，一只舞台返听被冲撞推歪了半米，现场几乎失控。",
     minVenueLevel: 1,
     maxVenueLevel: 4,
-    genres: ["punk", "metal"],
     options: [
       {
         id: "step-on-monitor",
         label: "顺势踩上倾斜音箱把躁动推向沸点",
-        hint: "舞台力检定（偏难）：把混乱变成朋克与金属的狂欢图腾，人气收益极高。",
+        hint: "舞台力检定（偏难）：把混乱变成地下现场的狂欢图腾，人气收益极高。",
         checkStat: "stagecraft",
         difficultyDelta: 6,
         statusDelta: -1,
@@ -296,7 +295,6 @@ export const LIVE_SHOW_MOMENTS: readonly LiveShowMomentContent[] = [
     text: "熟悉的前奏刚落，台下像是约好了似的接连亮起上百束白光，整座场馆开始轻轻摇晃。",
     minVenueLevel: 2,
     maxVenueLevel: 5,
-    genres: ["pop", "indie"],
     options: [
       {
         id: "lights-out-acapella",
@@ -326,7 +324,7 @@ export const LIVE_SHOW_MOMENTS: readonly LiveShowMomentContent[] = [
     text: "演到整场最克制的一段清音分解和弦时，连吧台倒酒的声音都停了下来，空气紧绷而透亮。",
     minVenueLevel: 1,
     maxVenueLevel: 4,
-    genres: ["indie", "pop"],
+    genres: ["indie"],
     options: [
       {
         id: "breathe-together-rubato",
@@ -356,12 +354,11 @@ export const LIVE_SHOW_MOMENTS: readonly LiveShowMomentContent[] = [
     text: "鼓手和主音在肾上腺素里互相较劲，速度比排练快了整整十拍，快要脱轨却燃得不可思议。",
     minVenueLevel: 2,
     maxVenueLevel: 5,
-    genres: ["metal", "punk"],
     options: [
       {
         id: "match-full-throttle",
-        label: "全员咬死极限速度把双踩与速弹顶满",
-        hint: "演奏力检定（较难）：额外耗费体力，但成功将带来毁灭级现场口碑。",
+        label: "全员咬死极限速度把强音与飙琴顶满",
+        hint: "演奏力检定（较难）：额外耗费体力，但成功将带来炸裂级现场口碑。",
         checkStat: "musicianship",
         difficultyDelta: 7,
         statusDelta: -1,

@@ -207,4 +207,68 @@ describe("双轨作品、灵感池与发行开盲盒引擎（works.ts）", () =>
     expect(commentTierForScore(5.5)).toBe("mixed");
     expect(commentTierForScore(5.4)).toBe("flop");
   });
+
+  it("创作方向匹配时代热门方向与情绪关键词时显著提升评分与热度表现", () => {
+    // Era 1 (indieLivehouse): hotDirection = "artistic", hotMoodTags 包含 "毕业以后" / "早八"
+    const aligned = createTestGame();
+    aligned.band.creativity = 70;
+    aligned.band.musicianship = 70;
+    aligned.band.popularity = 35;
+    aligned.band.reputation = 40;
+    const artisticHotInsp = INSPIRATIONS.find(
+      (item) =>
+        item.rarity === "rare" &&
+        item.favoredDirections.includes("artistic") &&
+        item.moodTag === "夜归",
+    )!;
+    const offMoodCommercialInsp = INSPIRATIONS.find(
+      (item) =>
+        item.rarity === "rare" &&
+        item.favoredDirections.includes("commercial") &&
+        !item.favoredDirections.includes("artistic") &&
+        item.moodTag === "憋屈",
+    )!;
+
+    aligned.activeWork = {
+      id: "work-aligned",
+      kind: "single",
+      workingTitle: "顺风之作",
+      direction: "artistic",
+      leadWriterMemberId: aligned.members[0].id,
+      inspirationIds: [artisticHotInsp.id],
+      inspirationNames: [artisticHotInsp.name],
+      featuredSingleIds: [],
+      stepsCompleted: 2,
+      totalSteps: 2,
+      eventQualityDelta: 0,
+      startedInMonth: 1,
+    };
+
+    const misaligned = structuredClone(aligned);
+    misaligned.activeWork = {
+      ...aligned.activeWork,
+      id: "work-misaligned",
+      direction: "technical",
+      inspirationIds: [offMoodCommercialInsp.id],
+      inspirationNames: [offMoodCommercialInsp.name],
+    };
+
+    const alignedRes = releaseWork(aligned, {
+      title: "顺风之作",
+      coverId: "indie-night-route",
+    });
+    const misalignedRes = releaseWork(misaligned, {
+      title: "逆风之作",
+      coverId: "indie-night-route",
+    });
+
+    expect(alignedRes.ok).toBe(true);
+    expect(misalignedRes.ok).toBe(true);
+    if (!alignedRes.ok || !misalignedRes.ok) return;
+
+    expect(alignedRes.work.criticScore).toBeGreaterThan(
+      misalignedRes.work.criticScore,
+    );
+    expect(alignedRes.work.streams).toBeGreaterThan(misalignedRes.work.streams);
+  });
 });
