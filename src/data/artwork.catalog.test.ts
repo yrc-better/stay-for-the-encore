@@ -3,7 +3,9 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   ALBUM_COVERS,
+  ANNUAL_AWARDS_ARTWORK,
   ENDING_ARTWORK,
+  ERA_ARTWORK,
   EVENT_POOL_ARTWORK,
   GENRE_ARTWORK,
   LEGACY_PORTRAITS,
@@ -12,11 +14,13 @@ import {
   VENUE_ARTWORK,
   portraitArtwork,
   resolveEndingArtwork,
+  resolveEraArtwork,
   resolveEventArtwork,
   type ArtworkResource,
 } from "./artwork";
 import { PLAYER_AVATARS } from "./avatars";
 import { CANDIDATES } from "./candidates";
+import { MUSIC_ERA_IDS } from "./eras";
 import { EVENTS } from "./events";
 import { resolvePublicPath } from "../config/runtime";
 
@@ -96,8 +100,8 @@ describe("production artwork catalog", () => {
     }
   });
 
-  it("maps all 74+ events and gives every priority story its own scene", () => {
-    expect(EVENTS.length).toBeGreaterThanOrEqual(74);
+  it("maps all 98+ events and gives every priority story its own scene", () => {
+    expect(EVENTS.length).toBeGreaterThanOrEqual(98);
     expect(Object.values(EVENT_POOL_ARTWORK)).toHaveLength(8);
     expect(SPECIAL_EVENT_IDS.size).toBe(28);
 
@@ -132,5 +136,20 @@ describe("production artwork catalog", () => {
     const endings = endingTitles.map(resolveEndingArtwork);
     expect(new Set(endings.map((artwork) => artwork.src)).size).toBe(9);
     for (const artwork of endings) expectWebp(artwork, [512]);
+  });
+
+  it("ships all four v3.0 era banners and the annual awards night illustration", () => {
+    const eraResources = MUSIC_ERA_IDS.map((eraId) => resolveEraArtwork(eraId));
+    expect(Object.keys(ERA_ARTWORK)).toHaveLength(4);
+    expect(new Set(eraResources.map((artwork) => artwork.src)).size).toBe(4);
+    for (const artwork of eraResources) {
+      expect(artwork.width).toBe(1536);
+      expect(artwork.height).toBe(1024);
+      expectWebp(artwork, [512]);
+    }
+
+    expect(ANNUAL_AWARDS_ARTWORK.width).toBe(1536);
+    expect(ANNUAL_AWARDS_ARTWORK.height).toBe(1024);
+    expectWebp(ANNUAL_AWARDS_ARTWORK, [512]);
   });
 });

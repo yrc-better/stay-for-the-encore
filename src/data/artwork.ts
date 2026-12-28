@@ -1,3 +1,4 @@
+import type { MusicEraId } from "./eras";
 import type { EventContent, EventPool, GenreId, PortraitResource } from "./types";
 import { resolvePublicPath } from "../config/runtime";
 
@@ -202,6 +203,63 @@ export const OPENING_ARTWORK = {
     focalPoint: "50% 52%",
   },
 } as const satisfies Readonly<Record<string, ArtworkResource>>;
+
+export const ERA_ARTWORK: Readonly<Record<MusicEraId, ArtworkResource>> = {
+  indieLivehouse: {
+    src: artworkPath("/assets/eras/era-1.webp"),
+    alt: "雨夜巷口停满琴箱的面包车与亮起琥珀青绿烟雾灯光的地下 Livehouse 铁门",
+    width: 1536,
+    height: 1024,
+    srcSet: webpSrcSet(artworkPath("/assets/eras/era-1.webp"), [512], 1536),
+    sizes: "(max-width: 720px) 100vw, 1100px",
+    focalPoint: "50% 48%",
+  },
+  shortVideoBoom: {
+    src: artworkPath("/assets/eras/era-2.webp"),
+    alt: "洋红与暖金灯光交错的现代音综录影棚后台、环形补光灯与摄像机轨道",
+    width: 1536,
+    height: 1024,
+    srcSet: webpSrcSet(artworkPath("/assets/eras/era-2.webp"), [512], 1536),
+    sizes: "(max-width: 720px) 100vw, 1100px",
+    focalPoint: "52% 48%",
+  },
+  festivalRevival: {
+    src: artworkPath("/assets/eras/era-3.webp"),
+    alt: "盛夏晚霞下的大型户外草地音乐节主舞台与挥舞彩旗欢呼的数万乐迷",
+    width: 1536,
+    height: 1024,
+    srcSet: webpSrcSet(artworkPath("/assets/eras/era-3.webp"), [512], 1536),
+    sizes: "(max-width: 720px) 100vw, 1100px",
+    focalPoint: "50% 54%",
+  },
+  aiAndLegacy: {
+    src: artworkPath("/assets/eras/era-4.webp"),
+    alt: "冷蓝波形数字控制台与复古真空管音箱、黑胶墙及旧电吉他并置的深夜母带棚",
+    width: 1536,
+    height: 1024,
+    srcSet: webpSrcSet(artworkPath("/assets/eras/era-4.webp"), [512], 1536),
+    sizes: "(max-width: 720px) 100vw, 1100px",
+    focalPoint: "50% 50%",
+  },
+};
+
+export function resolveEraArtwork(eraId: MusicEraId): ArtworkResource {
+  return ERA_ARTWORK[eraId];
+}
+
+export const ANNUAL_AWARDS_ARTWORK: ArtworkResource = {
+  src: artworkPath("/assets/awards/annual-awards.webp"),
+  alt: "温暖金色聚光灯洒向舞台中央复古麦克风与黑胶造型奖杯的年度金曲大赏颁奖夜",
+  width: 1536,
+  height: 1024,
+  srcSet: webpSrcSet(
+    artworkPath("/assets/awards/annual-awards.webp"),
+    [512],
+    1536,
+  ),
+  sizes: "(max-width: 720px) 92vw, 760px",
+  focalPoint: "50% 46%",
+};
 
 export const EVENT_POOL_ARTWORK: Readonly<Record<EventPool, ArtworkResource>> = {
   member: {

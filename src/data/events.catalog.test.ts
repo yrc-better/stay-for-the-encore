@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CANDIDATES } from "./candidates";
-import { EVENTS } from "./events";
+import { ERA_REALISM_EVENTS, EVENTS } from "./events";
 import { validateContentCatalog } from "./validation";
 import type {
   EventChoice,
@@ -103,6 +103,35 @@ function choiceTriggersSpecialEnding(choice: EventChoice): boolean {
 }
 
 describe("事件目录契约", () => {
+  it("四个时代各收录六次两难事件，每个可抽取的结果都有实际收益和代价", () => {
+    expect(ERA_REALISM_EVENTS).toHaveLength(24);
+    for (const era of [1, 2, 3, 4]) {
+      const events = ERA_REALISM_EVENTS.filter((event) =>
+        event.id.startsWith(`era${era}-`),
+      );
+      expect(events).toHaveLength(6);
+      for (const event of events) {
+        expect(event.id).toMatch(/^era[1-4]-[a-z0-9]+(?:-[a-z0-9]+)*$/);
+        expect(event.title).toMatch(/^.{6,14}$/u);
+        expect(event.text).toMatch(/^.{45,95}$/u);
+        const entry = EVENT_CATALOG.find((item) => item.id === event.id);
+        expect(entry, event.id).toMatchObject({
+          minMonth: (era - 1) * 60 + 1,
+          maxMonth: era * 60,
+          once: true,
+          weight: 1.5,
+        });
+        for (const choice of entry!.choices) {
+          expect(choice.outcomes, choice.id).toHaveLength(2);
+          for (const { id, effects } of choice.outcomes) {
+            expect(effects.some(isPositiveEffect), id).toBe(true);
+            expect(effects.some(isNegativeOrCostEffect), id).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
   it("至少提供七十四个事件并覆盖全部事件池且通过内容目录校验", () => {
     expect(EVENT_CATALOG.length).toBeGreaterThanOrEqual(74);
     expect(validateContentCatalog()).toEqual([]);
