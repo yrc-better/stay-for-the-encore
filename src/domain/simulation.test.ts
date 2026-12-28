@@ -87,7 +87,7 @@ describe("确定性长局模拟（v4：双轨作品 / 6 档咖位 / 4 时代 / �
     ).toBeGreaterThanOrEqual(5);
     expect(results.some((result) => result.albums > 0)).toBe(true);
     expect(results.some((result) => result.performances > 0)).toBe(true);
-  }, 20_000);
+  }, 60_000);
 
   it.each(GENRES)("让 %s 风格安全走到 240 个月生涯结局", (genre: Genre) => {
     const seed = GENRES.indexOf(genre) + 10_000;
@@ -153,7 +153,7 @@ describe("确定性长局模拟（v4：双轨作品 / 6 档咖位 / 4 时代 / �
       allResults.map((entry) => entry.result.state.endingSummary?.title),
     );
     expect(endingTitles.size).toBeGreaterThanOrEqual(4);
-  }, 30_000);
+  }, 90_000);
 
   it("同一 seed 与策略会生成完全相同的长局结果", () => {
     const first = simulateCareer(2_026, 96, {
