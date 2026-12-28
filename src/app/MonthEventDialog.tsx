@@ -19,14 +19,54 @@ import {
   type StatusTone,
 } from "../components";
 import { EVENTS, resolveEventArtwork } from "../data";
-import type { EventContent, EventEffect, EventOutcome } from "../data/types";
-import type { GameState } from "../domain";
+import type {
+  CoreBandStatKey,
+  EventContent,
+  EventEffect,
+  EventEffectTarget,
+  EventOutcome,
+  InspirationRarity,
+  MemberMood,
+} from "../data/types";
+import type { GameState, InspirationItem } from "../domain";
 import { useGameStore } from "../store";
 
 interface MonthEventDialogProps {
   game: GameState;
   onPresentationComplete?: () => void;
 }
+
+const CORE_STAT_LABELS: Readonly<Record<CoreBandStatKey, string>> = {
+  creativity: "创作",
+  musicianship: "演奏",
+  popularity: "人气",
+  reputation: "口碑",
+  energy: "精力",
+  socialContacts: "人脉",
+};
+
+const TARGET_LABELS: Readonly<Record<EventEffectTarget, string>> = {
+  all: "全员",
+  leader: "队长",
+  randomBandmate: "队友",
+  leadGuitar: "主音吉他",
+  bass: "贝斯",
+  drums: "鼓手",
+  keyboard: "键盘",
+};
+
+const MOOD_LABELS: Readonly<Record<MemberMood, string>> = {
+  hyped: "燃起来了",
+  steady: "稳健在线",
+  strained: "有些紧绷",
+  burnt: "透支疲惫",
+};
+
+const RARITY_LABELS: Readonly<Record<InspirationRarity, string>> = {
+  common: "普通",
+  rare: "稀有",
+  epic: "史诗",
+};
 
 function outcomeTone(tone: EventOutcome["tone"]): StatusTone {
   if (tone === "positive") return "positive";
@@ -40,6 +80,8 @@ function effectBadgeTone(
 ): StatusTone {
   switch (effect.type) {
     case "funds":
+    case "coreStat":
+    case "bond":
     case "basePopularity":
     case "memberStat":
       return effect.amount > 0
@@ -47,10 +89,20 @@ function effectBadgeTone(
         : effect.amount < 0
           ? "danger"
           : "neutral";
+    case "mood":
+      if (effect.mood === "hyped" || effect.mood === "steady") {
+        return "positive";
+      }
+      return effect.mood === "strained" ? "warning" : "danger";
+    case "dropInspiration":
+      if (effect.rarity === "epic") return "accent";
+      if (effect.rarity === "rare") return "info";
+      return "positive";
     case "status":
       return effect.direction === "improve" ? "positive" : "warning";
     case "storyTag":
       return "info";
+    case "workQuality":
     case "albumQuality":
       return effect.delta > 0 ? "positive" : "danger";
     case "bandModifier":
@@ -75,6 +127,22 @@ export function effectSummary(effect: EventEffect): string {
       const sign = effect.amount > 0 ? "+" : effect.amount < 0 ? "-" : "";
       return `资金 ${sign}¥${Math.abs(effect.amount).toLocaleString("zh-CN")}`;
     }
+    case "coreStat":
+      return `${CORE_STAT_LABELS[effect.stat]} ${effect.amount >= 0 ? "+" : ""}${
+        effect.amount
+      }`;
+    case "bond": {
+      const targetLabel = TARGET_LABELS[effect.target];
+      return `${targetLabel}羁绊 ${effect.amount >= 0 ? "+" : ""}${effect.amount}`;
+    }
+    case "mood": {
+      const targetLabel = TARGET_LABELS[effect.target];
+      return `${targetLabel}心态：${MOOD_LABELS[effect.mood]}`;
+    }
+    case "dropInspiration":
+      return `掉落${RARITY_LABELS[effect.rarity]}灵感词条`;
+    case "workQuality":
+      return `作品品质 ${effect.delta > 0 ? "+" : ""}${effect.delta}`;
     case "basePopularity":
       return `基础人气 ${effect.amount >= 0 ? "+" : ""}${effect.amount}`;
     case "memberStat": {
@@ -119,11 +187,17 @@ function effectIcon(effect: EventEffect) {
   if (effect.type === "funds") {
     return <CurrencyCnyIcon size={14} aria-hidden="true" />;
   }
-  if (effect.type === "albumQuality") {
+  if (effect.type === "workQuality" || effect.type === "albumQuality") {
     return <StarIcon size={14} weight="fill" aria-hidden="true" />;
   }
-  if (effect.type === "triggerSpecialEnding") {
+  if (
+    effect.type === "dropInspiration" ||
+    effect.type === "triggerSpecialEnding"
+  ) {
     return <SparkleIcon size={14} weight="fill" aria-hidden="true" />;
+  }
+  if (effect.type === "bond") {
+    return <HeartIcon size={14} weight="fill" aria-hidden="true" />;
   }
   return undefined;
 }
@@ -150,6 +224,8 @@ export function MonthEventDialog({
     null,
   );
   const [resolvedEvent, setResolvedEvent] = useState<EventContent | null>(null);
+  const [droppedInspiration, setDroppedInspiration] =
+    useState<InspirationItem | null>(null);
 
   const event = useMemo(
     () => EVENTS.find((item) => item.id === game.pendingEvent) ?? null,
@@ -185,6 +261,7 @@ export function MonthEventDialog({
         );
         setResolvedEvent(currentEvent);
         setResolvedOutcome(outcome);
+        setDroppedInspiration(result.droppedInspiration ?? null);
       }
     }
   }
@@ -212,6 +289,7 @@ export function MonthEventDialog({
               playSound("uiClick");
               setResolvedOutcome(null);
               setResolvedEvent(null);
+              setDroppedInspiration(null);
               onPresentationComplete?.();
             }}
           >
@@ -243,7 +321,9 @@ export function MonthEventDialog({
                   tone={effectBadgeTone(effect, resolvedOutcome.tone)}
                   icon={effectIcon(effect)}
                 >
-                  {effectSummary(effect)}
+                  {effect.type === "dropInspiration" && droppedInspiration
+                    ? `${effectSummary(effect)}：「${droppedInspiration.name}」`
+                    : effectSummary(effect)}
                 </StatusBadge>
               ))
             ) : (

@@ -748,6 +748,25 @@
   flex-wrap: wrap;
 }
 
+.career-live-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.9fr);
+  gap: var(--bb-space-2);
+}
+
+.career-live-actions > .bb-button {
+  width: 100%;
+  justify-content: center;
+  padding-inline: 0.55rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 30rem) {
+  .career-live-actions {
+    grid-template-columns: 1fr;
+  }
+}
+
 .career-equipment-grid {
   display: grid;
   min-width: 0;

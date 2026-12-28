@@ -3,10 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useGameStore } from "../../store";
 import { createTestGame } from "../../test/fixtures";
-import {
-  CareerManagementPanel,
-  CareerPerformancePanel,
-} from "./CareerPanels";
+import { CareerManagementPanel, CareerPerformancePanel } from "./CareerPanels";
 
 const storeActions = {
   acceptCommercialOffer: useGameStore.getState().acceptCommercialOffer,
@@ -30,9 +27,10 @@ describe("生涯演出与经营面板", () => {
     });
   });
 
-  it("按持久化邀请生成包含 invitationId 的完整演出计划", async () => {
+  it("在邀约与自主演出卡上同时提供「亲自盯场 (Encore)」与「一键速演」双入口", async () => {
     const user = userEvent.setup();
     const game = createTestGame();
+    game.band.rankLevel = 3;
     game.band.unlockedVenueLevel = 3;
     game.band.funds = 50_000;
     game.month.performanceInvitations = [
@@ -66,18 +64,19 @@ describe("生涯演出与经营面板", () => {
       },
     ];
     const onPerform = vi.fn();
+    const onQuickPerform = vi.fn();
     const onMessage = vi.fn();
 
     render(
       <CareerPerformancePanel
         game={game}
         onPerform={onPerform}
+        onQuickPerform={onQuickPerform}
         onMessage={onMessage}
       />,
     );
 
     expect(screen.queryByText("五级场地路线")).not.toBeInTheDocument();
-    expect(screen.queryByText("大型巡演与万人场馆")).not.toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "解锁场地" }),
     ).toBeInTheDocument();
@@ -85,28 +84,14 @@ describe("生涯演出与经营面板", () => {
     expect(screen.getByText("校园礼堂演出")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "解锁场地" }));
-
     expect(
       screen.getByRole("dialog", { name: "五级场地路线" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("大型巡演与万人场馆")).toBeInTheDocument();
     expect(screen.getAllByText("已永久解锁")).toHaveLength(3);
     expect(screen.getAllByText("尚未解锁")).toHaveLength(2);
+    await user.click(screen.getByRole("button", { name: "关闭场地路线" }));
 
-    await user.click(
-      screen.getByRole("button", { name: "关闭场地路线" }),
-    );
-    expect(
-      screen.queryByRole("dialog", { name: "五级场地路线" }),
-    ).not.toBeInTheDocument();
-
-    await user.click(
-      screen.getByRole("button", {
-        name: "接受海风 Livehouse 演出邀约",
-      }),
-    );
-
-    expect(onPerform).toHaveBeenCalledWith({
+    const expectedPlan = {
       kind: "invited",
       invitationId: "invite-1-livehouse",
       venueId: "venue-level-2",
@@ -115,7 +100,34 @@ describe("生涯演出与经营面板", () => {
       basePopularity: 2,
       actionPointCost: 2,
       title: "海风 Livehouse 演出邀约",
-    });
+    };
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "亲自盯场：海风 Livehouse 演出邀约",
+      }),
+    );
+    expect(onPerform).toHaveBeenCalledWith(expectedPlan);
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "一键速演：海风 Livehouse 演出邀约",
+      }),
+    );
+    expect(onQuickPerform).toHaveBeenCalledWith(expectedPlan);
+
+    // Self-hosted venue card also exposes both buttons
+    await user.click(
+      screen.getByRole("button", {
+        name: "一键速演：Livehouse自主演出",
+      }),
+    );
+    expect(onQuickPerform).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "selfOrganized",
+        venueLevel: 2,
+      }),
+    );
   });
 
   it("处理商业、合约和逐级设备，并移除低频生涯操作", async () => {
@@ -148,12 +160,7 @@ describe("生涯演出与经营面板", () => {
     useGameStore.setState({ game });
 
     const onMessage = vi.fn();
-    render(
-      <CareerManagementPanel
-        game={game}
-        onMessage={onMessage}
-      />,
-    );
+    render(<CareerManagementPanel game={game} onMessage={onMessage} />);
 
     expect(screen.getByText("¥100,000")).toBeInTheDocument();
     expect(screen.getByText("独立耳机品牌宣传")).toBeInTheDocument();
@@ -183,8 +190,9 @@ describe("生涯演出与经营面板", () => {
     expect(screen.queryByText("主动结束生涯")).not.toBeInTheDocument();
   });
 
-  it("在经营面板展示阶梯运营档位、人脉值与当前风格机制特性，并在演出履历展示 Encore 标记", () => {
+  it("在经营面板展示6档阶梯运营费、人脉值与当前风格特性，并在演出履历展示 Encore 标记", () => {
     const game = createTestGame();
+    game.band.rankLevel = 3;
     game.band.unlockedVenueLevel = 3;
     game.band.socialContacts = 42;
     game.band.genre = "indie";
@@ -215,12 +223,11 @@ describe("生涯演出与经营面板", () => {
     expect(
       screen.getAllByText(/半职业工作室与器材维护/).length,
     ).toBeGreaterThan(0);
-    expect(screen.getAllByText(/¥6,000/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/¥5,000/).length).toBeGreaterThan(0);
     expect(screen.getByText("行业人脉")).toBeInTheDocument();
     expect(screen.getByText("42")).toBeInTheDocument();
     expect(screen.getByText("独立摇滚风格特性")).toBeInTheDocument();
-    expect(screen.getByText("专辑创作检定 +4")).toBeInTheDocument();
-    expect(screen.getByText("长尾版税延长至 18 个月")).toBeInTheDocument();
+    expect(screen.getByText("作品创作加成 +5")).toBeInTheDocument();
 
     unmount();
 
@@ -228,6 +235,7 @@ describe("生涯演出与经营面板", () => {
       <CareerPerformancePanel
         game={game}
         onPerform={vi.fn()}
+        onQuickPerform={vi.fn()}
         onMessage={vi.fn()}
       />,
     );

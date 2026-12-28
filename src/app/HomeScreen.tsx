@@ -90,11 +90,11 @@ export function HomeScreen({
           <div className="home-kicker">
             <GuitarIcon size={18} weight="fill" aria-hidden="true" />
             <span>乐队后台工作站</span>
-            <small>v2.0</small>
+            <small>v3.0</small>
           </div>
           <h1 id="game-title">毕业以后，组一支不会轻易散场的乐队。</h1>
           <p>
-            你是队长、吉他手兼主唱。从第一间排练室开始，用每月三个行动点写下二十年的乐队履历。
+            捡灵感写歌开盲盒、刷热评冲榜、迎战每月限定机缘，从地下草台一路跨越四大音乐时代，把五个人二十年的乐队履历演到安可灯海。
           </p>
           <div className="home-actions">
             <Button
@@ -128,36 +128,36 @@ export function HomeScreen({
 
         <Panel
           className="home-case"
-          eyebrow="毕业当年"
-          title="第一张排练清单"
-          description="没有公司，没有资源。只有五个人、一万元公共资金和三点本月行动。"
+          eyebrow="STAY FOR THE ENCORE · 3.0"
+          title="二十年乐队巡演护照"
+          description="一万元起家、每月 3 AP。告别繁琐填表，用灵感词条、队友天赋与时代风口打出属于你们的声音。"
           accent
         >
           <div className="home-case__status">
-            <StatusBadge tone="accent">风格一局固定</StatusBadge>
-            <StatusBadge tone="info">五人阵容固定</StatusBadge>
-            <StatusBadge tone="warning">每月 3 AP</StatusBadge>
+            <StatusBadge tone="accent">6 档乐队咖位</StatusBadge>
+            <StatusBadge tone="info">灵感写歌开盲盒</StatusBadge>
+            <StatusBadge tone="warning">四大音乐时代</StatusBadge>
           </div>
           <ol className="home-setlist">
             <li>
               <span>01</span>
               <div>
-                <strong>确定声音</strong>
-                <small>流行、独立摇滚、朋克或金属</small>
+                <strong>选风格与天赋搭档</strong>
+                <small>流行、独立摇滚、朋克或金属，12 位队友自带专属乐手天赋与群聊性格</small>
               </div>
             </li>
             <li>
               <span>02</span>
               <div>
-                <strong>邀请四名队友</strong>
-                <small>旧友、现场认识的乐手与社交平台同好</small>
+                <strong>捡灵感发片刷热评</strong>
+                <small>单曲 2 步快测、专辑 4 步冲榜，0 AP 开盲盒揭晓乐评、榜单与听众热评墙</small>
               </div>
             </li>
             <li>
               <span>03</span>
               <div>
-                <strong>让乐队活下去</strong>
-                <small>培养、专辑、演出、资金与归属感</small>
+                <strong>冲 6 档咖位与年度金曲</strong>
+                <small>6 大核心行动 + 每月限定机缘卡，走过独立潮、流量潮、音乐节与 AI 殿堂时代</small>
               </div>
             </li>
           </ol>
@@ -165,8 +165,8 @@ export function HomeScreen({
             <HardDrivesIcon size={20} aria-hidden="true" />
             <span>
               {hasSave
-                ? "当前有一支乐队可以继续；手动保存后可在刷新页面后载入"
-                : "当前没有可继续的乐队，新游戏将从毕业剧情开始"}
+                ? "当前有一支乐队可以继续；老版本存档可自动无损迁移至 3.0"
+                : "当前没有可继续的乐队，新游戏将从毕业之夜组队开始"}
             </span>
           </div>
           {loadError && (
@@ -233,7 +233,7 @@ export function HomeScreen({
         open={confirmingNewGame}
         onClose={() => setConfirmingNewGame(false)}
         title="覆盖当前存档？"
-        description="开始新游戏后，旧乐队需要等到你手动保存时才会被新存档覆盖。"
+        description="开始新游戏后，旧乐队需要等到你手动保存或满年自动保存时才会被新存档覆盖。"
         size="sm"
         footer={
           <>

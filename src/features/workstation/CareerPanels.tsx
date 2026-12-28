@@ -1,6 +1,7 @@
 import {
   CheckIcon,
   ClockCountdownIcon,
+  FastForwardIcon,
   GuitarIcon,
   HandshakeIcon,
   LightningIcon,
@@ -24,15 +25,14 @@ import {
   StatusBadge,
 } from "../../components";
 import { VENUE_ARTWORK } from "../../data/artwork";
-import {
-  CAREER_VENUE_LEVELS,
-  EQUIPMENT_CATALOG,
-} from "../../data/career";
+import { CAREER_VENUE_LEVELS, EQUIPMENT_CATALOG } from "../../data/career";
 import {
   estimatePerformanceRisk,
-  operatingCostForVenueLevel,
+  operatingCostForRankLevel,
   selectAbsoluteMonth,
   selectBandAttributes,
+  selectBandRank,
+  selectCurrentEra,
   type EquipmentSlot,
   type EquipmentTier,
   type GameState,
@@ -80,9 +80,9 @@ function formatSigned(value: number): string {
   return `${value > 0 ? "+" : ""}${value}`;
 }
 
-function riskTone(label: "稳妥" | "有风险" | "很难") {
+function riskTone(label: "稳妥" | "有挑战" | "很难") {
   if (label === "稳妥") return "positive" as const;
-  if (label === "有风险") return "warning" as const;
+  if (label === "有挑战") return "warning" as const;
   return "danger" as const;
 }
 
@@ -135,13 +135,10 @@ function performanceDisabledReason(
   if (game.month.activePerformance !== null) {
     return "当前已有一场进行中的演出";
   }
-  if (game.month.usedActions.includes("performance")) {
-    return "本月已经执行过演出行动";
+  if (game.month.usedActions.includes("liveShow")) {
+    return "本月已经登台演出过一次";
   }
-  if (
-    game.month.actionPointsRemaining <
-    (plan.actionPointCost ?? 2)
-  ) {
+  if (game.month.actionPointsRemaining < (plan.actionPointCost ?? 2)) {
     return "本月剩余行动点不足";
   }
   if (plan.venueLevel > game.band.unlockedVenueLevel) {
@@ -197,18 +194,25 @@ function RouteCondition({
 export interface CareerPerformancePanelProps {
   game: GameState;
   onPerform: (plan: PerformancePlan) => void;
+  onQuickPerform?: (plan: PerformancePlan) => void;
   onMessage: (message: string) => void;
 }
 
 export function CareerPerformancePanel({
   game,
   onPerform,
+  onQuickPerform,
   onMessage,
 }: CareerPerformancePanelProps) {
   const [venueRouteOpen, setVenueRouteOpen] = useState(false);
   const currentMonth = selectAbsoluteMonth(game);
   const attributes = selectBandAttributes(game);
+  const currentEra = selectCurrentEra(game);
+  const bandRank = selectBandRank(game);
   const roundedPopularity = Math.round(attributes.popularity);
+  const releasedAlbumsCount = game.releasedWorks.filter(
+    (work) => work.kind === "album",
+  ).length;
   const invitedPlans = game.month.performanceInvitations.map((invitation) => ({
     invitation,
     plan: invitationPlan(invitation),
@@ -218,13 +222,17 @@ export function CareerPerformancePanel({
   );
   const records = [...game.performanceRecords].reverse();
 
-  function submitPlan(plan: PerformancePlan) {
+  function submitPlan(plan: PerformancePlan, quick: boolean) {
     const disabledReason = performanceDisabledReason(game, plan);
     if (disabledReason) {
       onMessage(disabledReason);
       return;
     }
 
+    if (quick && onQuickPerform) {
+      onQuickPerform(plan);
+      return;
+    }
     onPerform(plan);
   }
 
@@ -232,25 +240,24 @@ export function CareerPerformancePanel({
     <div className="career-stack" data-genre={game.band.genre}>
       <header className="career-page-heading">
         <div>
-          <p className="career-kicker">LIVE DESK</p>
+          <p className="career-kicker">LIVE DESK · DUAL MODE</p>
           <h2>演出与场地成长</h2>
           <p>
-            邀请在月初写入当前存档。每张卡片都按具体场地、设备、状态和演出方式计算风险。
+            每场演出均支持「亲自盯场（3 步 Encore 博弈）」与「一键速演」双模式；当前时代（{currentEra.title}）现场报酬倍率 ×
+            {currentEra.marketMultipliers.liveShowPayout.toFixed(2)}。
           </p>
         </div>
         <div className="career-page-heading__status">
           <StatusBadge tone="accent">
-            已解锁 {game.band.unlockedVenueLevel} 级场地
+            已解锁 {game.band.unlockedVenueLevel} 级场地 · {bandRank.title}
           </StatusBadge>
           <span className="career-page-heading__popularity">
-            综合人气 {roundedPopularity}
+            乐队人气 {roundedPopularity} · 演奏 {Math.round(game.band.musicianship)}
           </span>
           <Button
             variant="secondary"
             size="sm"
-            icon={
-              <MapPinIcon size={16} weight="bold" aria-hidden="true" />
-            }
+            icon={<MapPinIcon size={16} weight="bold" aria-hidden="true" />}
             onClick={() => setVenueRouteOpen(true)}
           >
             解锁场地
@@ -262,7 +269,7 @@ export function CareerPerformancePanel({
         open={venueRouteOpen}
         onClose={() => setVenueRouteOpen(false)}
         title="五级场地路线"
-        description="满足对应条件后，场地会在月结算时永久解锁。"
+        description="随着咖位晋升或满足对应条件，场地会在月结算时永久解锁。"
         size="lg"
         closeLabel="关闭场地路线"
       >
@@ -306,12 +313,11 @@ export function CareerPerformancePanel({
                       <RouteCondition
                         met={roundedPopularity >= venue.unlock.minPopularity}
                       >
-                        综合人气 {venue.unlock.minPopularity}
+                        乐队人气 {venue.unlock.minPopularity}
                       </RouteCondition>
                       <RouteCondition
                         met={
-                          game.releasedAlbums.length >=
-                          venue.unlock.minReleasedAlbums
+                          releasedAlbumsCount >= venue.unlock.minReleasedAlbums
                         }
                       >
                         已发行专辑 {venue.unlock.minReleasedAlbums} 张
@@ -337,7 +343,7 @@ export function CareerPerformancePanel({
         <div className="career-section-heading">
           <div>
             <p className="career-kicker">MONTHLY INVITATIONS</p>
-            <h3 id="career-invitations-title">本月持久化邀请</h3>
+            <h3 id="career-invitations-title">本月正式邀约</h3>
           </div>
           <StatusBadge tone={invitedPlans.length > 0 ? "info" : "neutral"}>
             {invitedPlans.length} 项
@@ -349,7 +355,7 @@ export function CareerPerformancePanel({
             <MicrophoneStageIcon size={24} weight="duotone" aria-hidden="true" />
             <div>
               <strong>本月没有收到正式演出邀请</strong>
-              <p>可以查看下方已解锁的自主演出方案。</p>
+              <p>可以查看下方已解锁的自主演出方案，或去总览“混圈”撬动额外邀约。</p>
             </div>
           </div>
         ) : (
@@ -357,6 +363,7 @@ export function CareerPerformancePanel({
             {invitedPlans.map(({ invitation, plan }) => {
               const disabledReason = performanceDisabledReason(game, plan);
               const expired = invitation.expiresAtMonth < currentMonth;
+              const isDisabled = Boolean(disabledReason) || expired;
 
               return (
                 <article className="career-offer-card" key={invitation.id}>
@@ -416,23 +423,51 @@ export function CareerPerformancePanel({
                     </div>
                   </dl>
                   <PlanRisk game={game} plan={plan} />
-                  <Button
-                    variant="primary"
-                    fullWidth
-                    icon={
-                      <LightningIcon
-                        size={17}
-                        weight="bold"
-                        aria-hidden="true"
-                      />
-                    }
-                    onClick={() => submitPlan(plan)}
-                    disabled={Boolean(disabledReason) || expired}
-                    title={expired ? "邀请已经过期" : disabledReason ?? undefined}
-                    aria-label={`接受${invitation.title}`}
-                  >
-                    {expired ? "邀请已过期" : "接受并演出"}
-                  </Button>
+                  <div className="career-live-actions">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      icon={
+                        <LightningIcon
+                          size={16}
+                          weight="bold"
+                          aria-hidden="true"
+                        />
+                      }
+                      onClick={() => submitPlan(plan, false)}
+                      disabled={isDisabled}
+                      title={
+                        expired ? "邀请已经过期" : (disabledReason ?? undefined)
+                      }
+                      aria-label={`亲自盯场：${invitation.title}`}
+                    >
+                      {expired ? "邀请已过期" : "亲自盯场 (Encore)"}
+                    </Button>
+                    {onQuickPerform && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        icon={
+                          <FastForwardIcon
+                            size={15}
+                            weight="bold"
+                            aria-hidden="true"
+                          />
+                        }
+                        onClick={() => submitPlan(plan, true)}
+                        disabled={isDisabled}
+                        title={
+                          expired
+                            ? "邀请已经过期"
+                            : (disabledReason ??
+                              "跳过现场交互，按稳妥歌单即时结算并写入右栏动态")
+                        }
+                        aria-label={`一键速演：${invitation.title}`}
+                      >
+                        一键速演
+                      </Button>
+                    )}
+                  </div>
                 </article>
               );
             })}
@@ -447,7 +482,7 @@ export function CareerPerformancePanel({
             <h3 id="career-self-hosted-title">一至三级自主演出</h3>
           </div>
           <span className="career-section-note">
-            风险高一级，人气收益提高 20%
+            难度略高，人气收益提高 20%
           </span>
         </div>
         <div className="career-card-grid">
@@ -456,6 +491,7 @@ export function CareerPerformancePanel({
             if (!plan) return null;
             const disabledReason = performanceDisabledReason(game, plan);
             const unlocked = venue.level <= game.band.unlockedVenueLevel;
+            const isDisabled = Boolean(disabledReason);
 
             return (
               <article
@@ -493,23 +529,47 @@ export function CareerPerformancePanel({
                   </div>
                 </dl>
                 <PlanRisk game={game} plan={plan} />
-                <Button
-                  variant={unlocked ? "secondary" : "ghost"}
-                  fullWidth
-                  icon={
-                    <ReceiptIcon
-                      size={17}
-                      weight="bold"
-                      aria-hidden="true"
-                    />
-                  }
-                  onClick={() => submitPlan(plan)}
-                  disabled={Boolean(disabledReason)}
-                  title={disabledReason ?? undefined}
-                  aria-label={`安排${venue.name}自主演出`}
-                >
-                  {unlocked ? "投入并举办" : "场地未解锁"}
-                </Button>
+                <div className="career-live-actions">
+                  <Button
+                    variant={unlocked ? "primary" : "ghost"}
+                    size="sm"
+                    icon={
+                      <ReceiptIcon
+                        size={16}
+                        weight="bold"
+                        aria-hidden="true"
+                      />
+                    }
+                    onClick={() => submitPlan(plan, false)}
+                    disabled={isDisabled}
+                    title={disabledReason ?? undefined}
+                    aria-label={`亲自盯场：${venue.name}自主演出`}
+                  >
+                    {unlocked ? "亲自盯场 (Encore)" : "场地未解锁"}
+                  </Button>
+                  {onQuickPerform && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      icon={
+                        <FastForwardIcon
+                          size={15}
+                          weight="bold"
+                          aria-hidden="true"
+                        />
+                      }
+                      onClick={() => submitPlan(plan, true)}
+                      disabled={isDisabled}
+                      title={
+                        disabledReason ??
+                        "跳过现场交互，按稳妥歌单即时结算并写入右栏动态"
+                      }
+                      aria-label={`一键速演：${venue.name}自主演出`}
+                    >
+                      一键速演
+                    </Button>
+                  )}
+                </div>
               </article>
             );
           })}
@@ -519,7 +579,7 @@ export function CareerPerformancePanel({
       <Panel
         title="结构化演出履历"
         eyebrow="LIVE ARCHIVE"
-        description="评价、收益、投入、人气变化与优秀演出里程碑均从结算记录读取。"
+        description="评价、收益、投入、人气变化与 Encore 标记均从结算记录读取。"
         bodyClassName="career-history-panel"
       >
         {records.length === 0 ? (
@@ -643,9 +703,9 @@ export function CareerManagementPanel({
   const status = financialStatus(game);
   const currentMonth = selectAbsoluteMonth(game);
   const equipmentSlots = Object.keys(game.equipment) as EquipmentSlot[];
-  const operatingTier = operatingCostForVenueLevel(
-    game.band.unlockedVenueLevel,
-  );
+  const operatingTier = operatingCostForRankLevel(game.band.rankLevel);
+  const bandRank = selectBandRank(game);
+  const currentEra = selectCurrentEra(game);
   const genreSummary = GENRE_ADVANTAGE_SUMMARIES[game.band.genre];
 
   function reportMutation(
@@ -666,7 +726,10 @@ export function CareerManagementPanel({
         <div>
           <p className="career-kicker">MANAGEMENT DESK</p>
           <h2>经营、合约与设备</h2>
-          <p>所有收入和支出进入公共账户。商业与设备操作不消耗行动点。</p>
+          <p>
+            所有收入与支出统一走公共账户，商业合作与设备换装不消耗行动点；当前时代（{currentEra.title}）商单倍率 ×
+            {currentEra.marketMultipliers.commercialOffer.toFixed(2)}。
+          </p>
         </div>
         <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
       </header>
@@ -678,7 +741,9 @@ export function CareerManagementPanel({
           accent
           footer={
             <div className="career-panel-footer">
-              <span>月度运营 · {operatingTier.label}</span>
+              <span>
+                {bandRank.level}/6 {bandRank.title} · {operatingTier.label}
+              </span>
               <strong>{formatCurrency(operatingTier.cost)}/月</strong>
             </div>
           }
@@ -708,11 +773,7 @@ export function CareerManagementPanel({
           </dl>
           {game.financialCrisis.active && (
             <div className="career-crisis-note" role="alert">
-              <WarningCircleIcon
-                size={20}
-                weight="fill"
-                aria-hidden="true"
-              />
+              <WarningCircleIcon size={20} weight="fill" aria-hidden="true" />
               <p>
                 到期仍未恢复将触发债务解散。付费行动和设备购买仍要求当前余额足够。
               </p>
@@ -745,7 +806,7 @@ export function CareerManagementPanel({
                   <dt>发行义务</dt>
                   <dd>
                     {game.activeContract.albumsDelivered}/
-                    {game.activeContract.albumsRequired} 张
+                    {game.activeContract.albumsRequired} 张专辑
                   </dd>
                 </div>
                 <div>
@@ -775,15 +836,15 @@ export function CareerManagementPanel({
                   aria-hidden="true"
                 />
                 距离截止还有{" "}
-                {Math.max(0, game.activeContract.deadlineMonth - currentMonth)}
-                {" "}个月。违约将返还签约金并降低基础人气。
+                {Math.max(0, game.activeContract.deadlineMonth - currentMonth)}{" "}
+                个月。违约将返还签约金并损失人气与口碑。
               </p>
             </>
           ) : (
             <div className="career-independent">
               <StatusBadge tone="positive">独立发行</StatusBadge>
-              <h3>乐队保留 100% 发行回款</h3>
-              <p>当前没有生效中的唱片合约，也没有发行期限。</p>
+              <h3>乐队保留 100% 作品回款</h3>
+              <p>当前没有生效中的唱片合约，也没有发行期限束缚。</p>
             </div>
           )}
         </Panel>
@@ -803,12 +864,12 @@ export function CareerManagementPanel({
               <h3>行业人脉</h3>
             </div>
             <strong className="career-strategy-card__metric bb-mono-number">
-              {game.band.socialContacts}
+              {Math.round(game.band.socialContacts)}
               <span>/100</span>
             </strong>
           </div>
           <p className="career-strategy-card__desc">
-            执行“社交”行动可持续累积人脉（每月自然回落 2 点），人脉越高越容易接到高报酬演出邀请与商业合作。
+            在总览执行“宣发 / 混圈”中的混圈行动可持续累积人脉（每月自然回落 2 点），人脉越高越容易拿到高报酬演出邀请与商业合作。
           </p>
         </article>
 
@@ -822,7 +883,7 @@ export function CareerManagementPanel({
               <h3>{genreSummary.label}风格特性</h3>
             </div>
             <StatusBadge tone="accent" showIcon={false}>
-              {game.band.unlockedVenueLevel} 级档位
+              {bandRank.level}/6 {bandRank.title}
             </StatusBadge>
           </div>
           <div className="career-strategy-card__pills">
@@ -847,7 +908,7 @@ export function CareerManagementPanel({
             <ReceiptIcon size={22} weight="duotone" aria-hidden="true" />
             <div>
               <strong>本月没有商业合作</strong>
-              <p>机会会根据人气、专辑和生涯阶段出现。</p>
+              <p>商单会根据人气、已发作品、人脉与时代风口出现。</p>
             </div>
           </div>
         ) : (
@@ -868,11 +929,11 @@ export function CareerManagementPanel({
                     <dd>{formatCurrency(offer.payout)}</dd>
                   </div>
                   <div>
-                    <dt>基础人气</dt>
+                    <dt>乐队人气</dt>
                     <dd>{formatSigned(offer.popularityGain)}</dd>
                   </div>
                   <div>
-                    <dt>全员归属感</dt>
+                    <dt>全员羁绊</dt>
                     <dd>{formatSigned(offer.belongingChange)}</dd>
                   </div>
                 </dl>
@@ -927,7 +988,7 @@ export function CareerManagementPanel({
             <VinylRecordIcon size={22} weight="duotone" aria-hidden="true" />
             <div>
               <strong>本月没有新的厂牌邀约</strong>
-              <p>已发行作品和综合人气会影响厂牌出现。</p>
+              <p>已发行作品、口碑与人气会影响厂牌出现。</p>
             </div>
           </div>
         ) : (
@@ -953,7 +1014,7 @@ export function CareerManagementPanel({
                   </div>
                   <div>
                     <dt>发行义务</dt>
-                    <dd>{offer.albumsRequired} 张</dd>
+                    <dd>{offer.albumsRequired} 张专辑</dd>
                   </div>
                   <div>
                     <dt>邀约截止</dt>
@@ -961,7 +1022,7 @@ export function CareerManagementPanel({
                   </div>
                 </dl>
                 <p className="career-contract-warning">
-                  未按时发行需要返还签约金，并降低基础人气。
+                  未按时发行需要返还签约金，并降低乐队人气与口碑。
                 </p>
                 <div className="career-button-row">
                   <Button
@@ -999,9 +1060,9 @@ export function CareerManagementPanel({
       </section>
 
       <Panel
-        title="主角设备链"
+        title="乐队核心设备链"
         eyebrow="EQUIPMENT"
-        description="三个槽位独立升级。换装自动按旧设备原价 50% 折价，出售后恢复入门设备。"
+        description="三个槽位独立升级，同时加成作品制作与现场演出判定；换装自动按旧设备原价 50% 折价。"
         bodyClassName="career-equipment-grid"
       >
         {equipmentSlots.map((slot) => {
@@ -1031,7 +1092,7 @@ export function CareerManagementPanel({
               </div>
               <dl className="career-equipment-bonuses">
                 <div>
-                  <dt>专辑判定</dt>
+                  <dt>作品判定</dt>
                   <dd>+{current.hiddenModifiers.albumCheckBonus}</dd>
                 </div>
                 <div>
@@ -1039,11 +1100,11 @@ export function CareerManagementPanel({
                   <dd>+{current.hiddenModifiers.performanceCheckBonus}</dd>
                 </div>
                 <div>
-                  <dt>训练判定</dt>
+                  <dt>排练收益</dt>
                   <dd>+{current.hiddenModifiers.trainingCheckBonus}</dd>
                 </div>
               </dl>
-          {next && nextTier ? (
+              {next && nextTier ? (
                 <div className="career-upgrade-preview">
                   <span>下一档</span>
                   <strong>{next.displayName}</strong>
@@ -1055,16 +1116,12 @@ export function CareerManagementPanel({
                     variant="primary"
                     size="sm"
                     fullWidth
-                    onClick={() =>
-                      reportMutation(buyEquipment(slot, nextTier))
-                    }
+                    onClick={() => reportMutation(buyEquipment(slot, nextTier))}
                     disabled={
                       game.status !== "active" || game.band.funds < amountDue
                     }
                     title={
-                      game.band.funds < amountDue
-                        ? "公共资金不足"
-                        : undefined
+                      game.band.funds < amountDue ? "公共资金不足" : undefined
                     }
                     aria-label={`将${current.slotLabel}升级到${next.tierLabel}`}
                   >
@@ -1093,7 +1150,6 @@ export function CareerManagementPanel({
           );
         })}
       </Panel>
-
     </div>
   );
 }

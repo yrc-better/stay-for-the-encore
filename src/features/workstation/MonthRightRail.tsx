@@ -1,18 +1,23 @@
 import {
   ArrowRightIcon,
   CalendarBlankIcon,
+  ChatsCircleIcon,
+  CrownSimpleIcon,
   EnvelopeOpenIcon,
+  LightbulbIcon,
   ListChecksIcon,
   MicrophoneStageIcon,
   ReceiptIcon,
   SparkleIcon,
+  TrophyIcon,
   VinylRecordIcon,
   WarningCircleIcon,
 } from "@phosphor-icons/react";
 import { countMonthOpportunities } from "../../app/MonthOpportunityDialog";
 import { Button, Feedback, Panel, StatusBadge } from "../../components";
+import { getBandRankByLevel } from "../../data/eras";
 import {
-  operatingCostForVenueLevel,
+  operatingCostForRankLevel,
   type GameState,
   type MonthSummary,
 } from "../../domain";
@@ -21,6 +26,7 @@ import {
   feedbackTone,
   formatCurrency,
   presentFeedbackEffects,
+  RARITY_LABELS,
   type WorkstationPage,
 } from "./workstationHelpers";
 
@@ -35,11 +41,12 @@ export interface MonthRightRailProps {
 }
 
 function MonthReceiptCard({ summary }: { summary: MonthSummary }) {
+  const promotedRank = summary.newRankLevel
+    ? getBandRankByLevel(summary.newRankLevel)
+    : null;
+
   return (
-    <section
-      className="ws-month-receipt"
-      aria-label="上月账单小票"
-    >
+    <section className="ws-month-receipt" aria-label="上月账单小票">
       <header className="ws-month-receipt__header">
         <div>
           <ReceiptIcon size={15} weight="duotone" aria-hidden="true" />
@@ -78,10 +85,9 @@ function MonthReceiptCard({ summary }: { summary: MonthSummary }) {
           </dd>
         </div>
         <div>
-          <dt>状态恢复</dt>
-          <dd>
-            主角 +{summary.playerStatusRecoveredBy}级 / 队友 +
-            {summary.teammateStatusRecoveredBy}级
+          <dt>精力恢复</dt>
+          <dd className="ws-month-receipt__income">
+            +{summary.energyRecoveredBy}
           </dd>
         </div>
       </dl>
@@ -90,6 +96,24 @@ function MonthReceiptCard({ summary }: { summary: MonthSummary }) {
         <div className="ws-month-receipt__era" role="status">
           <SparkleIcon size={14} weight="fill" aria-hidden="true" />
           <span>{summary.eraTransitionTitle}</span>
+        </div>
+      )}
+
+      {promotedRank && (
+        <div className="ws-month-receipt__rank" role="status">
+          <CrownSimpleIcon size={14} weight="fill" aria-hidden="true" />
+          <span>
+            咖位晋升：{promotedRank.level}/6 {promotedRank.title}！
+          </span>
+        </div>
+      )}
+
+      {summary.annualAwardSummary?.awardWon && (
+        <div className="ws-month-receipt__award" role="status">
+          <TrophyIcon size={14} weight="fill" aria-hidden="true" />
+          <span>
+            年度金曲大赏：{summary.annualAwardSummary.awardWon.title}
+          </span>
         </div>
       )}
 
@@ -119,11 +143,18 @@ export function MonthRightRail({
   const opportunityCount = countMonthOpportunities(game);
   const remainingAp = game.month.actionPointsRemaining;
   const recentFeedback = [...game.month.feedback].reverse();
-  const operatingTier = operatingCostForVenueLevel(
-    game.band.unlockedVenueLevel,
-  );
+  const operatingTier = operatingCostForRankLevel(game.band.rankLevel);
 
   const crises = [
+    ...(game.band.energy < 25
+      ? [
+          {
+            id: "low-energy",
+            title: "全队精力告急",
+            detail: `当前精力 ${Math.round(game.band.energy)}/100，建议聚餐休整回血`,
+          },
+        ]
+      : []),
     ...(game.activeContract
       ? [
           {
@@ -174,16 +205,19 @@ export function MonthRightRail({
           <p>
             {remainingAp === 0
               ? "行动点已用尽，点击下方可直接结算本月。"
-              : "同一种行动每月限一次，余点月末恢复状态。"}
+              : "同项核心行动每月限一次；余点月末额外恢复全队精力。"}
           </p>
         </div>
       </Panel>
 
       <div className="ws-month-rail__stream">
         {crises.length > 0 && (
-          <section className="ws-rail-card ws-rail-card--crisis" aria-label="限期处理">
+          <section
+            className="ws-rail-card ws-rail-card--crisis"
+            aria-label="限期处理"
+          >
             <header className="ws-rail-card__header">
-              <span>限期处理</span>
+              <span>风险提醒</span>
               <StatusBadge tone="danger" showIcon={false}>
                 {crises.length} 项
               </StatusBadge>
@@ -230,7 +264,7 @@ export function MonthRightRail({
 
           {opportunityCount === 0 ? (
             <p className="ws-notice-board__empty">
-              本月暂无新邀约，可专心排练、制作专辑或安排自主演出。
+              本月暂无新邀约，可专心排练、写歌制作、把握机缘或自主办场。
             </p>
           ) : (
             <ul className="ws-notice-list">
@@ -351,7 +385,7 @@ export function MonthRightRail({
 
           {recentFeedback.length === 0 ? (
             <p className="ws-live-feed__empty">
-              本月还没有执行行动。点击总览中的行动卡，反馈会即时出现在这里。
+              本月还没有执行行动。点击总览中的限定机缘或核心行动，实时结果与掉落灵感会出现在这里。
             </p>
           ) : (
             <div className="ws-live-feed__list">
@@ -365,7 +399,7 @@ export function MonthRightRail({
 
                 return (
                   <article
-                    key={`${feedback.actionId}-${sequenceNumber}`}
+                    key={`${feedback.actionId}-${feedback.surpriseTemplateId ?? ""}-${sequenceNumber}`}
                     className="ws-feed-item"
                     data-tone={tone}
                   >
@@ -375,12 +409,43 @@ export function MonthRightRail({
                       </span>
                       <strong>{feedback.title}</strong>
                       <span className="ws-feed-item__ap bb-mono-number">
-                        -{feedback.actionPointsSpent} AP
+                        {feedback.actionPointsSpent > 0
+                          ? `-${feedback.actionPointsSpent} AP`
+                          : "0 AP"}
                       </span>
                     </header>
                     <p className="ws-feed-item__story">
                       {feedback.messages.join(" ")}
                     </p>
+
+                    {feedback.droppedInspiration && (
+                      <div
+                        className="ws-feed-item__drop"
+                        data-rarity={feedback.droppedInspiration.rarity}
+                      >
+                        <LightbulbIcon size={13} weight="fill" aria-hidden="true" />
+                        <span>
+                          掉落{RARITY_LABELS[feedback.droppedInspiration.rarity]}
+                          灵感：「{feedback.droppedInspiration.name}」·{" "}
+                          {feedback.droppedInspiration.moodTag}
+                        </span>
+                      </div>
+                    )}
+
+                    {feedback.groupChat && (
+                      <div className="ws-feed-item__chat">
+                        <ChatsCircleIcon
+                          size={13}
+                          weight="fill"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          <strong>{feedback.groupChat.memberName}：</strong>“
+                          {feedback.groupChat.text}”
+                        </span>
+                      </div>
+                    )}
+
                     {presentedEffects.length > 0 && (
                       <ul className="ws-feed-item__chips">
                         {presentedEffects.map((effect) => (

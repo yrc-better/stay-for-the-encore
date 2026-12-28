@@ -1,9 +1,10 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { EVENTS, GENRES } from "../data";
+import { EVENTS, GENRES, getMusicEraForMonth } from "../data";
 import type { EventContent } from "../data/types";
 import {
   selectBandAttributes,
   type GameState,
+  type MusicEraId,
   type WeightedEventCandidate,
 } from "../domain";
 import { useGameStore } from "../store";
@@ -14,20 +15,20 @@ import "./app.css";
 
 type AppView = "home" | "opening" | "workstation";
 
-function careerEraForMonth(month: number): 1 | 2 | 3 | 4 | 5 {
-  if (month <= 24) return 1;
-  if (month <= 60) return 2;
-  if (month <= 120) return 3;
-  if (month <= 180) return 4;
-  return 5;
-}
+const ERA_EVENT_ID_PREFIX: Readonly<Record<MusicEraId, string>> = {
+  indieLivehouse: "era1-",
+  shortVideoBoom: "era2-",
+  festivalRevival: "era3-",
+  aiAndLegacy: "era4-",
+};
 
 export function buildWeightedEventCandidates(
   game: GameState,
   eventCatalog: readonly EventContent[] = EVENTS,
 ): WeightedEventCandidate[] {
   const currentMonth = game.calendar.completedMonths + 1;
-  const currentEra = careerEraForMonth(currentMonth);
+  const currentEra = getMusicEraForMonth(currentMonth);
+  const currentEraPrefix = ERA_EVENT_ID_PREFIX[currentEra.id];
   const attributes = selectBandAttributes(game);
   const genreConfig = GENRES.find((item) => item.id === game.band.genre);
   const commercialMultiplier =
@@ -39,10 +40,20 @@ export function buildWeightedEventCandidates(
       .filter((event) => event.dueMonth <= currentMonth)
       .map((event) => event.eventId),
   );
+  const releasedWorksCount = game.releasedWorks.length;
+  const releasedAlbumsCount = game.releasedWorks.filter(
+    (work) => work.kind === "album",
+  ).length;
   const hasMemberTension =
-    game.belongingCrises.length > 0 || game.band.conflictPenalty > 0;
+    game.belongingCrises.length > 0 ||
+    game.band.conflictPenalty > 0 ||
+    game.members.some(
+      (member) => member.mood === "strained" || member.mood === "burnt",
+    );
   const hasFinancialStrain =
     game.financialCrisis.active || game.band.funds < 0;
+  const hasLowEnergy = game.band.energy < 35;
+  const hasHighReputation = game.band.reputation >= 55;
 
   return eventCatalog
     .filter((event) => {
@@ -71,8 +82,14 @@ export function buildWeightedEventCandidates(
         return false;
       }
       if (
+        event.minReleasedWorks !== undefined &&
+        releasedWorksCount < event.minReleasedWorks
+      ) {
+        return false;
+      }
+      if (
         event.minReleasedAlbums !== undefined &&
-        game.releasedAlbums.length < event.minReleasedAlbums
+        releasedAlbumsCount < event.minReleasedAlbums
       ) {
         return false;
       }
@@ -100,7 +117,10 @@ export function buildWeightedEventCandidates(
       ) {
         return false;
       }
-      if (event.requiresActiveAlbum && !game.activeAlbum) {
+      if (
+        (event.requiresActiveWork || event.requiresActiveAlbum) &&
+        !game.activeWork
+      ) {
         return false;
       }
       return true;
@@ -112,18 +132,36 @@ export function buildWeightedEventCandidates(
         weight *= commercialMultiplier;
       }
 
-      if (
+      if (event.id.startsWith(currentEraPrefix)) {
+        weight *= 1.85;
+      } else if (
         event.minMonth !== undefined &&
-        careerEraForMonth(event.minMonth) === currentEra
+        getMusicEraForMonth(event.minMonth).id === currentEra.id
       ) {
-        weight *= currentEra >= 3 ? 1.8 : 1.35;
+        weight *= currentEra.order >= 3 ? 1.7 : 1.35;
+      } else if (
+        event.maxMonth !== undefined &&
+        getMusicEraForMonth(event.maxMonth).id === currentEra.id
+      ) {
+        weight *= 1.25;
       }
 
       if (
-        game.activeAlbum &&
-        (event.pool === "album" || event.requiresActiveAlbum)
+        game.activeWork &&
+        (event.pool === "album" ||
+          event.requiresActiveWork ||
+          event.requiresActiveAlbum)
       ) {
         weight *= 1.5;
+      }
+
+      if (
+        hasHighReputation &&
+        (event.pool === "industry" ||
+          event.pool === "publicOpinion" ||
+          event.pool === "performance")
+      ) {
+        weight *= 1.15;
       }
 
       if (
@@ -133,8 +171,12 @@ export function buildWeightedEventCandidates(
         weight *= 1.45;
       }
 
+      if (hasLowEnergy && (event.pool === "life" || event.pool === "member")) {
+        weight *= 1.35;
+      }
+
       if (hasMemberTension && event.pool === "member") {
-        weight *= 1.6;
+        weight *= 1.55;
       }
 
       if (
@@ -194,7 +236,7 @@ export function App() {
       return;
     }
     const activeGenre =
-      view === "workstation" ? game?.band.genre ?? null : null;
+      view === "workstation" ? (game?.band.genre ?? null) : null;
     if (activeGenre) {
       document.documentElement.dataset.genre = activeGenre;
     } else {
@@ -213,7 +255,8 @@ export function App() {
     prepareEvent(buildWeightedEventCandidates(game));
   }, [
     game,
-    game?.activeAlbum,
+    game?.activeWork,
+    game?.band.currentEraId,
     game?.band.genre,
     game?.calendar.completedMonths,
     game?.month.eventPrepared,

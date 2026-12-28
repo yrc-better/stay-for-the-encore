@@ -1,14 +1,11 @@
 import {
   CampfireIcon,
-  ChatsCircleIcon,
-  CoffeeIcon,
-  LightningIcon,
   MegaphoneIcon,
   MicrophoneStageIcon,
   MusicNotesIcon,
+  SparkleIcon,
   StarHalfIcon,
   StarIcon,
-  UserFocusIcon,
   VinylRecordIcon,
   WalletIcon,
 } from "@phosphor-icons/react";
@@ -23,17 +20,23 @@ import {
 import { PLAYER_AVATARS } from "../../data/avatars";
 import { CANDIDATES } from "../../data/candidates";
 import type { PortraitResource } from "../../data/types";
-import type {
-  ActionFeedback,
-  ActionId,
-  AlbumDirection,
-  BandChemistryBonuses,
-  EffectRecord,
-  GameState,
-  Genre,
-  Member,
-  MemberStatKey,
-  MemberStatus,
+import {
+  albumStepStudioCost,
+  type ActionFeedback,
+  type AlbumDirection,
+  type BandChemistryBonuses,
+  type CoreActionId,
+  type CoreBandStatKey,
+  type EffectRecord,
+  type GameState,
+  type Genre,
+  type GroupChatCategory,
+  type InspirationRarity,
+  type Member,
+  type MemberMood,
+  type MusicEraId,
+  type RoutinePlanStep,
+  type WorkKind,
 } from "../../domain";
 
 export type WorkstationPage =
@@ -58,17 +61,18 @@ export type WorkstationSoundCue =
 export type WorkstationAction = (typeof ACTIONS)[number];
 
 export interface CareerStageInfo {
-  id: "startup" | "underground" | "turning" | "mature" | "late";
+  id: MusicEraId;
   label: string;
   subtitle: string;
 }
 
-export const MEMBER_STAT_LABELS: Readonly<Record<MemberStatKey, string>> = {
-  professional: "专业",
+export const CORE_STAT_LABELS: Readonly<Record<CoreBandStatKey, string>> = {
   creativity: "创作",
-  performance: "表现",
-  popularity: "热度",
-  belonging: "归属感",
+  musicianship: "演奏",
+  popularity: "人气",
+  reputation: "口碑",
+  energy: "精力",
+  socialContacts: "人脉",
 };
 
 export const ROLE_LABELS: Readonly<Record<Member["role"], string>> = {
@@ -87,12 +91,45 @@ export const ROLE_SHORT_LABELS: Readonly<Record<Member["role"], string>> = {
   keyboard: "键盘",
 };
 
-export const STATUS_LABELS: Readonly<Record<MemberStatus, string>> = {
-  excellent: "极佳",
-  good: "良好",
-  normal: "普通",
-  tired: "疲惫",
-  awful: "糟糕",
+export const MOOD_LABELS: Readonly<Record<MemberMood, string>> = {
+  hyped: "燃起来了",
+  steady: "稳健在线",
+  strained: "有些紧绷",
+  burnt: "透支疲惫",
+};
+
+export const MOOD_SHORT_LABELS: Readonly<Record<MemberMood, string>> = {
+  hyped: "高燃",
+  steady: "在线",
+  strained: "紧绷",
+  burnt: "疲惫",
+};
+
+export const RARITY_LABELS: Readonly<Record<InspirationRarity, string>> = {
+  common: "普通",
+  rare: "稀有",
+  epic: "史诗",
+};
+
+export const WORK_KIND_LABELS: Readonly<Record<WorkKind, string>> = {
+  single: "单曲",
+  album: "专辑",
+};
+
+export const ERA_SHORT_LABELS: Readonly<Record<MusicEraId, string>> = {
+  indieLivehouse: "Y1-5 独立潮",
+  shortVideoBoom: "Y6-10 流量潮",
+  festivalRevival: "Y11-15 音乐节",
+  aiAndLegacy: "Y16-20 AI与殿堂",
+};
+
+export const GROUP_CHAT_CATEGORY_LABELS: Readonly<
+  Record<GroupChatCategory, string>
+> = {
+  hangout: "宵夜闲聊",
+  releaseHit: "爆单狂欢",
+  lowMoney: "吃土打气",
+  annualRecap: "年终感言",
 };
 
 export const EQUIPMENT_LABELS = {
@@ -102,11 +139,12 @@ export const EQUIPMENT_LABELS = {
   top: "顶级",
 } as const;
 
-export const ALBUM_DIRECTION_LABELS: Readonly<Record<AlbumDirection, string>> = {
-  commercial: "商业抓耳",
-  artistic: "艺术表达",
-  technical: "技术标杆",
-};
+export const ALBUM_DIRECTION_LABELS: Readonly<Record<AlbumDirection, string>> =
+  {
+    commercial: "商业抓耳",
+    artistic: "艺术表达",
+    technical: "技术标杆",
+  };
 
 export const ALBUM_DIRECTION_OPTIONS: ReadonlyArray<{
   id: AlbumDirection;
@@ -117,20 +155,20 @@ export const ALBUM_DIRECTION_OPTIONS: ReadonlyArray<{
   {
     id: "commercial",
     label: "商业抓耳",
-    tagline: "主打副歌记忆点与大舞台传唱度",
-    effectNote: "首发收听 +20% · 首发收入 +15% · 舞台与人气辅助录音检定",
+    tagline: "主打副歌记忆点与全网传唱度",
+    effectNote: "传播上榜倍率高 · 适配流量潮时代 · 首发爆发收入更强",
   },
   {
     id: "artistic",
     label: "艺术表达",
     tagline: "打磨完整概念与耐听私人叙事",
-    effectNote: "创作检定 +4 · 媒体评分偏好 · 长尾版税系数 ×1.2",
+    effectNote: "创作占比更高 · 媒体乐评偏好 · 长尾版税系数 ×1.2",
   },
   {
     id: "technical",
     label: "技术标杆",
     tagline: "堆高编曲密度与器乐精密咬合",
-    effectNote: "编曲演奏检定 +4 · 演奏 ≥80 可冲 +1.0 星突破",
+    effectNote: "演奏占比更高 · 适配音乐节时代 · 硬核乐评与口碑更稳",
   },
 ];
 
@@ -146,22 +184,30 @@ export const GENRE_ADVANTAGE_SUMMARIES: Readonly<
 > = {
   pop: {
     label: "流行",
-    advantages: ["宣传基础人气 +1", "商业合作报酬 +20%", "商业专辑首发 +15%"],
+    advantages: ["宣发人气 +2", "商业合作报酬 +20%", "商业向作品首发 +15%"],
     riskNote: "曝光敏感：连续 2 个月无公开活动即警示，第 3 个月起衰减人气",
   },
   indie: {
     label: "独立摇滚",
-    advantages: ["专辑创作检定 +4", "长尾版税延长至 18 个月", "独立发行版税 +15%"],
-    riskNote: "前期商业邀约权重 ×0.75，更依赖代表作长尾沉淀",
+    advantages: [
+      "作品创作加成 +5",
+      "专辑长尾版税 18 个月（单曲 9 个月）",
+      "独立发行版税 +18%",
+    ],
+    riskNote: "前期商业邀约权重 ×0.75，更依赖高口碑代表作长尾沉淀",
   },
   punk: {
     label: "朋克",
-    advantages: ["现场演出判定 +4", "Encore 返场成功率 +10%", "沸腾现场额外团魂"],
-    riskNote: "现场随机波动更大（±10），更容易在舆论与冲突中掀起波澜",
+    advantages: ["现场演出判定 +5", "Encore 返场成功率 +10%", "沸腾现场额外团魂"],
+    riskNote: "现场随机波动更大（±9），适合爱赌高燃现场的节奏",
   },
   metal: {
     label: "金属",
-    advantages: ["编曲与演出演奏 +4", "设备加成倍率 ×1.5", "沉寂人气衰减减半"],
+    advantages: [
+      "作品与演出演奏 +5",
+      "设备加成倍率 ×1.5",
+      "沉寂人气衰减间隔减半",
+    ],
     riskNote: "前期小场地与商业合作慢热，依赖设备投资与中后期大舞台",
   },
 };
@@ -171,10 +217,10 @@ export function formatChemistryBonusPills(
 ): string[] {
   const pills: string[] = [];
   if (bonuses.albumCreativity) {
-    pills.push(`专辑创作 +${bonuses.albumCreativity}`);
+    pills.push(`作品创作 +${bonuses.albumCreativity}`);
   }
   if (bonuses.albumMusicianship) {
-    pills.push(`编曲演奏 +${bonuses.albumMusicianship}`);
+    pills.push(`作品演奏 +${bonuses.albumMusicianship}`);
   }
   if (bonuses.performanceCheck) {
     pills.push(`演出判定 +${bonuses.performanceCheck}`);
@@ -183,85 +229,60 @@ export function formatChemistryBonusPills(
     pills.push(`Encore 成功率 +${bonuses.encoreBonus}%`);
   }
   if (bonuses.promotionPopularity) {
-    pills.push(`宣传人气 +${bonuses.promotionPopularity}`);
+    pills.push(`宣发人气 +${bonuses.promotionPopularity}`);
   }
   if (bonuses.conflictReduction) {
     pills.push(`冲突惩罚 -${Math.round(bonuses.conflictReduction * 100)}%`);
   }
   if (bonuses.teamBuildingBelonging) {
-    pills.push(`团建归属 +${bonuses.teamBuildingBelonging}`);
+    pills.push(`聚餐羁绊 +${bonuses.teamBuildingBelonging}`);
   }
   if (bonuses.socialContactsBonus) {
     pills.push(`人脉获取 +${Math.round(bonuses.socialContactsBonus * 100)}%`);
   }
   if (bonuses.statusRecoveryBonus) {
-    pills.push(`疲惫恢复 +${bonuses.statusRecoveryBonus}级`);
+    pills.push(`低精力休整 +${bonuses.statusRecoveryBonus * 8}`);
   }
   return pills;
 }
 
-export const ACTION_ICONS: Readonly<Record<ActionId, ReactNode>> = {
-  personalTraining: <UserFocusIcon size={19} weight="duotone" />,
-  social: <ChatsCircleIcon size={19} weight="duotone" />,
-  partTime: <WalletIcon size={19} weight="duotone" />,
-  rest: <CoffeeIcon size={19} weight="duotone" />,
-  bandTraining: <LightningIcon size={19} weight="duotone" />,
-  rehearsal: <MusicNotesIcon size={19} weight="duotone" />,
-  albumProduction: <VinylRecordIcon size={19} weight="duotone" />,
-  performance: <MicrophoneStageIcon size={19} weight="duotone" />,
-  promotion: <MegaphoneIcon size={19} weight="duotone" />,
-  teamBuilding: <CampfireIcon size={19} weight="duotone" />,
-};
-
-export const PERSONAL_TRAINING_STATS: readonly MemberStatKey[] = [
-  "professional",
-  "creativity",
-  "performance",
-  "popularity",
-  "belonging",
-];
-
-export const BAND_TRAINING_STATS: readonly MemberStatKey[] = [
-  "professional",
-  "creativity",
-  "performance",
-  "popularity",
-  "belonging",
-];
+export const ACTION_ICONS: Readonly<Record<CoreActionId | "surprise", ReactNode>> =
+  {
+    composeWork: <VinylRecordIcon size={19} weight="duotone" />,
+    rehearsal: <MusicNotesIcon size={19} weight="duotone" />,
+    liveShow: <MicrophoneStageIcon size={19} weight="duotone" />,
+    promoteNetwork: <MegaphoneIcon size={19} weight="duotone" />,
+    sideGig: <WalletIcon size={19} weight="duotone" />,
+    hangoutRest: <CampfireIcon size={19} weight="duotone" />,
+    surprise: <SparkleIcon size={19} weight="duotone" />,
+  };
 
 export function getCareerStage(year: number): CareerStageInfo {
-  if (year <= 2) {
-    return {
-      id: "startup",
-      label: "初创期",
-      subtitle: "排练磨合与积累最初的听众",
-    };
-  }
   if (year <= 5) {
     return {
-      id: "underground",
-      label: "地下发展期",
-      subtitle: "扎根 Livehouse 与打磨首张代表作",
+      id: "indieLivehouse",
+      label: "独立潮",
+      subtitle: "Livehouse 与豆瓣独立潮",
     };
   }
   if (year <= 10) {
     return {
-      id: "turning",
-      label: "转折期",
-      subtitle: "厂牌合作、商演机会与规模跃升",
+      id: "shortVideoBoom",
+      label: "流量潮",
+      subtitle: "短视频与音综流量潮",
     };
   }
   if (year <= 15) {
     return {
-      id: "mature",
-      label: "成熟期",
-      subtitle: "代表作沉淀与大型巡演舞台",
+      id: "festivalRevival",
+      label: "音乐节",
+      subtitle: "音乐节大爆发与怀旧潮",
     };
   }
   return {
-    id: "late",
-    label: "后期生涯",
-    subtitle: "迈向二十周年的时代回响",
+    id: "aiAndLegacy",
+    label: "AI与殿堂",
+    subtitle: "AI 编曲冲击与经典殿堂期",
   };
 }
 
@@ -274,28 +295,45 @@ export function formatNumber(value: number): string {
   return Math.round(value).toLocaleString("zh-CN");
 }
 
-export function statusTone(
-  status: MemberStatus,
+export function moodTone(
+  mood: MemberMood,
 ): "neutral" | "positive" | "warning" | "danger" {
-  if (status === "excellent" || status === "good") return "positive";
-  if (status === "tired") return "warning";
-  if (status === "awful") return "danger";
+  if (mood === "hyped") return "positive";
+  if (mood === "strained") return "warning";
+  if (mood === "burnt") return "danger";
   return "neutral";
 }
 
-export function albumPhase(progress: number): string {
-  if (progress < 40) return "创作";
-  if (progress < 70) return "编曲与排练";
-  if (progress < 100) return "录音";
-  return "等待发行";
+export function rarityTone(
+  rarity: InspirationRarity,
+): "neutral" | "info" | "accent" {
+  if (rarity === "epic") return "accent";
+  if (rarity === "rare") return "info";
+  return "neutral";
 }
 
 export function feedbackTone(
   feedback: ActionFeedback,
 ): "positive" | "warning" | "info" {
-  if (feedback.extra.kind === "positive") return "positive";
-  if (feedback.extra.kind === "negative") return "warning";
-  return "info";
+  if (feedback.droppedInspiration || feedback.actionId === "surprise") {
+    return "positive";
+  }
+  const hasNegativeHighlight = feedback.effects.some(
+    (effect) =>
+      (effect.label === "popularity" ||
+        effect.label === "reputation" ||
+        effect.label === "bond") &&
+      effect.amount < 0,
+  );
+  if (hasNegativeHighlight) {
+    return "warning";
+  }
+  const hasPositiveGain = feedback.effects.some(
+    (effect) =>
+      effect.label !== "energy" &&
+      effect.amount > 0,
+  );
+  return hasPositiveGain ? "positive" : "info";
 }
 
 export function renderStars(quality: number | null): ReactNode {
@@ -323,20 +361,22 @@ export function renderStars(quality: number | null): ReactNode {
 
 function effectLabel(effect: EffectRecord, game: GameState): string {
   const labels: Record<string, string> = {
-    professional: "专业",
     creativity: "创作",
-    performance: "表现",
-    popularity: "热度",
-    belonging: "归属感",
-    status: "状态",
-    funds: "资金",
-    basePopularity: "基础人气",
-    albumProgress: "专辑进度",
+    musicianship: "演奏",
+    popularity: "人气",
+    reputation: "口碑",
+    energy: "精力",
     socialContacts: "人脉",
-    albumInspirationBonus: "专辑灵感",
-    temporaryTeamBonus: "临时团魂",
+    funds: "资金",
+    bond: "羁绊",
+    steps: "制作进度",
+    criticScore: "乐评得分",
     conflictPenalty: "冲突惩罚",
+    temporaryTeamBonus: "临时团魂",
   };
+  if (effect.target === "all") {
+    return `全员${labels[effect.label] ?? effect.label}`;
+  }
   const target = game.members.find((member) => member.id === effect.target);
   const prefix = target ? `${target.name} ` : "";
   return `${prefix}${labels[effect.label] ?? effect.label}`;
@@ -348,7 +388,7 @@ function effectValue(effect: EffectRecord): string {
     return `${effect.amount > 0 ? "+" : ""}${formatCurrency(effect.amount)}`;
   }
   if (effect.unit === "progress") {
-    return `${sign}${effect.amount}%`;
+    return `${sign}${effect.amount} 步`;
   }
   if (effect.unit === "level") {
     return `${sign}${effect.amount}级`;
@@ -367,175 +407,134 @@ export function presentFeedbackEffects(
   effects: readonly EffectRecord[],
   game: GameState,
 ): PresentedEffect[] {
-  const memberIds = new Set(game.members.map((member) => member.id));
-  const allStatusEffects = effects.filter((effect) => effect.label === "status");
-  const memberStatusEffects = effects
-    .map((effect, index) => ({ effect, index }))
-    .filter(
-      ({ effect }) =>
-        effect.label === "status" && memberIds.has(effect.target),
-    );
-  const firstStatusEffect = memberStatusEffects[0];
-  const canGroupAllMembers =
-    game.members.length > 1 &&
-    memberIds.size === game.members.length &&
-    allStatusEffects.length === game.members.length &&
-    memberStatusEffects.length === game.members.length &&
-    firstStatusEffect !== undefined &&
-    firstStatusEffect.effect.unit === "level" &&
-    firstStatusEffect.effect.amount !== 0 &&
-    new Set(memberStatusEffects.map(({ effect }) => effect.target)).size ===
-      game.members.length &&
-    memberStatusEffects.every(
-      ({ effect }) =>
-        effect.amount === firstStatusEffect.effect.amount &&
-        effect.unit === firstStatusEffect.effect.unit,
-    );
-
-  return effects.flatMap((effect, index) => {
-    if (
-      canGroupAllMembers &&
-      effect.label === "status" &&
-      memberIds.has(effect.target)
-    ) {
-      if (index !== firstStatusEffect.index) {
-        return [];
-      }
-      return [
-        {
-          key: `all-members-status-${index}`,
-          label: "乐队全员 状态",
-          value: effectValue(effect),
-          amount: effect.amount,
-        },
-      ];
-    }
-
-    return [
-      {
-        key: `${effect.target}-${effect.label}-${index}`,
-        label: effectLabel(effect, game),
-        value: effectValue(effect),
-        amount: effect.amount,
-      },
-    ];
-  });
+  return effects.map((effect, index) => ({
+    key: `${effect.target}-${effect.label}-${index}`,
+    label: effectLabel(effect, game),
+    value: effectValue(effect),
+    amount: effect.amount,
+  }));
 }
 
-export function actionCostPips(actionId: ActionId): {
+export function actionCostPips(actionId: CoreActionId): {
   min: number;
   max: number;
 } {
-  if (actionId === "performance") return { min: 2, max: 3 };
-  if (actionId === "albumProduction") return { min: 1, max: 2 };
+  if (actionId === "liveShow") return { min: 2, max: 3 };
   return { min: 1, max: 1 };
 }
 
-export function actionCostLabel(actionId: ActionId): string {
-  if (actionId === "promotion" || actionId === "teamBuilding") {
-    return "1 AP + ¥1,000";
+export function actionCostLabel(
+  actionId: CoreActionId,
+  game?: GameState,
+): string {
+  if (actionId === "composeWork" && game?.activeWork) {
+    if (game.activeWork.stepsCompleted >= game.activeWork.totalSteps) {
+      return "0 AP · 发行";
+    }
+    const studioCost = albumStepStudioCost(game, game.activeWork);
+    return studioCost > 0 ? `1 AP + ${formatCurrency(studioCost)}` : "1 AP";
   }
-  if (actionId === "performance") return "2-3 AP";
-  if (actionId === "albumProduction") return "1-2 AP";
+  if (actionId === "hangoutRest") {
+    return "1 AP + ¥500";
+  }
+  if (actionId === "liveShow") return "2-3 AP";
   return "1 AP";
 }
 
-export function actionPreviewLines(action: WorkstationAction): string[] {
-  const lines: string[] = [];
-  const costOptions = "costOptions" in action ? action.costOptions : undefined;
-
-  if (
-    costOptions &&
-    (action.id === "albumProduction" || action.id === "performance")
-  ) {
-    costOptions.forEach((option) => {
-      const optionState =
-        "statePreview" in option && option.statePreview
-          ? `，${option.statePreview}`
-          : "";
-      lines.push(`${option.label}：${option.effectPreview}${optionState}`);
-    });
-  }
-
-  lines.push(...action.fixedEffectPreview);
-
-  if ("statePreview" in action && action.statePreview) {
-    lines.push(action.statePreview);
-  }
-
-  return [...new Set(lines)];
-}
-
 export function actionButtonLabel(
-  actionId: ActionId,
+  actionId: CoreActionId,
   game: GameState,
 ): string {
-  if (actionId === "performance" && game.month.activePerformance !== null) {
+  if (game.month.activePerformance !== null) {
     return "演出进行中";
   }
-  if (game.month.usedActions.includes(actionId)) return "本月已执行";
-  const minimumCost = actionId === "performance" ? 2 : 1;
-  if (game.month.actionPointsRemaining < minimumCost) return "行动点不足";
   if (
-    (actionId === "promotion" || actionId === "teamBuilding") &&
-    game.band.funds < 1_000
+    actionId === "composeWork" &&
+    game.activeWork &&
+    game.activeWork.stepsCompleted >= game.activeWork.totalSteps
   ) {
+    return "立即发行 (0 AP)";
+  }
+  if (game.month.usedActions.includes(actionId)) return "本月已执行";
+  const minimumCost = actionId === "liveShow" ? 2 : 1;
+  if (game.month.actionPointsRemaining < minimumCost) return "行动点不足";
+  if (actionId === "hangoutRest" && game.band.funds < 500) {
     return "资金不足";
   }
-  if (
-    actionId === "albumProduction" &&
-    game.activeAlbum?.progress === 100 &&
-    game.band.funds < 5_000
-  ) {
-    return "发行资金不足";
+  if (actionId === "composeWork" && game.activeWork) {
+    const studioCost = albumStepStudioCost(game, game.activeWork);
+    if (studioCost > 0 && game.band.funds < studioCost) {
+      return "棚时费不足";
+    }
+    return `推进制作 (${game.activeWork.stepsCompleted + 1}/${game.activeWork.totalSteps})`;
   }
-  return actionId === "albumProduction" || actionId === "performance"
-    ? "安排"
-    : "执行";
+  if (actionId === "composeWork") {
+    return "立项单曲 / 专辑";
+  }
+  if (actionId === "liveShow") {
+    return "前往演出台";
+  }
+  return "执行";
 }
 
-export function actionIsDisabled(actionId: ActionId, game: GameState): boolean {
-  return (
-    game.status !== "active" ||
-    actionButtonLabel(actionId, game) !==
-      (actionId === "albumProduction" || actionId === "performance"
-        ? "安排"
-        : "执行")
-  );
-}
-
-export function isHighImpactActionOutcome(
-  feedback: ActionFeedback,
-  previousGame: GameState,
-  nextGame: GameState,
+export function actionIsDisabled(
+  actionId: CoreActionId,
+  game: GameState,
 ): boolean {
-  if (feedback.actionId === "performance") {
-    return true;
+  if (game.status !== "active") return true;
+  if (game.month.activePerformance !== null) return true;
+  if (
+    actionId === "composeWork" &&
+    game.activeWork &&
+    game.activeWork.stepsCompleted >= game.activeWork.totalSteps
+  ) {
+    return false;
   }
-
-  if (feedback.actionId === "albumProduction") {
-    if (nextGame.releasedAlbums.length > previousGame.releasedAlbums.length) {
-      return true;
-    }
-    const prevAlbum = previousGame.activeAlbum;
-    const nextAlbum = nextGame.activeAlbum;
-    if (nextAlbum) {
-      const hitCreation =
-        !prevAlbum?.creationCheckpointResolved &&
-        nextAlbum.creationCheckpointResolved;
-      const hitArrangement =
-        !prevAlbum?.arrangementCheckpointResolved &&
-        nextAlbum.arrangementCheckpointResolved;
-      const hitRecording =
-        !prevAlbum?.recordingCheckpointResolved &&
-        nextAlbum.recordingCheckpointResolved;
-      if (hitCreation || hitArrangement || hitRecording) {
-        return true;
-      }
-    }
+  if (game.month.usedActions.includes(actionId)) return true;
+  const minimumCost = actionId === "liveShow" ? 2 : 1;
+  if (game.month.actionPointsRemaining < minimumCost) return true;
+  if (actionId === "hangoutRest" && game.band.funds < 500) return true;
+  if (actionId === "composeWork" && game.activeWork) {
+    const studioCost = albumStepStudioCost(game, game.activeWork);
+    if (studioCost > 0 && game.band.funds < studioCost) return true;
   }
-
   return false;
+}
+
+export function describeRoutinePlan(plan: readonly RoutinePlanStep[]): string {
+  return plan
+    .map((step) => {
+      switch (step.type) {
+        case "rehearsal":
+          return "排练";
+        case "promoteNetwork":
+          return step.mode === "promote" ? "买推广" : "混圈";
+        case "sideGig":
+          return "接活";
+        case "hangoutRest":
+          return "聚餐休整";
+        case "composeWork":
+          return "推进作品";
+      }
+    })
+    .join(" → ");
+}
+
+export function formatStoppedRoutineReason(reason: string | null): string {
+  switch (reason) {
+    case "LOW_ENERGY":
+      return "全队精力低于 25，已自动停下等待手动休整。";
+    case "WORK_READY":
+      return "作品已制作完工！已停下等待你 0 AP 发行开盲盒。";
+    case "WORK_READY_OR_NONE":
+      return "当前没有可继续推进的在制作品，已自动停下。";
+    case "NOT_ENOUGH_FUNDS":
+      return "资金不足以执行下一步，已自动停下。";
+    case "NOT_ENOUGH_ACTION_POINTS":
+      return "本月行动点已用完，请确认是否结束本月。";
+    default:
+      return "常规安排已在关键节点暂停，请手动确认后续行动。";
+  }
 }
 
 export function soundCueForActionOutcome(
@@ -543,7 +542,7 @@ export function soundCueForActionOutcome(
   previousGame: GameState,
   nextGame: GameState,
 ): WorkstationSoundCue {
-  if (feedback.actionId === "performance") {
+  if (feedback.actionId === "liveShow") {
     const latestRecord =
       nextGame.performanceRecords[nextGame.performanceRecords.length - 1];
     if (latestRecord?.rating === "accident") return "showAccident";
@@ -556,8 +555,8 @@ export function soundCueForActionOutcome(
     return "actionComplete";
   }
 
-  if (feedback.actionId === "albumProduction") {
-    if (nextGame.releasedAlbums.length > previousGame.releasedAlbums.length) {
+  if (feedback.actionId === "composeWork") {
+    if (nextGame.releasedWorks.length > previousGame.releasedWorks.length) {
       return "albumRelease";
     }
     return "albumProgress";
@@ -570,15 +569,17 @@ export function soundCueForActionOutcome(
   return "actionComplete";
 }
 
-export function MemberStatusBadge({ member }: { member: Member }) {
+export function MemberMoodBadge({ member }: { member: Member }) {
   return (
-    <StatusBadge tone={statusTone(member.status)}>
-      {STATUS_LABELS[member.status]}
+    <StatusBadge tone={moodTone(member.mood)}>
+      {MOOD_LABELS[member.mood]}
     </StatusBadge>
   );
 }
 
-function memberPortraitResource(member: Member): PortraitResource | undefined {
+export function resolveMemberPortraitResource(
+  member: Member,
+): PortraitResource | undefined {
   return member.isPlayer
     ? PLAYER_AVATARS.find((avatar) => avatar.id === member.avatarId)?.portrait
     : CANDIDATES.find(
@@ -587,10 +588,13 @@ function memberPortraitResource(member: Member): PortraitResource | undefined {
       )?.portrait;
 }
 
-function memberPortraitArtwork(member: Member): ArtworkResource | undefined {
-  const resource = memberPortraitResource(member);
+export function resolveMemberPortraitArtwork(
+  member: Member,
+  sizes = "(max-width: 720px) 18vw, 96px",
+): ArtworkResource | undefined {
+  const resource = resolveMemberPortraitResource(member);
   if (resource?.available) {
-    return portraitArtwork(resource, "(max-width: 720px) 18vw, 96px");
+    return portraitArtwork(resource, sizes);
   }
   const legacyId = member.avatarId || member.id;
   return Object.hasOwn(LEGACY_PORTRAITS, legacyId)
@@ -605,8 +609,8 @@ export function WorkstationPortrait({
   member: Member;
   size: "sm" | "md" | "lg";
 }) {
-  const resource = memberPortraitResource(member);
-  const artwork = memberPortraitArtwork(member);
+  const resource = resolveMemberPortraitResource(member);
+  const artwork = resolveMemberPortraitArtwork(member);
 
   return (
     <PortraitPlaceholder
@@ -618,8 +622,8 @@ export function WorkstationPortrait({
       objectPosition={artwork?.focalPoint}
       alt={artwork?.alt ?? resource?.alt ?? member.name}
       fallback={resource?.placeholder}
-      statusTone={statusTone(member.status)}
-      statusLabel={STATUS_LABELS[member.status]}
+      statusTone={moodTone(member.mood)}
+      statusLabel={MOOD_LABELS[member.mood]}
     />
   );
 }

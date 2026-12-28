@@ -80,7 +80,60 @@ describe("月初事件弹窗", () => {
     expect(useGameStore.getState().game?.band.funds).toBe(9_500);
   });
 
-  it("为 v3 新增的 albumQuality、bandModifier 和 triggerSpecialEnding 渲染清晰的中文效果徽章", async () => {
+  it("为全部原生 v4 效果与兼容 v3 效果渲染清晰的中文效果徽章", async () => {
+    // Native v4 coreStat
+    expect(
+      effectSummary({ type: "coreStat", stat: "creativity", amount: 3 }),
+    ).toBe("创作 +3");
+    expect(
+      effectSummary({ type: "coreStat", stat: "musicianship", amount: -2 }),
+    ).toBe("演奏 -2");
+    expect(
+      effectSummary({ type: "coreStat", stat: "popularity", amount: 4 }),
+    ).toBe("人气 +4");
+    expect(
+      effectSummary({ type: "coreStat", stat: "reputation", amount: 5 }),
+    ).toBe("口碑 +5");
+    expect(
+      effectSummary({ type: "coreStat", stat: "energy", amount: -12 }),
+    ).toBe("精力 -12");
+    expect(
+      effectSummary({ type: "coreStat", stat: "socialContacts", amount: 8 }),
+    ).toBe("人脉 +8");
+
+    // Native v4 bond / mood / dropInspiration / workQuality / storyTag
+    expect(
+      effectSummary({ type: "bond", target: "all", amount: 4 }),
+    ).toBe("全员羁绊 +4");
+    expect(
+      effectSummary({ type: "bond", target: "drums", amount: -3 }),
+    ).toBe("鼓手羁绊 -3");
+    expect(
+      effectSummary({ type: "mood", target: "all", mood: "hyped" }),
+    ).toBe("全员心态：燃起来了");
+    expect(
+      effectSummary({ type: "mood", target: "randomBandmate", mood: "burnt" }),
+    ).toBe("队友心态：透支疲惫");
+    expect(
+      effectSummary({ type: "dropInspiration", rarity: "common" }),
+    ).toBe("掉落普通灵感词条");
+    expect(
+      effectSummary({ type: "dropInspiration", rarity: "rare" }),
+    ).toBe("掉落稀有灵感词条");
+    expect(
+      effectSummary({ type: "dropInspiration", rarity: "epic" }),
+    ).toBe("掉落史诗灵感词条");
+    expect(effectSummary({ type: "workQuality", delta: 0.5 })).toBe(
+      "作品品质 +0.5",
+    );
+    expect(effectSummary({ type: "workQuality", delta: -0.5 })).toBe(
+      "作品品质 -0.5",
+    );
+    expect(
+      effectSummary({ type: "storyTag", operation: "add", tag: "老歌版权留队" }),
+    ).toBe("获得剧情标签：老歌版权留队");
+
+    // Legacy v3 effects
     expect(effectSummary({ type: "albumQuality", delta: 0.5 })).toBe(
       "专辑质量 +0.5 星",
     );
@@ -129,7 +182,7 @@ describe("月初事件弹窗", () => {
     specialGame.calendar.year = 12;
     specialGame.calendar.month = 12;
     specialGame.band.unlockedVenueLevel = 4;
-    specialGame.band.basePopularity = 80;
+    specialGame.band.popularity = 80;
     specialGame.month.eventPrepared = false;
     useGameStore.setState({
       game: prepareMonthEvent(specialGame, [
@@ -150,5 +203,23 @@ describe("月初事件弹窗", () => {
     expect(screen.getByText("触发特殊结局：巅峰谢幕")).toBeInTheDocument();
     expect(useGameStore.getState().game?.status).toBe("ended");
     expect(useGameStore.getState().game?.endingReason).toBe("specialStory");
+  });
+
+  it("执行原生 v4 时代事件时正确渲染掉落灵感词条名称与 coreStat 徽章", async () => {
+    const user = userEvent.setup();
+    useGameStore.setState({
+      game: prepareDialogEvent("era1-rent-hike"),
+      lastFeedback: null,
+      lastMonthSummary: null,
+      lastError: null,
+    });
+
+    render(<BoundEventDialog />);
+    const choices = screen.getAllByRole("button");
+    await user.click(choices[0]);
+
+    expect(useGameStore.getState().game?.pendingEvent).toBeNull();
+    expect(useGameStore.getState().game?.eventHistory).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "继续本月" })).toBeInTheDocument();
   });
 });

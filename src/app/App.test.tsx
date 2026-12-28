@@ -49,7 +49,7 @@ function gameWithEventAndOpportunity() {
   };
 }
 
-describe("月初流程与去弹窗通告板", () => {
+describe("月初流程、去弹窗通告板与 4 时代事件加权", () => {
   beforeEach(() => {
     useGameStore.setState({
       game: gameWithEventAndOpportunity(),
@@ -92,9 +92,10 @@ describe("月初流程与去弹窗通告板", () => {
       }),
     );
 
-    expect(
-      screen.getByRole("tab", { name: /演出/ }),
-    ).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: /演出/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await waitFor(() => {
       expect(
         useGameStore.getState().game?.month.opportunitiesAcknowledged,
@@ -131,7 +132,7 @@ describe("月初流程与去弹窗通告板", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("按风格、生涯阶段、在制专辑、危机状态与剧情标签构建加权事件候选", () => {
+  it("按四大音乐时代(60月桶)、风格、在制作品、已发作品数、低精力与危机标签构建加权事件候选", () => {
     const mockChoice = {
       id: "c1",
       label: "选项",
@@ -157,20 +158,40 @@ describe("月初流程与去弹窗通告板", () => {
         choices: [mockChoice],
       },
       {
-        id: "era3-event",
-        pool: "performance",
-        title: "转折期事件",
+        id: "era1-rent-check",
+        pool: "life",
+        title: "独立潮租约",
         text: "文本",
-        minMonth: 72,
+        minMonth: 1,
+        maxMonth: 60,
+        weight: 1.5,
+        choices: [mockChoice],
+      },
+      {
+        id: "era2-viral-hook",
+        pool: "publicOpinion",
+        title: "流量潮副歌",
+        text: "文本",
+        minMonth: 61,
+        maxMonth: 120,
+        weight: 1.5,
+        choices: [mockChoice],
+      },
+      {
+        id: "work-active",
+        pool: "album",
+        title: "作品制作事件",
+        text: "文本",
+        requiresActiveWork: true,
         weight: 1,
         choices: [mockChoice],
       },
       {
-        id: "album-active",
+        id: "needs-work",
         pool: "album",
-        title: "专辑事件",
+        title: "需要已发作品",
         text: "文本",
-        requiresActiveAlbum: true,
+        minReleasedWorks: 1,
         weight: 1,
         choices: [mockChoice],
       },
@@ -193,28 +214,70 @@ describe("月初流程与去弹窗通告板", () => {
       },
     ];
 
+    // Month 36 is still Era 1 (M1-M60) -> era1-rent-check keeps its Era 1 weight boost!
+    const era1Game = createTestGame();
+    era1Game.calendar.completedMonths = 35; // Month 36
+    const era1Weights = Object.fromEntries(
+      buildWeightedEventCandidates(era1Game, mockCatalog).map((item) => [
+        item.id,
+        item.weight,
+      ]),
+    );
+    expect(era1Weights["era1-rent-check"]).toBeGreaterThan(2.5);
+    expect(era1Weights["era2-viral-hook"]).toBeUndefined();
+    expect(era1Weights["needs-work"]).toBeUndefined();
+
+    // Month 72 is Era 2 (M61-M120)
     const popGame = createTestGame();
     popGame.band.genre = "pop";
-    popGame.calendar.completedMonths = 71; // month 72 (era 3: 6-10 yrs)
+    popGame.band.energy = 28; // < 35 low energy boost
+    popGame.band.reputation = 60;
+    popGame.calendar.completedMonths = 71; // Month 72 (Era 2)
     popGame.band.conflictPenalty = 3;
     popGame.financialCrisis = {
       active: true,
       monthsRemaining: 4,
       consecutiveNegativeMonths: 6,
     };
-    popGame.activeAlbum = {
-      id: "alb-1",
+    popGame.activeWork = {
+      id: "work-1",
+      kind: "single",
       workingTitle: "霓虹样本",
-      coverId: null,
-      startedInMonth: 70,
-      progress: 30,
-      quality: null,
       direction: "commercial",
+      leadWriterMemberId: popGame.members[0].id,
+      inspirationIds: [],
+      inspirationNames: [],
+      featuredSingleIds: [],
+      stepsCompleted: 1,
+      totalSteps: 2,
       eventQualityDelta: 0,
-      creationCheckpointResolved: false,
-      arrangementCheckpointResolved: false,
-      recordingCheckpointResolved: false,
+      startedInMonth: 72,
     };
+    popGame.releasedWorks = [
+      {
+        id: "rel-1",
+        kind: "single",
+        title: "夜车",
+        coverId: "pop-stage-light",
+        direction: "commercial",
+        leadWriterMemberId: popGame.members[0].id,
+        inspirationIds: [],
+        inspirationNames: [],
+        featuredSingleIds: [],
+        releasedInMonth: 65,
+        eraId: "shortVideoBoom",
+        criticScore: 8.1,
+        chartPeak: 9,
+        chartLabel: "全网热歌榜 #9",
+        comments: [],
+        streams: 35_000,
+        grossRevenue: 14_000,
+        netRevenue: 14_000,
+        royaltyMonthsRemaining: 4,
+        totalRoyalties: 1_200,
+        awardWon: null,
+      },
+    ];
     popGame.members[0].hiddenTags = ["共同创作"];
 
     const popWeights = Object.fromEntries(
@@ -234,22 +297,19 @@ describe("月初流程与去弹窗通告板", () => {
       ]),
     );
 
-    // Pop commercial multiplier (1.25) + financial crisis boost (1.45) > Indie (0.85)
     expect(popWeights["industry-base"]).toBeGreaterThan(
       indieWeights["industry-base"],
     );
-    expect(indieWeights["industry-base"]).toBe(0.85);
-    // Era 3 match boosts era3-event above base weight 1
-    expect(popWeights["era3-event"]).toBeGreaterThan(1.5);
-    // Active album boosts album event
-    expect(popWeights["album-active"]).toBeGreaterThan(1);
-    expect(indieWeights["album-active"]).toBeUndefined();
-    // Conflict penalty boosts member event
+    expect(popWeights["era2-viral-hook"]).toBeGreaterThan(3);
+    expect(popWeights["work-active"]).toBeGreaterThan(1);
+    expect(indieWeights["work-active"]).toBeUndefined();
+    expect(popWeights["needs-work"]).toBeDefined();
+    expect(indieWeights["needs-work"]).toBeUndefined();
+    // Conflict + low energy boost member tension event
     expect(popWeights["member-tension"]).toBeGreaterThan(
       indieWeights["member-tension"],
     );
-    // Matching hidden tag callback event gets boosted (plus financial strain life boost)
-    expect(popWeights["tag-callback"]).toBeGreaterThan(2);
+    expect(popWeights["tag-callback"]).toBeGreaterThan(2.5);
     expect(indieWeights["tag-callback"]).toBeUndefined();
   });
 
@@ -282,6 +342,7 @@ describe("月初流程与去弹窗通告板", () => {
       await waitFor(() => {
         expect(prepareEventSpy).toHaveBeenCalledTimes(1);
       });
+      await screen.findByRole("region", { name: "本月通告" });
       const candidates = prepareEventSpy.mock.calls[0][0] as Array<{
         id: string;
         weight: number;
