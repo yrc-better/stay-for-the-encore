@@ -1,15 +1,19 @@
 import { summarizeBandChemistryBonuses } from "./chemistry";
 import { MAX_ATTRIBUTE, MIN_ATTRIBUTE } from "./constants";
-import type {
-  BandAttributes,
-  BandState,
-  Member,
-  MemberStats,
-  MemberStatus,
-  PerformanceRating,
+import {
+  MEMBER_MOODS,
+  type BandAttributes,
+  type BandState,
+  type Member,
+  type MemberMood,
+  type PerformanceRating,
 } from "./types";
 
-export function clamp(value: number, min = MIN_ATTRIBUTE, max = MAX_ATTRIBUTE): number {
+export function clamp(
+  value: number,
+  min = MIN_ATTRIBUTE,
+  max = MAX_ATTRIBUTE,
+): number {
   return Math.min(max, Math.max(min, value));
 }
 
@@ -17,117 +21,120 @@ export function roundToOneDecimal(value: number): number {
   return Math.round((value + Number.EPSILON) * 10) / 10;
 }
 
-export function clampMemberStats(stats: MemberStats): MemberStats {
-  return {
-    professional: clamp(stats.professional),
-    creativity: clamp(stats.creativity),
-    performance: clamp(stats.performance),
-    popularity: clamp(stats.popularity),
-    belonging: clamp(stats.belonging),
-  };
+/**
+ * Applies a natural mastery curve to positive stat gains:
+ * - 0..49: 100% punchy early-game growth
+ * - 50..74: 65% mid-career growth (min +1)
+ * - 75..89: 40% veteran growth (min +1)
+ * - 90..100: 25% legend-tier growth (min +1 if rawDelta >= 2)
+ * Negative deltas are applied directly without scaling.
+ */
+export function scalePositiveGrowth(current: number, rawDelta: number): number {
+  if (rawDelta <= 0) {
+    return rawDelta;
+  }
+  if (current < 40) {
+    return rawDelta;
+  }
+  if (current < 60) {
+    return Math.max(1, Math.round(rawDelta * 0.55));
+  }
+  if (current < 75) {
+    return rawDelta >= 2 ? Math.max(1, Math.round(rawDelta * 0.35)) : 0;
+  }
+  if (current < 88) {
+    return rawDelta >= 3 ? Math.max(1, Math.round(rawDelta * 0.25)) : 0;
+  }
+  return rawDelta >= 5 ? 1 : 0;
 }
 
 function average(values: number[]): number {
   if (values.length === 0) {
     return 0;
   }
-
   return values.reduce((sum, value) => sum + value, 0) / values.length;
 }
 
-export function calculateBandAttributes(
-  members: readonly Member[],
-  band: Pick<
-    BandState,
-    "basePopularity" | "funds" | "conflictPenalty" | "temporaryTeamBonus"
-  >,
-): BandAttributes {
-  if (members.length === 0) {
-    return {
-      creativity: 0,
-      musicianship: 0,
-      stagecraft: 0,
-      popularity: clamp(band.basePopularity),
-      teamSpirit: clamp(band.temporaryTeamBonus - band.conflictPenalty),
-      funds: band.funds,
-    };
-  }
-
-  const professionalValues = members.map((member) => member.stats.professional);
-  const creationValues = members
-    .map((member) => member.stats.creativity)
-    .sort((left, right) => right - left);
-  const performanceValues = members.map((member) => member.stats.performance);
-  const popularityValues = members.map((member) => member.stats.popularity);
-  const belongingValues = members.map((member) => member.stats.belonging);
-  const player = members.find((member) => member.isPlayer) ?? members[0];
-
-  const musicianship =
-    average(professionalValues) * 0.7 + Math.min(...professionalValues) * 0.3;
-  const creativity =
-    (creationValues[0] ?? 0) * 0.6 +
-    (creationValues[1] ?? creationValues[0] ?? 0) * 0.3 +
-    average(creationValues) * 0.1;
-  const conflictReduction = summarizeBandChemistryBonuses(members).conflictReduction;
-  const effectiveConflictPenalty = band.conflictPenalty * (1 - conflictReduction);
-  const teamSpirit = clamp(
-    average(belongingValues) - effectiveConflictPenalty + band.temporaryTeamBonus,
+export function shiftMood(mood: MemberMood, improvementSteps: number): MemberMood {
+  const currentIndex = MEMBER_MOODS.indexOf(mood);
+  const nextIndex = clamp(
+    currentIndex - improvementSteps,
+    0,
+    MEMBER_MOODS.length - 1,
   );
-  const stagecraft =
-    player.stats.performance * 0.4 +
-    average(performanceValues) * 0.4 +
-    teamSpirit * 0.2;
-  const popularity = band.basePopularity * 0.75 + average(popularityValues) * 0.25;
-
-  return {
-    creativity: roundToOneDecimal(clamp(creativity)),
-    musicianship: roundToOneDecimal(clamp(musicianship)),
-    stagecraft: roundToOneDecimal(clamp(stagecraft)),
-    popularity: roundToOneDecimal(clamp(popularity)),
-    teamSpirit: roundToOneDecimal(teamSpirit),
-    funds: band.funds,
-  };
+  return MEMBER_MOODS[nextIndex];
 }
 
-export function shiftStatus(status: MemberStatus, recoveryLevels: number): MemberStatus {
-  const order: MemberStatus[] = ["excellent", "good", "normal", "tired", "awful"];
-  const currentIndex = order.indexOf(status);
-  const nextIndex = clamp(currentIndex - recoveryLevels, 0, order.length - 1);
-  return order[nextIndex];
-}
-
-export function statusNumericModifier(status: MemberStatus): number {
-  switch (status) {
-    case "excellent":
+export function moodNumericModifier(mood: MemberMood): number {
+  switch (mood) {
+    case "hyped":
       return 4;
-    case "good":
-      return 2;
-    case "normal":
+    case "steady":
       return 0;
-    case "tired":
+    case "strained":
       return -3;
-    case "awful":
+    case "burnt":
       return -6;
   }
 }
 
-export function averageStatusModifier(members: readonly Member[]): number {
-  return average(members.map((member) => statusNumericModifier(member.status)));
+export function averageMoodModifier(members: readonly Pick<Member, "mood">[]): number {
+  return average(members.map((member) => moodNumericModifier(member.mood)));
 }
 
-export function qualityFromCreativity(creativity: number): number {
-  if (creativity < 15) return 0.5;
-  if (creativity < 30) return 1;
-  if (creativity < 45) return 1.5;
-  if (creativity < 60) return 2;
-  if (creativity < 70) return 2.5;
-  if (creativity < 80) return 3;
-  if (creativity < 90) return 3.5;
-  return 4;
+export function energyNumericModifier(energy: number): number {
+  if (energy >= 75) return 4;
+  if (energy >= 50) return 0;
+  if (energy >= 25) return -4;
+  return -9;
 }
 
-export function clampAlbumQuality(quality: number): number {
-  return Math.round(clamp(quality, 0.5, 5) * 2) / 2;
+export function calculateBandAttributes(
+  members: readonly Pick<Member, "bond" | "mood" | "traits" | "isPlayer">[],
+  band: Pick<
+    BandState,
+    | "creativity"
+    | "musicianship"
+    | "popularity"
+    | "reputation"
+    | "energy"
+    | "socialContacts"
+    | "funds"
+    | "conflictPenalty"
+    | "temporaryTeamBonus"
+  >,
+): BandAttributes {
+  const bonds = members.map((member) => member.bond);
+  const conflictReduction =
+    summarizeBandChemistryBonuses(members).conflictReduction;
+  const effectiveConflictPenalty =
+    band.conflictPenalty * (1 - conflictReduction);
+  const teamSpirit =
+    members.length === 0
+      ? clamp(band.temporaryTeamBonus - band.conflictPenalty)
+      : clamp(
+          average(bonds) - effectiveConflictPenalty + band.temporaryTeamBonus,
+        );
+  const moodBonus = averageMoodModifier(members);
+  const stagecraft = clamp(
+    band.musicianship * 0.5 +
+      teamSpirit * 0.3 +
+      band.reputation * 0.2 +
+      moodBonus * 0.8 +
+      energyNumericModifier(band.energy) * 0.6,
+  );
+
+  return {
+    creativity: roundToOneDecimal(clamp(band.creativity)),
+    musicianship: roundToOneDecimal(clamp(band.musicianship)),
+    popularity: roundToOneDecimal(clamp(band.popularity)),
+    reputation: roundToOneDecimal(clamp(band.reputation)),
+    energy: roundToOneDecimal(clamp(band.energy)),
+    socialContacts: roundToOneDecimal(clamp(band.socialContacts)),
+    stagecraft: roundToOneDecimal(stagecraft),
+    teamSpirit: roundToOneDecimal(teamSpirit),
+    funds: band.funds,
+  };
 }
 
 export const PERFORMANCE_RATING_ORDER: readonly PerformanceRating[] = [
@@ -170,4 +177,14 @@ export function performanceRatingLabel(rating: PerformanceRating): string {
     legendary: "传奇现场",
   };
   return labels[rating];
+}
+
+export function memberMoodLabel(mood: MemberMood): string {
+  const labels: Record<MemberMood, string> = {
+    hyped: "燃起来了",
+    steady: "稳健在线",
+    strained: "有些紧绷",
+    burnt: "透支疲惫",
+  };
+  return labels[mood];
 }

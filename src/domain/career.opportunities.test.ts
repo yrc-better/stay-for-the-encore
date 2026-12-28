@@ -8,25 +8,33 @@ import {
 
 function preparedForSeed(
   seed: number,
-  overrides: { genre?: "pop" | "indie" | "punk" | "metal"; socialContacts?: number } = {},
+  overrides: {
+    genre?: "pop" | "indie" | "punk" | "metal";
+    socialContacts?: number;
+    rankLevel?: 1 | 2 | 3 | 4 | 5 | 6;
+    eraId?: "indieLivehouse" | "shortVideoBoom" | "festivalRevival" | "aiAndLegacy";
+  } = {},
 ) {
   const game = createTestGame();
   const spreadSeed = Math.imul(seed, 2_654_435_761) >>> 0;
   game.rng = { seed: spreadSeed, state: spreadSeed, draws: 0 };
   game.band.unlockedVenueLevel = 5;
-  game.band.basePopularity = 100;
+  game.band.popularity = 100;
   if (overrides.genre) game.band.genre = overrides.genre;
   if (overrides.socialContacts !== undefined) {
     game.band.socialContacts = overrides.socialContacts;
   }
-  game.members.forEach((member) => {
-    member.stats.popularity = 100;
-  });
+  if (overrides.rankLevel !== undefined) {
+    game.band.rankLevel = overrides.rankLevel;
+  }
+  if (overrides.eraId !== undefined) {
+    game.band.currentEraId = overrides.eraId;
+  }
   return prepareMonthOpportunities(game);
 }
 
-describe("月初职业机会", () => {
-  it("同一存档随机状态生成完全一致的持久化机会", () => {
+describe("月初职业机会与限定机缘卡（v4）", () => {
+  it("同一存档随机状态生成完全一致的持久化机会与限定机缘卡", () => {
     const first = preparedForSeed(77);
     const second = preparedForSeed(77);
 
@@ -37,19 +45,29 @@ describe("月初职业机会", () => {
       second.month.commercialOffers,
     );
     expect(first.month.contractOffers).toEqual(second.month.contractOffers);
+    expect(first.month.monthlySurpriseActions).toEqual(
+      second.month.monthlySurpriseActions,
+    );
     expect(first.rng).toEqual(second.rng);
   });
 
-  it("邀请数量覆盖零至三且永远不越界", () => {
+  it("邀请数量覆盖零至三且限定机缘卡数量在 0-2 之间（首月保证 1-2 张）", () => {
     const counts = Array.from(
       { length: 240 },
       (_, index) =>
         preparedForSeed(index + 1).month.performanceInvitations.length,
     );
+    const month1SurpriseCounts = Array.from(
+      { length: 80 },
+      (_, index) =>
+        preparedForSeed(index + 1).month.monthlySurpriseActions.length,
+    );
 
     expect(Math.min(...counts)).toBe(0);
     expect(Math.max(...counts)).toBe(3);
     expect(counts.every((count) => count >= 0 && count <= 3)).toBe(true);
+    expect(Math.min(...month1SurpriseCounts)).toBeGreaterThanOrEqual(1);
+    expect(Math.max(...month1SurpriseCounts)).toBeLessThanOrEqual(2);
   });
 
   it("生成后再次准备不会重抽机会或推进随机种子", () => {
@@ -69,9 +87,9 @@ describe("月初职业机会", () => {
     let zeroContactInvites = 0;
 
     for (let seed = 1; seed <= 120; seed += 1) {
-      const pop = preparedForSeed(seed, { genre: "pop" });
-      const indie = preparedForSeed(seed, { genre: "indie" });
-      const punk = preparedForSeed(seed, { genre: "punk" });
+      const pop = preparedForSeed(seed, { genre: "pop", socialContacts: 0 });
+      const indie = preparedForSeed(seed, { genre: "indie", socialContacts: 0 });
+      const punk = preparedForSeed(seed, { genre: "punk", socialContacts: 0 });
       const highContacts = preparedForSeed(seed, {
         genre: "indie",
         socialContacts: 80,

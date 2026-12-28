@@ -1,3 +1,4 @@
+import { getBandRankByLevel } from "../data/eras";
 import { calculateBandChemistry } from "./chemistry";
 import { cloneGameState } from "./clone";
 import { selectBandAttributes } from "./selectors";
@@ -25,6 +26,8 @@ const STORY_TAG_BIO_LINES: Readonly<Record<string, string>> = {
   商业妥协: "面对市场的几次让步曾引发争论，也迫使乐队重新审视初衷。",
   独立精神: "面对诱惑依然守住创作主权，赢得了独立乐坛持久的敬意。",
   地下口碑: "口耳相传的地下口碑像暗流一样把他们的名字带向更远处。",
+  老歌版权已买断: "后期将全部老歌版权卖断换来体面周转，也成了庆功酒桌上谁都不愿再提的叹息。",
+  老歌版权留队: "哪怕平台开出天价买断，五个人还是把二十年的母带与署名牢牢留在了自己手里。",
 };
 
 function endingTitle(state: GameState, reason: EndingReason): string {
@@ -33,8 +36,9 @@ function endingTitle(state: GameState, reason: EndingReason): string {
   }
 
   const attributes = selectBandAttributes(state);
-  const bestAlbum = state.releasedAlbums.reduce(
-    (best, album) => Math.max(best, album.quality),
+  const albums = state.releasedWorks.filter((work) => work.kind === "album");
+  const bestScore = state.releasedWorks.reduce(
+    (best, work) => Math.max(best, work.criticScore),
     0,
   );
   const legendaryShows = state.performanceRecords.filter(
@@ -43,44 +47,64 @@ function endingTitle(state: GameState, reason: EndingReason): string {
   const encoreLegendaryShows = state.performanceRecords.filter(
     (show) => show.rating === "legendary" && show.encoreSucceeded === true,
   ).length;
-  const commercialAlbums = state.releasedAlbums.filter(
-    (album) => album.direction === "commercial",
+  const commercialWorks = state.releasedWorks.filter(
+    (work) => work.direction === "commercial",
   ).length;
-  const artisticAlbums = state.releasedAlbums.filter(
-    (album) => album.direction === "artistic",
+  const artisticWorks = state.releasedWorks.filter(
+    (work) => work.direction === "artistic",
   ).length;
-  const technicalAlbums = state.releasedAlbums.filter(
-    (album) => album.direction === "technical",
+  const technicalWorks = state.releasedWorks.filter(
+    (work) => work.direction === "technical",
   ).length;
 
+  const awardsWon = state.band.awardsHistory.filter(
+    (entry) => entry.awardWon !== null,
+  ).length;
+
+  // 1. 流行/大厂牌商业路线优先判定「商业巨星」
   if (
-    attributes.popularity >= 85 &&
-    state.releasedAlbums.length >= 4 &&
-    (state.activeContract?.kind === "majorLabel" ||
-      (state.band.genre === "pop" && commercialAlbums >= 3))
+    attributes.popularity >= 82 &&
+    albums.length >= 3 &&
+    (state.band.genre === "pop" ||
+      (state.activeContract?.kind === "majorLabel" &&
+        commercialWorks >= 3 &&
+        state.band.genre !== "metal" &&
+        state.band.genre !== "punk"))
   ) {
     return "商业巨星";
   }
+  // 2. 金属/高演奏技术路线优先判定「技术标杆」
   if (
-    attributes.musicianship >= 90 &&
-    (state.band.genre === "metal" || technicalAlbums >= 2)
+    attributes.musicianship >= 86 &&
+    (state.band.genre === "metal" ||
+      (technicalWorks >= 8 && state.band.genre !== "punk"))
   ) {
     return "技术标杆";
   }
+  // 3. 朋克/返场狂人优先判定「现场之王」
   if (
-    (attributes.creativity >= 90 || bestAlbum >= 4.5) &&
-    (state.band.genre === "indie" || artisticAlbums >= 3)
+    legendaryShows >= 4 &&
+    (state.band.genre === "punk" ||
+      (encoreLegendaryShows >= 6 && state.band.genre !== "indie"))
   ) {
-    return "创作名团";
+    return "现场之王";
   }
+  // 4. 独立坚持无厂牌合约路线：高口碑但不过度商业化 -> 「地下传奇」
   if (
     (state.band.genre === "indie" || state.band.genre === "punk") &&
     state.activeContract === null &&
-    bestAlbum >= 4 &&
-    attributes.popularity >= 45 &&
-    attributes.popularity < 85
+    bestScore >= 8.2 &&
+    attributes.reputation >= 65 &&
+    (attributes.popularity < 92 || awardsWon <= 6)
   ) {
     return "地下传奇";
+  }
+  // 5. 独立/高创作高分艺术路线 -> 「创作名团」
+  if (
+    (attributes.creativity >= 84 || bestScore >= 8.8) &&
+    (state.band.genre === "indie" || artisticWorks >= 4)
+  ) {
+    return "创作名团";
   }
   if (
     legendaryShows >= 3 &&
@@ -90,30 +114,30 @@ function endingTitle(state: GameState, reason: EndingReason): string {
   ) {
     return "现场之王";
   }
-  if (attributes.musicianship >= 90) {
+  if (attributes.musicianship >= 86) {
     return "技术标杆";
   }
-  if (attributes.creativity >= 90 || bestAlbum >= 4.5) {
+  if (attributes.creativity >= 86 || bestScore >= 8.8) {
     return "创作名团";
   }
   if (
     (state.band.genre === "indie" || state.band.genre === "punk") &&
-    bestAlbum >= 4 &&
-    attributes.popularity >= 45
+    bestScore >= 8.0 &&
+    attributes.popularity >= 40
   ) {
     return "地下传奇";
   }
   if (
     state.calendar.completedMonths >= 180 &&
     attributes.teamSpirit >= 60 &&
-    state.releasedAlbums.length >= 3
+    state.releasedWorks.length >= 4
   ) {
     return "长青乐队";
   }
-  if (bestAlbum >= 4 && attributes.popularity < 30) {
+  if (bestScore >= 8.2 && attributes.popularity < 30) {
     return "失落天才";
   }
-  if (attributes.popularity >= 45 && state.releasedAlbums.length <= 1) {
+  if (attributes.popularity >= 45 && state.releasedWorks.length <= 2) {
     return "昙花一现";
   }
   return "自己的声音";
@@ -125,14 +149,19 @@ function endingTags(state: GameState): string[] {
   const encoreLegendaryCount = state.performanceRecords.filter(
     (show) => show.rating === "legendary" && show.encoreSucceeded === true,
   ).length;
+  const awardsWon = state.band.awardsHistory.filter(
+    (item) => item.awardWon !== null,
+  ).length;
   const tags: string[] = [];
 
+  if (state.band.rankLevel === 6) tags.push("时代传奇");
+  if (awardsWon >= 2) tags.push("金曲常客");
   if (encoreLegendaryCount > 0) tags.push("返场封神");
   if (chemistry.length > 0) tags.push(chemistry[0].name);
   if (attributes.teamSpirit >= 75) tags.push("五个人走到了最后");
-  if (attributes.funds >= 100_000) tags.push("经营有方");
-  if (state.releasedAlbums.some((album) => album.quality >= 4.5)) {
-    tags.push("留下杰作");
+  if (attributes.funds >= 150_000) tags.push("经营有方");
+  if (state.releasedWorks.some((work) => work.criticScore >= 8.8)) {
+    tags.push("留下神作");
   }
   if (state.performanceRecords.some((show) => show.rating === "legendary")) {
     tags.push("拥有传奇现场");
@@ -140,11 +169,11 @@ function endingTags(state: GameState): string[] {
   if (state.activeContract === null) tags.push("坚持独立");
   if (tags.length === 0) tags.push("认真活过每一个月");
 
-  return tags.slice(0, 2);
+  return tags.slice(0, 3);
 }
 
-function memberHeadline(member: Member): string {
-  if (member.stats.belonging >= 80) {
+function memberHeadline(member: Member, bandMusicianship: number): string {
+  if (member.bond >= 80) {
     if (member.isPlayer) {
       return "仍愿意为下一首歌拿起吉他，也守住了最初的排练室约定";
     }
@@ -156,13 +185,13 @@ function memberHeadline(member: Member): string {
     }
     return "把乐队当成了第二个家";
   }
-  if (member.stats.belonging >= 50) {
-    if (member.stats.professional >= 85) {
+  if (member.bond >= 50) {
+    if (bandMusicianship >= 85) {
       return "凭过硬的演奏功底在圈内站稳脚跟，带着共同记忆继续前行";
     }
     return "带着共同的记忆继续自己的音乐生活";
   }
-  if (member.stats.belonging >= 20) {
+  if (member.bond >= 20) {
     return "终于学会把分歧留在音乐里";
   }
   return "在漫长的拉扯后选择了新的方向";
@@ -185,11 +214,11 @@ export function buildEndingSummary(
   state: GameState,
   reason: EndingReason,
 ): EndingSummary {
-  const representativeAlbum = [...state.releasedAlbums].sort(
+  const representativeWork = [...state.releasedWorks].sort(
     (left, right) =>
       right.criticScore - left.criticScore ||
-      right.quality - left.quality ||
-      right.listeners - left.listeners ||
+      (right.kind === "album" ? 1 : 0) - (left.kind === "album" ? 1 : 0) ||
+      right.streams - left.streams ||
       left.releasedInMonth - right.releasedInMonth,
   )[0];
   const keyPerformance = [...state.performanceRecords].sort(
@@ -203,11 +232,15 @@ export function buildEndingSummary(
   )[0];
   const years = Math.max(1, Math.ceil(state.calendar.completedMonths / 12));
   const title = endingTitle(state, reason);
+  const rank = getBandRankByLevel(state.band.rankLevel);
   const chemistry = calculateBandChemistry(state.members);
   const meaningfulTags = collectMeaningfulStoryTags(state);
-  const totalRoyalties = state.releasedAlbums.reduce(
-    (sum, album) => sum + album.totalRoyalties,
+  const totalRoyalties = state.releasedWorks.reduce(
+    (sum, work) => sum + work.totalRoyalties,
     0,
+  );
+  const awardsWon = state.band.awardsHistory.filter(
+    (summary) => summary.awardWon !== null,
   );
   const encoreLegendaryShows = state.performanceRecords.filter(
     (show) => show.rating === "legendary" && show.encoreSucceeded === true,
@@ -221,7 +254,9 @@ export function buildEndingSummary(
   if (reason === "specialStory" && state.specialEndingMeta?.summary) {
     sentences.push(state.specialEndingMeta.summary);
   } else {
-    sentences.push(`${state.band.name}共同走过了${years}年。`);
+    sentences.push(
+      `${state.band.name}共同走过了${years}年，最终站上了「${rank.title}」的乐坛位置。`,
+    );
   }
 
   if (chemistry.length > 0) {
@@ -229,17 +264,34 @@ export function buildEndingSummary(
     sentences.push(`这支五人阵容在长年磨合里激发出了${names}的独特化学反应。`);
   }
 
-  if (representativeAlbum) {
+  if (representativeWork) {
+    const kindLabel = representativeWork.kind === "album" ? "专辑" : "单曲";
+    const chartClause =
+      representativeWork.chartPeak !== null
+        ? `、登顶 ${representativeWork.chartLabel}`
+        : "";
     const royaltyClause =
       totalRoyalties > 0
         ? `，全部作品累计收获了 ¥${totalRoyalties.toLocaleString("zh-CN")} 的长尾流媒体版税`
         : "";
     sentences.push(
-      `代表作《${representativeAlbum.title}》收获了媒体 ${representativeAlbum.criticScore.toFixed(1)}/10 的高分评价${royaltyClause}，成为人们回想这支乐队时最先提起的名字。`,
+      `代表${kindLabel}《${representativeWork.title}》收获了乐评 ${representativeWork.criticScore.toFixed(1)}/10 的评价${chartClause}${royaltyClause}，成为人们回想这支乐队时最先提起的名字。`,
     );
   } else {
     sentences.push(
-      "他们没有来得及留下正式专辑，但排练室里的声音仍留在每个人记忆里。",
+      "他们没有来得及留下正式录音作品，但排练室里的声音仍留在每个人记忆里。",
+    );
+  }
+
+  if (awardsWon.length > 0) {
+    const awardNames = [
+      ...new Set(awardsWon.map((entry) => entry.awardWon!.title)),
+    ]
+      .slice(0, 3)
+      .map((name) => `「${name}」`)
+      .join("、");
+    sentences.push(
+      `在年度金曲大赏的聚光灯下，他们先后斩获 ${awardsWon.length} 座奖杯（${awardNames}）。`,
     );
   }
 
@@ -257,31 +309,41 @@ export function buildEndingSummary(
     sentences.push("这段生涯没有宏大的舞台，却有许多真实的排练和选择。");
   }
 
-  const matchedTagLine = meaningfulTags
-    .map((tag) => STORY_TAG_BIO_LINES[tag])
-    .find((line): line is string => Boolean(line));
-  if (matchedTagLine) {
-    sentences.push(matchedTagLine);
-  } else if (meaningfulTags.length > 0) {
-    const highlighted = meaningfulTags
-      .slice(0, 2)
-      .map((tag) => `「${tag}」`)
-      .join("与");
-    sentences.push(`一路留下的${highlighted}印记，也成为这支乐队无法复制的注脚。`);
+  if (
+    state.band.catalogBuyoutActive &&
+    !meaningfulTags.includes("老歌版权已买断")
+  ) {
+    sentences.push(STORY_TAG_BIO_LINES["老歌版权已买断"]);
+  } else {
+    const matchedTagLine = meaningfulTags
+      .map((tag) => STORY_TAG_BIO_LINES[tag])
+      .find((line): line is string => Boolean(line));
+    if (matchedTagLine) {
+      sentences.push(matchedTagLine);
+    } else if (meaningfulTags.length > 0) {
+      const highlighted = meaningfulTags
+        .slice(0, 2)
+        .map((tag) => `「${tag}」`)
+        .join("与");
+      sentences.push(`一路留下的${highlighted}印记，也成为这支乐队无法复制的注脚。`);
+    }
   }
 
   return {
     title,
     reason,
     tags: endingTags(state),
-    representativeAlbumId: representativeAlbum?.id ?? null,
+    representativeWorkId: representativeWork?.id ?? null,
     keyPerformanceId: keyPerformance?.id ?? null,
+    finalRankLevel: rank.level,
+    finalRankTitle: rank.title,
+    awardsWonCount: awardsWon.length,
     memberSummaries: state.members.map((member) => ({
       memberId: member.id,
       name: member.name,
       role: member.role,
-      headline: memberHeadline(member),
-      belonging: member.stats.belonging,
+      headline: memberHeadline(member, state.band.musicianship),
+      bond: member.bond,
     })),
     biography: sentences.join(""),
   };

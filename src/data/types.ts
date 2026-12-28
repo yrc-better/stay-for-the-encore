@@ -21,6 +21,18 @@ export interface MemberStats {
   belonging: number;
 }
 
+export type CoreBandStatKey =
+  | "creativity"
+  | "musicianship"
+  | "popularity"
+  | "reputation"
+  | "energy"
+  | "socialContacts";
+
+export type MemberMood = "hyped" | "steady" | "strained" | "burnt";
+
+export type InspirationRarity = "common" | "rare" | "epic";
+
 export interface PortraitPlaceholder {
   background: string;
   foreground: string;
@@ -84,37 +96,38 @@ export interface CandidateContent {
   portrait: PortraitResource;
 }
 
-export type ActionCategory = "personal" | "band";
+export type ActionCategory = "creation" | "stage" | "management";
 
-export type ActionId =
-  | "personalTraining"
-  | "social"
-  | "partTime"
-  | "rest"
-  | "bandTraining"
+export type CoreActionId =
+  | "composeWork"
   | "rehearsal"
-  | "albumProduction"
-  | "performance"
-  | "promotion"
-  | "teamBuilding";
+  | "liveShow"
+  | "promoteNetwork"
+  | "sideGig"
+  | "hangoutRest";
+
+export type ActionId = CoreActionId;
 
 export interface ActionCostOption {
   id: string;
   label: string;
   actionPoints: number;
   money?: number;
+  energyDelta?: number;
   effectPreview: string;
   statePreview?: string;
 }
 
 export interface ActionContent {
-  id: ActionId;
+  id: CoreActionId;
   category: ActionCategory;
   label: string;
+  shortLabel: string;
   description: string;
   actionPoints: number | readonly number[];
+  energyDelta?: number;
+  moneyCost?: number;
   oncePerMonth: true;
-  targetPrompt?: string;
   costOptions?: readonly ActionCostOption[];
   fixedEffectPreview: readonly string[];
   statePreview?: string;
@@ -156,10 +169,47 @@ export type EventEffectTarget =
   | RecruitableRole;
 
 export type EventEffect =
+  // Native v4 effects
   | {
       type: "funds";
       amount: number;
     }
+  | {
+      type: "coreStat";
+      stat: CoreBandStatKey;
+      amount: number;
+      countsAsPublicActivity?: boolean;
+    }
+  | {
+      type: "bond";
+      target: EventEffectTarget;
+      amount: number;
+    }
+  | {
+      type: "mood";
+      target: EventEffectTarget;
+      mood: MemberMood;
+    }
+  | {
+      type: "dropInspiration";
+      rarity: InspirationRarity;
+    }
+  | {
+      type: "workQuality";
+      delta: 0.5 | -0.5;
+    }
+  | {
+      type: "storyTag";
+      operation: "add" | "remove";
+      tag: string;
+      target?: EventEffectTarget;
+    }
+  | {
+      type: "triggerSpecialEnding";
+      title: string;
+      summary: string;
+    }
+  // Legacy v3 effects (supported natively by v4 domain executor)
   | {
       type: "basePopularity";
       amount: number;
@@ -178,12 +228,6 @@ export type EventEffect =
       steps: 1 | 2;
     }
   | {
-      type: "storyTag";
-      operation: "add" | "remove";
-      tag: string;
-      target?: EventEffectTarget;
-    }
-  | {
       type: "albumQuality";
       delta: 0.5 | -0.5;
     }
@@ -195,11 +239,6 @@ export type EventEffect =
         | "socialContacts"
         | "albumInspirationBonus";
       amount: number;
-    }
-  | {
-      type: "triggerSpecialEnding";
-      title: string;
-      summary: string;
     };
 
 export interface EventOutcome {
@@ -231,11 +270,13 @@ export interface EventContent {
   minPopularity?: number;
   maxPopularity?: number;
   minReleasedAlbums?: number;
+  minReleasedWorks?: number;
   minVenueLevel?: 1 | 2 | 3 | 4 | 5;
   requiresMemberIds?: readonly string[];
   requiresTags?: readonly string[];
   excludesTags?: readonly string[];
   requiresActiveAlbum?: boolean;
+  requiresActiveWork?: boolean;
   once?: boolean;
   cooldownMonths?: number;
   chainId?: string;

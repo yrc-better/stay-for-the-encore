@@ -4,11 +4,17 @@ import {
   EQUIPMENT_CATALOG,
   RECORD_CONTRACTS,
 } from "../data/career";
+import { getMusicEraById } from "../data/eras";
+import {
+  SURPRISE_ACTIONS,
+  type SurpriseActionTemplate,
+} from "../data/surpriseActions";
+import { evaluateBandRank } from "./bandLadder";
 import { cloneGameState } from "./clone";
 import { STYLE_MODIFIERS } from "./constants";
 import { clamp } from "./formulas";
 import { nextRandom, randomInteger } from "./rng";
-import { selectAbsoluteMonth, selectBandAttributes } from "./selectors";
+import { selectAbsoluteMonth } from "./selectors";
 import type {
   CommercialOffer,
   CommercialOfferKind,
@@ -17,6 +23,7 @@ import type {
   EquipmentTier,
   GameState,
   PerformanceInvitation,
+  SurpriseActionInstance,
 } from "./types";
 
 export type CareerMutationResult =
@@ -31,12 +38,12 @@ function mutationFailure(
 }
 
 function invitationPool(state: GameState): (typeof CAREER_VENUE_LEVELS)[number][] {
-  const popularity = selectBandAttributes(state).popularity;
+  const popularity = state.band.popularity;
   return CAREER_VENUE_LEVELS.filter(
     (venue) =>
       venue.level <= state.band.unlockedVenueLevel &&
       (venue.level === 1 ||
-        popularity >= Math.max(0, venue.unlock.minPopularity - 10)),
+        popularity >= Math.max(0, venue.unlock.minPopularity - 12)),
   );
 }
 
@@ -46,6 +53,7 @@ function createInvitationFromPool(
   extraFeeMultiplier = 1,
 ): PerformanceInvitation {
   const currentMonth = selectAbsoluteMonth(state);
+  const era = getMusicEraById(state.band.currentEraId);
   const venues = invitationPool(state);
   const weightedVenues = venues.flatMap((venue) => {
     const majorLabelBonus =
@@ -67,10 +75,16 @@ function createInvitationFromPool(
   );
   state.rng = feeRoll.rng;
   const contactFeeMultiplier =
-    1 + Math.min(0.2, state.band.socialContacts * 0.002);
+    1 + Math.min(0.25, state.band.socialContacts * 0.0025);
+  const eraLiveMultiplier = era.marketMultipliers.liveShowPayout;
   const adjustedFee =
-    Math.round((feeRoll.value * contactFeeMultiplier * extraFeeMultiplier) / 500) *
-    500;
+    Math.round(
+      (feeRoll.value *
+        contactFeeMultiplier *
+        eraLiveMultiplier *
+        extraFeeMultiplier) /
+        500,
+    ) * 500;
 
   return {
     id,
@@ -92,7 +106,7 @@ function createInvitationFromPool(
 }
 
 function buildInvitations(state: GameState): PerformanceInvitation[] {
-  const popularity = selectBandAttributes(state).popularity;
+  const popularity = state.band.popularity;
   const currentMonth = selectAbsoluteMonth(state);
   const storyTags = new Set(
     state.members.flatMap((member) => member.hiddenTags),
@@ -105,8 +119,8 @@ function buildInvitations(state: GameState): PerformanceInvitation[] {
     0.97,
     Math.max(
       0.35,
-      0.72 +
-        Math.min(0.15, popularity * 0.0015) +
+      0.74 +
+        Math.min(0.14, popularity * 0.0014) +
         contactAvailabilityBonus +
         (state.activeContract?.kind === "majorLabel" ? 0.07 : 0) +
         (state.band.genre === "pop"
@@ -127,12 +141,12 @@ function buildInvitations(state: GameState): PerformanceInvitation[] {
   let count = 1;
   const contactsExtraChance = state.band.socialContacts >= 40 ? 0.15 : 0;
 
-  if (popularity >= 10 || state.band.socialContacts >= 30) {
+  if (popularity >= 10 || state.band.socialContacts >= 25) {
     const roll = nextRandom(state.rng);
     state.rng = roll.rng;
     if (roll.value < 0.55 + contactsExtraChance) count += 1;
   }
-  if (popularity >= 35 || state.band.socialContacts >= 65) {
+  if (popularity >= 35 || state.band.socialContacts >= 60) {
     const roll = nextRandom(state.rng);
     state.rng = roll.rng;
     if (roll.value < 0.45 + contactsExtraChance) count += 1;
@@ -168,10 +182,11 @@ function createCommercialOfferInstance(
   idPrefix: string,
 ): CommercialOffer {
   const currentMonth = selectAbsoluteMonth(state);
-  const popularity = selectBandAttributes(state).popularity;
+  const era = getMusicEraById(state.band.currentEraId);
+  const popularity = state.band.popularity;
   const eligible = COMMERCIAL_COLLABORATION_TEMPLATES.filter(
     (template) =>
-      !template.requiresReleasedAlbum || state.releasedAlbums.length > 0,
+      !template.requiresReleasedAlbum || state.releasedWorks.length > 0,
   );
   const selection = randomInteger(state.rng, 0, eligible.length - 1);
   state.rng = selection.rng;
@@ -180,17 +195,20 @@ function createCommercialOfferInstance(
   const basePayout = (4_000 + template.id.length * 250) * scale;
   const genreMultiplier =
     STYLE_MODIFIERS[state.band.genre].commercialPayoutMultiplier;
+  const eraMultiplier = era.marketMultipliers.commercialOffer;
   const contactsMultiplier =
     1 + Math.min(0.25, state.band.socialContacts * 0.0025);
-  const payout = Math.round(basePayout * genreMultiplier * contactsMultiplier);
+  const payout = Math.round(
+    basePayout * genreMultiplier * eraMultiplier * contactsMultiplier,
+  );
   const tone: Record<
     typeof template.id,
     { popularity: number; belonging: number }
   > = {
-    brandPromotion: { popularity: 2, belonging: -1 },
-    albumLicensing: { popularity: 1, belonging: 0 },
-    platformPromotion: { popularity: 3, belonging: 0 },
-    customCollaboration: { popularity: 1, belonging: 1 },
+    brandPromotion: { popularity: 3, belonging: -2 },
+    albumLicensing: { popularity: 2, belonging: 0 },
+    platformPromotion: { popularity: 4, belonging: 0 },
+    customCollaboration: { popularity: 2, belonging: 2 },
   };
 
   return {
@@ -207,9 +225,10 @@ function createCommercialOfferInstance(
 
 function maybeCommercialOffer(state: GameState): CommercialOffer[] {
   const currentMonth = selectAbsoluteMonth(state);
-  const popularity = selectBandAttributes(state).popularity;
+  const popularity = state.band.popularity;
   if (popularity < 10) return [];
 
+  const era = getMusicEraById(state.band.currentEraId);
   const genreChanceMultiplier =
     STYLE_MODIFIERS[state.band.genre].commercialOfferChanceMultiplier;
   const contactsChanceBonus = Math.min(
@@ -217,7 +236,10 @@ function maybeCommercialOffer(state: GameState): CommercialOffer[] {
     state.band.socialContacts * 0.0015,
   );
   const effectiveChance = clamp(
-    0.35 * genreChanceMultiplier + contactsChanceBonus,
+    0.34 *
+      genreChanceMultiplier *
+      (0.75 + 0.25 * era.marketMultipliers.commercialOffer) +
+      contactsChanceBonus,
     0.05,
     0.85,
   );
@@ -255,12 +277,15 @@ function maybeContractOffer(state: GameState): ContractOffer[] {
   if (state.activeContract) return [];
 
   const currentMonth = selectAbsoluteMonth(state);
-  const popularity = selectBandAttributes(state).popularity;
+  const popularity = state.band.popularity;
+  const releasedAlbums = state.releasedWorks.filter(
+    (work) => work.kind === "album",
+  ).length;
   const eligibleKinds: Array<"smallLabel" | "majorLabel"> = [];
-  if (popularity >= 15 && state.releasedAlbums.length >= 1) {
+  if (popularity >= 15 && state.releasedWorks.length >= 1) {
     eligibleKinds.push("smallLabel");
   }
-  if (popularity >= 55 && state.releasedAlbums.length >= 2) {
+  if (popularity >= 55 && releasedAlbums >= 2) {
     eligibleKinds.push("majorLabel");
   }
   if (eligibleKinds.length === 0) return [];
@@ -284,6 +309,89 @@ function maybeContractOffer(state: GameState): ContractOffer[] {
   ];
 }
 
+function toSurpriseInstance(
+  template: SurpriseActionTemplate,
+): SurpriseActionInstance {
+  return {
+    templateId: template.id,
+    title: template.title,
+    badge: template.badge,
+    description: template.description,
+    apCost: template.apCost,
+    fundsCost: template.fundsCost,
+    energyDelta: template.energyDelta,
+    effects: { ...template.effects },
+    resultCopy: template.resultCopy,
+  };
+}
+
+function rollMonthlySurpriseActions(state: GameState): SurpriseActionInstance[] {
+  const currentMonth = selectAbsoluteMonth(state);
+  const eraId = state.band.currentEraId;
+  const rankLevel = state.band.rankLevel;
+
+  const eligible = SURPRISE_ACTIONS.filter((card) => {
+    if (rankLevel < card.minRank) return false;
+    if (card.maxRank !== undefined && rankLevel > card.maxRank) return false;
+    if (card.eras !== undefined && !card.eras.includes(eraId)) return false;
+    if ((state.surpriseCooldowns[card.id] ?? 0) > 0) return false;
+    return true;
+  });
+
+  if (eligible.length === 0) {
+    return [];
+  }
+
+  const countRoll = nextRandom(state.rng);
+  state.rng = countRoll.rng;
+
+  let targetCount: number;
+  if (currentMonth === 1) {
+    // First month guarantees 1-2 surprise cards so players feel the system immediately
+    targetCount = countRoll.value < 0.6 ? 1 : 2;
+  } else if (countRoll.value < 0.15) {
+    targetCount = 0;
+  } else if (countRoll.value < 0.7) {
+    targetCount = 1;
+  } else {
+    targetCount = 2;
+  }
+
+  targetCount = Math.min(targetCount, eligible.length);
+  if (targetCount === 0) {
+    return [];
+  }
+
+  const pool = [...eligible];
+  const picked: SurpriseActionInstance[] = [];
+
+  for (let index = 0; index < targetCount && pool.length > 0; index += 1) {
+    const weights = pool.map((card) => {
+      let weight = card.eras?.includes(eraId) ? 2.2 : 1.0;
+      if (card.minRank === rankLevel) {
+        weight *= 1.35;
+      }
+      return weight;
+    });
+    const totalWeight = weights.reduce((sum, w) => sum + w, 0);
+    const roll = nextRandom(state.rng);
+    state.rng = roll.rng;
+    let cursor = roll.value * totalWeight;
+    let chosenIdx = pool.length - 1;
+    for (let i = 0; i < pool.length; i += 1) {
+      cursor -= weights[i];
+      if (cursor < 0) {
+        chosenIdx = i;
+        break;
+      }
+    }
+    const [chosen] = pool.splice(chosenIdx, 1);
+    picked.push(toSurpriseInstance(chosen));
+  }
+
+  return picked;
+}
+
 export function prepareMonthOpportunities(state: GameState): GameState {
   if (state.status !== "active" || state.month.opportunitiesPrepared) {
     return state;
@@ -294,6 +402,7 @@ export function prepareMonthOpportunities(state: GameState): GameState {
   nextState.month.performanceInvitations = buildInvitations(nextState);
   nextState.month.commercialOffers = maybeCommercialOffer(nextState);
   nextState.month.contractOffers = maybeContractOffer(nextState);
+  nextState.month.monthlySurpriseActions = rollMonthlySurpriseActions(nextState);
   return nextState;
 }
 
@@ -306,14 +415,12 @@ export function acceptCommercialOffer(
 
   const nextState = cloneGameState(state);
   nextState.band.funds += offer.payout;
-  nextState.band.basePopularity = clamp(
-    nextState.band.basePopularity + offer.popularityGain,
+  nextState.band.popularity = clamp(
+    nextState.band.popularity + offer.popularityGain,
   );
   if (offer.belongingChange !== 0) {
     for (const member of nextState.members) {
-      member.stats.belonging = clamp(
-        member.stats.belonging + offer.belongingChange,
-      );
+      member.bond = clamp(member.bond + offer.belongingChange);
     }
   }
   nextState.month.hadPublicActivity = true;
@@ -325,8 +432,9 @@ export function acceptCommercialOffer(
     month: selectAbsoluteMonth(nextState),
     type: "commercial",
     title: `完成${offer.title}`,
-    description: `合作收入 ¥${offer.payout.toLocaleString("zh-CN")}，基础人气 +${offer.popularityGain}。`,
+    description: `合作收入 ¥${offer.payout.toLocaleString("zh-CN")}，人气 +${offer.popularityGain}。`,
   });
+  evaluateBandRank(nextState);
   return {
     ok: true,
     state: nextState,
@@ -438,7 +546,7 @@ export function buyEquipment(
   return {
     ok: true,
     state: nextState,
-    message: `${target.displayName}已经接入主角的设备链。`,
+    message: `${target.displayName}已经接入乐队设备链。`,
   };
 }
 
@@ -486,20 +594,4 @@ export function equipmentModifier(
   return (
     baseTotal * STYLE_MODIFIERS[state.band.genre].equipmentModifierMultiplier
   );
-}
-
-export function abandonAlbum(state: GameState): CareerMutationResult {
-  const activeAlbum = state.activeAlbum;
-  if (!activeAlbum) return mutationFailure(state, "当前没有在制专辑");
-  const nextState = cloneGameState(state);
-  const title = activeAlbum.workingTitle;
-  nextState.activeAlbum = null;
-  nextState.history.push({
-    id: `album-abandon-${selectAbsoluteMonth(nextState)}`,
-    month: selectAbsoluteMonth(nextState),
-    type: "album",
-    title: "放弃当前专辑",
-    description: `乐队停止了《${title}》的制作，保留精力重新出发。`,
-  });
-  return { ok: true, state: nextState, message: "当前专辑已经放弃。" };
 }

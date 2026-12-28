@@ -1,8 +1,9 @@
 import type { GameState } from "../domain/types";
 import {
-  migrateLegacyHeadToV3,
-  migrateV1ToV3,
-  migrateV2State,
+  migrateLegacyHeadToV4,
+  migrateV1ToV4,
+  migrateV2ToV4,
+  migrateV3State,
 } from "./migrations";
 import {
   gameStateSchema,
@@ -10,8 +11,9 @@ import {
   type SaveEnvelope,
 } from "./schema";
 
-export const SAVE_VERSION = 3;
-export const SAVE_KEY = "band-backstage-simulator.save.v3";
+export const SAVE_VERSION = 4;
+export const SAVE_KEY = "band-backstage-simulator.save.v4";
+export const LEGACY_V3_SAVE_KEY = "band-backstage-simulator.save.v3";
 export const LEGACY_V2_SAVE_KEY = "band-backstage-simulator.save.v2";
 export const LEGACY_V1_SAVE_KEY = "band-backstage-simulator.save.v1";
 export const LEGACY_HEAD_SAVE_KEY = "band-simulator-save";
@@ -145,8 +147,18 @@ function parseImportedPayload(value: unknown): ParsedPayload {
     if (value.saveVersion === SAVE_VERSION) {
       return parseCurrentEnvelope(value);
     }
+    if (value.saveVersion === 3) {
+      const candidate = migrateV3State(value);
+      if (!candidate) {
+        return { ok: false, error: "v3 存档迁移失败" };
+      }
+      return createEnvelope(
+        candidate.state,
+        candidate.savedAt ?? currentTimestamp(),
+      );
+    }
     if (value.saveVersion === 2) {
-      const candidate = migrateV2State(value);
+      const candidate = migrateV2ToV4(value);
       if (!candidate) {
         return { ok: false, error: "v2 存档迁移失败" };
       }
@@ -161,8 +173,19 @@ function parseImportedPayload(value: unknown): ParsedPayload {
     };
   }
 
+  if (isRecord(value) && value.version === 3 && !("state" in value)) {
+    const candidate = migrateV3State(value);
+    if (!candidate) {
+      return { ok: false, error: "v3 存档迁移失败" };
+    }
+    return createEnvelope(
+      candidate.state,
+      candidate.savedAt ?? currentTimestamp(),
+    );
+  }
+
   if (isRecord(value) && value.version === 2 && !("state" in value)) {
-    const candidate = migrateV2State(value);
+    const candidate = migrateV2ToV4(value);
     if (!candidate) {
       return { ok: false, error: "v2 存档迁移失败" };
     }
@@ -173,7 +196,7 @@ function parseImportedPayload(value: unknown): ParsedPayload {
   }
 
   if (isRecord(value) && value.version === 1 && !("state" in value)) {
-    const candidate = migrateV1ToV3(value);
+    const candidate = migrateV1ToV4(value);
     if (!candidate) {
       return { ok: false, error: "v1 存档迁移失败" };
     }
@@ -184,7 +207,7 @@ function parseImportedPayload(value: unknown): ParsedPayload {
   }
 
   if (isRecord(value) && "state" in value && "version" in value) {
-    const candidate = migrateLegacyHeadToV3(value);
+    const candidate = migrateLegacyHeadToV4(value);
     if (!candidate) {
       if (
         typeof value.version === "number" &&
@@ -209,6 +232,7 @@ function parseImportedPayload(value: unknown): ParsedPayload {
 function firstExistingSave(storage: StorageLike): ExistingSave {
   for (const key of [
     SAVE_KEY,
+    LEGACY_V3_SAVE_KEY,
     LEGACY_V2_SAVE_KEY,
     LEGACY_V1_SAVE_KEY,
     LEGACY_HEAD_SAVE_KEY,
@@ -264,15 +288,27 @@ function migrateStoredSave(
   }
 
   const candidate =
-    sourceKey === LEGACY_V2_SAVE_KEY
-      ? migrateV2State(parsed.value)
-      : sourceKey === LEGACY_V1_SAVE_KEY
-        ? migrateV1ToV3(parsed.value)
-        : migrateLegacyHeadToV3(parsed.value);
+    sourceKey === LEGACY_V3_SAVE_KEY
+      ? migrateV3State(parsed.value)
+      : sourceKey === LEGACY_V2_SAVE_KEY
+        ? migrateV2ToV4(parsed.value)
+        : sourceKey === LEGACY_V1_SAVE_KEY
+          ? migrateV1ToV4(parsed.value)
+          : migrateLegacyHeadToV4(parsed.value);
 
   if (!candidate) {
     const value = parsed.value;
     if (isRecord(value)) {
+      if (
+        sourceKey === LEGACY_V3_SAVE_KEY &&
+        "saveVersion" in value &&
+        value.saveVersion !== 3
+      ) {
+        return {
+          status: "invalid",
+          error: `存档版本 ${String(value.saveVersion)} 暂不受支持`,
+        };
+      }
       if (
         sourceKey === LEGACY_V2_SAVE_KEY &&
         "saveVersion" in value &&
@@ -298,11 +334,13 @@ function migrateStoredSave(
     return {
       status: "invalid",
       error:
-        sourceKey === LEGACY_V2_SAVE_KEY
-          ? "v2 存档格式无效，无法迁移"
-          : sourceKey === LEGACY_V1_SAVE_KEY
-            ? "v1 存档格式无效，无法迁移"
-            : "旧版存档格式无效，无法迁移",
+        sourceKey === LEGACY_V3_SAVE_KEY
+          ? "v3 存档格式无效，无法迁移"
+          : sourceKey === LEGACY_V2_SAVE_KEY
+            ? "v2 存档格式无效，无法迁移"
+            : sourceKey === LEGACY_V1_SAVE_KEY
+              ? "v1 存档格式无效，无法迁移"
+              : "旧版存档格式无效，无法迁移",
     };
   }
 
@@ -473,6 +511,7 @@ export function clearSavedGame(
 
   try {
     storage.removeItem(SAVE_KEY);
+    storage.removeItem(LEGACY_V3_SAVE_KEY);
     storage.removeItem(LEGACY_V2_SAVE_KEY);
     storage.removeItem(LEGACY_V1_SAVE_KEY);
     storage.removeItem(LEGACY_HEAD_SAVE_KEY);

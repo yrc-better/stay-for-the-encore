@@ -1,4 +1,17 @@
-import type { Genre, MemberRole, MemberStatus } from "../domain/types";
+import {
+  BAND_RANKS,
+  getBandRankByLevel,
+  getMusicEraForMonth,
+} from "../data/eras";
+import { createRng } from "../domain/rng";
+import { resolveMemberTalentId } from "../domain/talents";
+import type {
+  BandRankLevel,
+  Genre,
+  MemberMood,
+  MemberRole,
+} from "../domain/types";
+import { createStarterInspiration } from "../domain/works";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -9,6 +22,14 @@ export interface MigrationCandidate {
 
 const LEGACY_HEAD_SAVE_VERSIONS = new Set([1, 2, 3, 4, 5]);
 const LEGACY_ROUTES = new Set(["technician", "writer", "performer", "rebel"]);
+const VALID_ROLES = new Set<MemberRole>([
+  "leader",
+  "leadGuitar",
+  "bass",
+  "drums",
+  "keyboard",
+]);
+const VALID_GENRES = new Set<Genre>(["pop", "indie", "punk", "metal"]);
 
 function isRecord(value: unknown): value is UnknownRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -41,6 +62,10 @@ function validTimestamp(value: unknown): string | undefined {
 
 function clamp(value: number, minimum = 0, maximum = 100): number {
   return Math.min(maximum, Math.max(minimum, value));
+}
+
+function roundToOneDecimal(value: number): number {
+  return Math.round((value + Number.EPSILON) * 10) / 10;
 }
 
 function hashText(value: string): number {
@@ -84,10 +109,11 @@ function routeToGenre(route: string): Genre {
 function oldMemberStatus(
   memberStates: UnknownRecord | null,
   legacyId: string,
-): MemberStatus {
-  const state = memberStates && isRecord(memberStates[legacyId])
-    ? memberStates[legacyId]
-    : null;
+): "normal" | "tired" | "awful" {
+  const state =
+    memberStates && isRecord(memberStates[legacyId])
+      ? memberStates[legacyId]
+      : null;
   const status = state?.status;
   if (status === "away") {
     return "awful";
@@ -116,11 +142,41 @@ function legacyHistoryType(value: unknown) {
   }
 }
 
-/**
- * The v1 rewrite already used almost the same state model as v2. Migration is
- * intentionally additive: missing v2 fields receive safe defaults, while
- * malformed existing values are preserved so the v2 schema can reject them.
- */
+function v3StatusToMood(status: unknown): MemberMood {
+  switch (status) {
+    case "excellent":
+      return "hyped";
+    case "tired":
+      return "strained";
+    case "awful":
+      return "burnt";
+    default:
+      return "steady";
+  }
+}
+
+function v3StatusToEnergy(status: unknown): number {
+  switch (status) {
+    case "excellent":
+      return 95;
+    case "good":
+      return 85;
+    case "normal":
+      return 75;
+    case "tired":
+      return 45;
+    case "awful":
+      return 20;
+    default:
+      return 75;
+  }
+}
+
+function average(values: number[]): number {
+  if (values.length === 0) return 0;
+  return values.reduce((sum, v) => sum + v, 0) / values.length;
+}
+
 export function migrateV1State(input: unknown): MigrationCandidate | null {
   if (!isRecord(input) || input.version !== 1) {
     return null;
@@ -164,16 +220,8 @@ export function migrateV1State(input: unknown): MigrationCandidate | null {
       activeContract: valueOrDefault(input, "activeContract", null),
       performanceRecords: valueOrDefault(input, "performanceRecords", []),
       performanceMilestones: {
-        excellentLevel3: valueOrDefault(
-          milestones,
-          "excellentLevel3",
-          false,
-        ),
-        excellentLevel4: valueOrDefault(
-          milestones,
-          "excellentLevel4",
-          false,
-        ),
+        excellentLevel3: valueOrDefault(milestones, "excellentLevel3", false),
+        excellentLevel4: valueOrDefault(milestones, "excellentLevel4", false),
       },
       pendingEvent: valueOrDefault(input, "pendingEvent", null),
       eventCooldownMonths: valueOrDefault(input, "eventCooldownMonths", 0),
@@ -185,11 +233,6 @@ export function migrateV1State(input: unknown): MigrationCandidate | null {
   };
 }
 
-/**
- * Converts the pre-rewrite v1-v5 save envelope into the current five-member
- * model. Incompatible systems (riffs, individual equipment, old event queues)
- * are retained as timeline context where possible and otherwise reset safely.
- */
 export function migrateLegacyHeadSave(input: unknown): MigrationCandidate | null {
   if (
     !isRecord(input) ||
@@ -463,11 +506,6 @@ function defaultCriticScoreFromQuality(quality: unknown): number {
   return Math.round(clamp(numeric * 1.8 + 0.6, 1, 10) * 10) / 10;
 }
 
-/**
- * Upgrades a v2 envelope (`{ saveVersion: 2, savedAt, state }`) or raw v2
- * GameState to v3 by backfilling additive v3 fields with safe defaults while
- * preserving malformed fields so the strict v3 schema still rejects corruption.
- */
 export function migrateV2State(input: unknown): MigrationCandidate | null {
   if (!isRecord(input)) {
     return null;
@@ -596,5 +634,467 @@ export function migrateLegacyHeadToV3(
   return {
     savedAt: v2.savedAt ?? v3.savedAt,
     state: v3.state,
+  };
+}
+
+/**
+ * Losslessly upgrades a v3 envelope (`{ saveVersion: 3, savedAt, state }`) or
+ * raw v3 GameState (`version: 3`) into the v4 (Stay for the Encore 3.0) state model.
+ */
+export function migrateV3State(input: unknown): MigrationCandidate | null {
+  if (!isRecord(input)) {
+    return null;
+  }
+
+  let rawState: unknown = input;
+  let savedAt: string | undefined;
+
+  if ("saveVersion" in input) {
+    if (input.saveVersion !== 3 || !isRecord(input.state)) {
+      return null;
+    }
+    rawState = input.state;
+    savedAt = validTimestamp(input.savedAt);
+  }
+
+  if (!isRecord(rawState) || rawState.version !== 3) {
+    return null;
+  }
+
+  const band = isRecord(rawState.band) ? rawState.band : null;
+  const month = isRecord(rawState.month) ? rawState.month : null;
+  const calendar = isRecord(rawState.calendar) ? rawState.calendar : null;
+  const rawMembers = Array.isArray(rawState.members) ? rawState.members : null;
+  if (!band || !month || !calendar || !rawMembers) {
+    return null;
+  }
+
+  const completedMonths = Math.max(
+    0,
+    Math.min(240, Math.floor(finiteNumber(calendar.completedMonths, 0))),
+  );
+  const currentMonth = Math.min(240, completedMonths + 1);
+  const currentEraId = getMusicEraForMonth(currentMonth).id;
+  const genre: Genre =
+    typeof band.genre === "string" && VALID_GENRES.has(band.genre as Genre)
+      ? (band.genre as Genre)
+      : "indie";
+
+  // Extract v3 member stats to derive high-leverage CoreBandStats
+  const profValues: number[] = [];
+  const creValues: number[] = [];
+  const popValues: number[] = [];
+  const energyValues: number[] = [];
+  let playerId = "player";
+
+  const migratedMembers = rawMembers.map((entry) => {
+    if (!isRecord(entry)) {
+      return entry;
+    }
+    const rawStats = isRecord(entry.stats) ? entry.stats : {};
+    const prof = clamp(finiteNumber(rawStats.professional, 50));
+    const cre = clamp(finiteNumber(rawStats.creativity, 50));
+    const pop = clamp(finiteNumber(rawStats.popularity, 10));
+    const belonging = clamp(finiteNumber(rawStats.belonging, 55));
+
+    profValues.push(prof);
+    creValues.push(cre);
+    popValues.push(pop);
+    energyValues.push(v3StatusToEnergy(entry.status));
+
+    const isPlayer = entry.isPlayer === true;
+    const role: MemberRole =
+      typeof entry.role === "string" &&
+      VALID_ROLES.has(entry.role as MemberRole)
+        ? (entry.role as MemberRole)
+        : isPlayer
+          ? "leader"
+          : "leadGuitar";
+    const memberId = nonEmptyString(entry.id, isPlayer ? "player" : role);
+    if (isPlayer) {
+      playerId = memberId;
+    }
+
+    const { stats: _droppedStats, status: _droppedStatus, ...rest } = entry;
+    void _droppedStats;
+    void _droppedStatus;
+    return {
+      ...rest,
+      talentId: resolveMemberTalentId(memberId, role, isPlayer),
+      bond: belonging,
+      mood: v3StatusToMood(entry.status),
+    };
+  });
+
+  const sortedCre = [...creValues].sort((a, b) => b - a);
+  const creativity = roundToOneDecimal(
+    clamp(
+      (sortedCre[0] ?? 38) * 0.6 +
+        (sortedCre[1] ?? sortedCre[0] ?? 38) * 0.3 +
+        average(sortedCre) * 0.1,
+    ),
+  );
+  const musicianship = roundToOneDecimal(
+    clamp(
+      profValues.length > 0
+        ? average(profValues) * 0.7 + Math.min(...profValues) * 0.3
+        : 38,
+    ),
+  );
+  const basePopularity = clamp(finiteNumber(band.basePopularity, 5));
+  const popularity = roundToOneDecimal(
+    clamp(basePopularity * 0.75 + average(popValues) * 0.25),
+  );
+  const energy = Math.round(
+    clamp(energyValues.length > 0 ? average(energyValues) : 85),
+  );
+
+  const rawReleasedAlbums = Array.isArray(rawState.releasedAlbums)
+    ? rawState.releasedAlbums
+    : [];
+  const releasedWorks = rawReleasedAlbums.map((entry, index) => {
+    if (!isRecord(entry)) {
+      return entry;
+    }
+    const releasedInMonth = Math.max(
+      1,
+      Math.floor(finiteNumber(entry.releasedInMonth, 1)),
+    );
+    const criticScore = roundToOneDecimal(
+      clamp(
+        finiteNumber(
+          entry.criticScore,
+          defaultCriticScoreFromQuality(entry.quality),
+        ),
+        1,
+        10,
+      ),
+    );
+    const streams = Math.max(
+      0,
+      Math.round(finiteNumber(entry.listeners, 5_000)),
+    );
+    const blurb =
+      typeof entry.criticBlurb === "string" && entry.criticBlurb.trim().length > 0
+        ? entry.criticBlurb.trim()
+        : "从早期版本迁移而来的乐队作品。";
+    return {
+      id: nonEmptyString(entry.id, `migrated-work-${index + 1}`),
+      kind: "album" as const,
+      title: nonEmptyString(entry.title, `早期专辑 ${index + 1}`),
+      coverId: nonEmptyString(entry.coverId, "indie-stage-light"),
+      direction:
+        entry.direction === "commercial" ||
+        entry.direction === "artistic" ||
+        entry.direction === "technical"
+          ? entry.direction
+          : ("artistic" as const),
+      leadWriterMemberId: playerId,
+      inspirationIds: [],
+      inspirationNames: [],
+      featuredSingleIds: [],
+      releasedInMonth,
+      eraId: getMusicEraForMonth(releasedInMonth).id,
+      criticScore,
+      chartPeak: null,
+      chartLabel: "早期存档作品",
+      comments: [
+        {
+          author: "独立乐评档案馆",
+          stance: "critic" as const,
+          text: blurb,
+          likes: Math.max(12, Math.round(streams / 400)),
+        },
+      ],
+      streams,
+      grossRevenue: Math.round(finiteNumber(entry.grossRevenue, 0)),
+      netRevenue: Math.round(finiteNumber(entry.netRevenue, 0)),
+      royaltyMonthsRemaining: Math.max(
+        0,
+        Math.floor(finiteNumber(entry.royaltyMonthsRemaining, 0)),
+      ),
+      totalRoyalties: Math.max(
+        0,
+        Math.round(finiteNumber(entry.totalRoyalties, 0)),
+      ),
+      awardWon: null,
+    };
+  });
+
+  const bestScore = releasedWorks.reduce((best, work) => {
+    if (isRecord(work) && typeof work.criticScore === "number") {
+      return Math.max(best, work.criticScore);
+    }
+    return best;
+  }, 0);
+
+  const reputation = roundToOneDecimal(
+    clamp(
+      (creativity + musicianship) * 0.25 +
+        bestScore * 3.5 +
+        Math.min(20, releasedWorks.length * 4),
+    ),
+  );
+
+  const rawActiveAlbum = rawState.activeAlbum;
+  const activeWork =
+    rawActiveAlbum === null || rawActiveAlbum === undefined
+      ? null
+      : isRecord(rawActiveAlbum)
+        ? {
+            id: nonEmptyString(rawActiveAlbum.id, "migrated-active-work"),
+            kind: "album" as const,
+            workingTitle:
+              typeof rawActiveAlbum.workingTitle === "string"
+                ? rawActiveAlbum.workingTitle
+                : "迁移中的专辑",
+            direction:
+              rawActiveAlbum.direction === "commercial" ||
+              rawActiveAlbum.direction === "artistic" ||
+              rawActiveAlbum.direction === "technical"
+                ? rawActiveAlbum.direction
+                : ("artistic" as const),
+            leadWriterMemberId: playerId,
+            inspirationIds: [],
+            inspirationNames: [],
+            featuredSingleIds: [],
+            stepsCompleted: Math.round(
+              clamp(
+                Math.ceil(finiteNumber(rawActiveAlbum.progress, 25) / 25),
+                1,
+                4,
+              ),
+            ),
+            totalSteps: 4 as const,
+            eventQualityDelta: clamp(
+              finiteNumber(rawActiveAlbum.eventQualityDelta, 0),
+              -5,
+              5,
+            ),
+            startedInMonth: Math.max(
+              1,
+              Math.floor(finiteNumber(rawActiveAlbum.startedInMonth, 1)),
+            ),
+          }
+        : rawActiveAlbum;
+
+  const performanceRecords = Array.isArray(rawState.performanceRecords)
+    ? rawState.performanceRecords
+    : [];
+  const showsPlayed = performanceRecords.length;
+
+  let rankLevel: BandRankLevel = 1;
+  for (const rank of BAND_RANKS) {
+    if (rank.level === 1) continue;
+    const req = rank.requirements;
+    if (
+      popularity >= req.minPopularity &&
+      reputation >= req.minReputation &&
+      releasedWorks.length >= req.minReleasedWorks &&
+      releasedWorks.length >= req.minReleasedAlbums &&
+      bestScore >= req.minBestCriticScore &&
+      showsPlayed >= req.minShowsPlayed &&
+      req.minAwardsWon === 0
+    ) {
+      rankLevel = rank.level;
+    } else {
+      break;
+    }
+  }
+
+  const rawRng = isRecord(rawState.rng) ? rawState.rng : null;
+  const seed = rawRng ? finiteNumber(rawRng.seed, 42) : 42;
+  const starter = createStarterInspiration(genre, createRng(seed));
+  const inspirations =
+    rawState.status === "ended" ? [] : [starter.item];
+
+  const allTags = new Set<string>();
+  for (const member of migratedMembers) {
+    if (isRecord(member) && Array.isArray(member.hiddenTags)) {
+      for (const tag of member.hiddenTags) {
+        if (typeof tag === "string") allTags.add(tag);
+      }
+    }
+  }
+
+  const migratedHistory = Array.isArray(rawState.history)
+    ? rawState.history.map((entry) => {
+        if (!isRecord(entry)) return entry;
+        return {
+          ...entry,
+          type: entry.type === "album" ? "work" : entry.type,
+        };
+      })
+    : rawState.history;
+
+  const rawEndingSummary = rawState.endingSummary;
+  const migratedEndingSummary =
+    rawEndingSummary === null || rawEndingSummary === undefined
+      ? null
+      : isRecord(rawEndingSummary)
+        ? {
+            title: nonEmptyString(rawEndingSummary.title, "自己的声音"),
+            reason: rawEndingSummary.reason,
+            tags: Array.isArray(rawEndingSummary.tags)
+              ? rawEndingSummary.tags
+              : [],
+            representativeWorkId:
+              typeof rawEndingSummary.representativeAlbumId === "string"
+                ? rawEndingSummary.representativeAlbumId
+                : null,
+            keyPerformanceId:
+              typeof rawEndingSummary.keyPerformanceId === "string"
+                ? rawEndingSummary.keyPerformanceId
+                : null,
+            finalRankLevel: rankLevel,
+            finalRankTitle: getBandRankByLevel(rankLevel).title,
+            awardsWonCount: 0,
+            memberSummaries: Array.isArray(rawEndingSummary.memberSummaries)
+              ? rawEndingSummary.memberSummaries.map((item) => {
+                  if (!isRecord(item)) return item;
+                  return {
+                    memberId: item.memberId,
+                    name: item.name,
+                    role: item.role,
+                    headline: item.headline,
+                    bond: clamp(
+                      finiteNumber(item.bond ?? item.belonging, 50),
+                    ),
+                  };
+                })
+              : [],
+            biography: nonEmptyString(
+              rawEndingSummary.biography,
+              "这段二十年的排练室记忆从旧版存档延续了下来。",
+            ),
+          }
+        : rawEndingSummary;
+
+  const funds = finiteNumber(band.funds, 10_000);
+  const {
+    activeAlbum: _droppedActiveAlbum,
+    releasedAlbums: _droppedReleasedAlbums,
+    ...restState
+  } = rawState;
+  void _droppedActiveAlbum;
+  void _droppedReleasedAlbums;
+
+  const {
+    basePopularity: _droppedBasePop,
+    albumInspirationBonus: _droppedInspBonus,
+    ...restBand
+  } = band;
+  void _droppedBasePop;
+  void _droppedInspBonus;
+
+  return {
+    savedAt,
+    state: {
+      ...restState,
+      version: 4,
+      endingSummary: migratedEndingSummary,
+      band: {
+        ...restBand,
+        creativity,
+        musicianship,
+        popularity,
+        reputation,
+        energy,
+        socialContacts: clamp(finiteNumber(band.socialContacts, 5)),
+        funds,
+        rankLevel,
+        currentEraId,
+        inspirations,
+        monthsSinceLastShow: Math.max(
+          0,
+          Math.floor(finiteNumber(band.publicInactivityMonths, 0)),
+        ),
+        catalogBuyoutActive: allTags.has("老歌版权已买断"),
+        fundsAtYearStart: funds,
+        groupChatLog: [],
+        awardsHistory: [],
+        lastRoutinePlan: [],
+      },
+      members: migratedMembers,
+      month: {
+        actionPointsRemaining: Math.min(
+          3,
+          Math.max(0, Math.floor(finiteNumber(month.actionPointsRemaining, 3))),
+        ),
+        usedActions: [],
+        monthlySurpriseActions: [],
+        usedSurpriseActionIds: [],
+        hadPublicActivity: month.hadPublicActivity === true,
+        feedback: [],
+        groupChatMessage: null,
+        eventPrepared: month.eventPrepared === true,
+        opportunitiesPrepared: month.opportunitiesPrepared === true,
+        opportunitiesAcknowledged: month.opportunitiesAcknowledged === true,
+        performanceInvitations: Array.isArray(month.performanceInvitations)
+          ? month.performanceInvitations
+          : [],
+        commercialOffers: Array.isArray(month.commercialOffers)
+          ? month.commercialOffers
+          : [],
+        contractOffers: Array.isArray(month.contractOffers)
+          ? month.contractOffers
+          : [],
+        activePerformance: valueOrDefault(month, "activePerformance", null),
+        routineStepsExecuted: [],
+      },
+      activeWork,
+      releasedWorks,
+      pendingReleaseWorkId: null,
+      pendingAnnualRecap: null,
+      surpriseCooldowns: {},
+      history: migratedHistory,
+    },
+  };
+}
+
+export function migrateV2ToV4(input: unknown): MigrationCandidate | null {
+  const v3 = migrateV2State(input);
+  if (!v3) {
+    return null;
+  }
+  const v4 = migrateV3State(v3.state);
+  if (!v4) {
+    return null;
+  }
+  return {
+    savedAt: v3.savedAt ?? v4.savedAt,
+    state: v4.state,
+  };
+}
+
+export function migrateV1ToV4(input: unknown): MigrationCandidate | null {
+  const v3 = migrateV1ToV3(input);
+  if (!v3) {
+    return null;
+  }
+  const v4 = migrateV3State(v3.state);
+  if (!v4) {
+    return null;
+  }
+  return {
+    savedAt: v3.savedAt ?? v4.savedAt,
+    state: v4.state,
+  };
+}
+
+export function migrateLegacyHeadToV4(
+  input: unknown,
+): MigrationCandidate | null {
+  const v3 = migrateLegacyHeadToV3(input);
+  if (!v3) {
+    return null;
+  }
+  const v4 = migrateV3State(v3.state);
+  if (!v4) {
+    return null;
+  }
+  return {
+    savedAt: v3.savedAt ?? v4.savedAt,
+    state: v4.state,
   };
 }

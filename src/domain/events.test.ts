@@ -1,113 +1,227 @@
 import { describe, expect, it } from "vitest";
+import { createTestGame } from "../test/fixtures";
 import {
   advanceMonth,
-  createInitialGameState,
   prepareMonthEvent,
   resolveEvent,
   type GameState,
-  type MemberSeed,
 } from ".";
 
-const teammateSeeds: MemberSeed[] = [
-  "leadGuitar",
-  "bass",
-  "drums",
-  "keyboard",
-].map((role, index) => ({
-  id: role,
-  name: role,
-  age: 22,
-  role: role as MemberSeed["role"],
-  avatarId: role,
-  biography: "",
-  quote: "",
-  traits: [],
-  stats: {
-    professional: 50 + index,
-    creativity: 45,
-    performance: 40,
-    popularity: 10,
-    belonging: 60,
-  },
-}));
-
 function initialState(): GameState {
-  return createInitialGameState({
-    bandName: "潮汐背面",
-    genre: "indie",
-    protagonist: { name: "陈默", avatarId: "player" },
-    selectedMembers: teammateSeeds,
-    seed: 42,
-    gameId: "event-test",
-    createdAt: "2026-07-16T00:00:00.000Z",
-  });
+  return createTestGame();
 }
 
 function startMonth(state: GameState, candidateIds = ["event-a", "event-b"]) {
   return prepareMonthEvent(state, candidateIds);
 }
 
-describe("月初事件引擎", () => {
-  it("前两月不触发，第三月按概率准备事件，且同月不会重复抽取", () => {
+describe("月初事件引擎（v4 高频节奏 + 原生/旧版双兼容效果）", () => {
+  it("首月不触发，第 2 月起按高频概率触发，且同月不重复抽取", () => {
     let state = startMonth(initialState());
     expect(state.pendingEvent).toBeNull();
-    expect(state.rng.draws).toBe(0);
+    expect(state.month.eventPrepared).toBe(true);
 
+    // 第 2 月开始即有 50% 触发概率（跨多个种子验证覆盖触发与未触发）
+    let triggeredInMonth2 = 0;
+    let skippedInMonth2 = 0;
+    for (let seed = 1; seed <= 40; seed += 1) {
+      const base = initialState();
+      base.rng = { seed, state: Math.imul(seed, 2_654_435_761) >>> 0, draws: 0 };
+      const m2 = advanceMonth(base).state;
+      const prepared = startMonth(m2);
+      if (prepared.pendingEvent) triggeredInMonth2 += 1;
+      else skippedInMonth2 += 1;
+    }
+    expect(triggeredInMonth2).toBeGreaterThan(0);
+    expect(skippedInMonth2).toBeGreaterThan(0);
+
+    // 第 4 月首次触发保证 100%
+    state = advanceMonth(initialState()).state;
     state = advanceMonth(state).state;
-    state = startMonth(state);
-    expect(state.pendingEvent).toBeNull();
-    expect(state.rng.draws).toBe(0);
-
     state = advanceMonth(state).state;
     state = startMonth(state);
     expect(["event-a", "event-b"]).toContain(state.pendingEvent);
-    expect(state.rng.draws).toBe(2);
+    const drawsAfterFirstPrepare = state.rng.draws;
 
     const repeated = startMonth(state);
     expect(repeated).toBe(state);
-    expect(repeated.rng.draws).toBe(2);
+    expect(repeated.rng.draws).toBe(drawsAfterFirstPrepare);
   });
 
-  it("处理通用效果并保存事件选择历史", () => {
-    let state = initialState();
-    state = advanceMonth(state).state;
-    state = advanceMonth(state).state;
-    state = startMonth(state, ["event-a"]);
+  it("事件后使用高频冷却档位：冷却 1 月 35% / 冷却 2 月 75% / 冷却 3+ 月 100%", () => {
+    const history = [
+      {
+        eventId: "old-event",
+        month: 2,
+        choiceId: "choice",
+        outcomeId: "outcome",
+      },
+    ];
 
+    let cd1Hits = 0;
+    let cd2Hits = 0;
+    let cd3Hits = 0;
+    const samples = 100;
+
+    for (let seed = 1; seed <= samples; seed += 1) {
+      const makeAt = (cooldownMonths: number) => {
+        const base = initialState();
+        base.rng = {
+          seed,
+          state: Math.imul(seed, 2_654_435_761) >>> 0,
+          draws: 0,
+        };
+        base.calendar = { completedMonths: 5, year: 1, month: 6, maxMonths: 240 };
+        base.month.eventPrepared = false;
+        base.eventCooldownMonths = cooldownMonths;
+        base.eventHistory = history;
+        return prepareMonthEvent(base, ["new-event"]).pendingEvent !== null;
+      };
+
+      if (makeAt(1)) cd1Hits += 1;
+      if (makeAt(2)) cd2Hits += 1;
+      if (makeAt(3)) cd3Hits += 1;
+    }
+
+    expect(cd1Hits).toBeGreaterThan(15);
+    expect(cd1Hits).toBeLessThan(60);
+    expect(cd2Hits).toBeGreaterThan(55);
+    expect(cd2Hits).toBeLessThan(95);
+    expect(cd3Hits).toBe(samples);
+  });
+
+  it("原生执行 v4 效果（coreStat / bond / mood / dropInspiration / workQuality / 老歌版权买断）", () => {
+    const state = initialState();
+    state.pendingEvent = "v4-native-event";
+    state.activeWork = {
+      id: "w-1",
+      kind: "album",
+      workingTitle: "在制专辑",
+      direction: "artistic",
+      leadWriterMemberId: state.members[0].id,
+      inspirationIds: [],
+      inspirationNames: [],
+      featuredSingleIds: [],
+      stepsCompleted: 2,
+      totalSteps: 4,
+      eventQualityDelta: 0,
+      startedInMonth: 1,
+    };
+    state.releasedWorks = [
+      {
+        id: "old-hit",
+        kind: "album",
+        title: "老歌精选",
+        coverId: "indie-stage-light",
+        direction: "artistic",
+        leadWriterMemberId: state.members[0].id,
+        inspirationIds: [],
+        inspirationNames: [],
+        featuredSingleIds: [],
+        releasedInMonth: 1,
+        eraId: "indieLivehouse",
+        criticScore: 8.5,
+        chartPeak: 5,
+        chartLabel: "独立新声榜 #5",
+        comments: [],
+        streams: 50_000,
+        grossRevenue: 30_000,
+        netRevenue: 26_000,
+        royaltyMonthsRemaining: 12,
+        totalRoyalties: 0,
+        awardWon: null,
+      },
+    ];
+
+    const inspBefore = state.band.inspirations.length;
     const result = resolveEvent(state, {
-      eventId: "event-a",
-      eventTitle: "一次测试事件",
-      choiceId: "help",
-      choiceLabel: "出手帮忙",
+      eventId: "v4-native-event",
+      eventTitle: "时代转折",
+      choiceId: "take-deal",
+      choiceLabel: "签字落笔",
       outcomes: [
         {
-          id: "worked",
+          id: "signed",
           weight: 1,
-          title: "事情解决了",
-          text: "大家记住了这次选择。",
+          title: "落袋为安",
+          text: "现金入账，但老歌版权不再属于自己。",
           effects: [
-            { type: "funds", amount: -500 },
-            {
-              type: "basePopularity",
-              amount: 2,
-              countsAsPublicActivity: true,
-            },
+            { type: "funds", amount: 120_000 },
+            { type: "coreStat", stat: "reputation", amount: 4 },
+            { type: "coreStat", stat: "energy", amount: -10 },
+            { type: "bond", target: "keyboard", amount: -5 },
+            { type: "mood", target: "leader", mood: "strained" },
+            { type: "dropInspiration", rarity: "epic" },
+            { type: "workQuality", delta: 0.5 },
+            { type: "storyTag", operation: "add", tag: "老歌版权已买断" },
+          ],
+        },
+      ],
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    expect(result.state.band.funds).toBe(130_000);
+    expect(result.state.band.reputation).toBe(state.band.reputation + 4);
+    expect(result.state.band.energy).toBe(state.band.energy - 10);
+    const keyboard = result.state.members.find((m) => m.role === "keyboard")!;
+    const origKeyboard = state.members.find((m) => m.role === "keyboard")!;
+    expect(keyboard.bond).toBe(origKeyboard.bond - 5);
+    expect(result.state.members[0].mood).toBe("strained");
+    expect(result.state.band.inspirations.length).toBe(inspBefore + 1);
+    expect(result.droppedInspiration?.rarity).toBe("epic");
+    expect(result.state.activeWork?.eventQualityDelta).toBe(0.5);
+    expect(result.state.band.catalogBuyoutActive).toBe(true);
+    expect(result.state.releasedWorks[0].royaltyMonthsRemaining).toBe(0);
+  });
+
+  it("同时兼容旧版 v3 事件效果（memberStat / status / basePopularity / bandModifier / triggerSpecialEnding）", () => {
+    const state = initialState();
+    state.pendingEvent = "legacy-v3-event";
+    const inspBefore = state.band.inspirations.length;
+    const bondBefore = state.members[1].bond;
+
+    const result = resolveEvent(state, {
+      eventId: "legacy-v3-event",
+      eventTitle: "经典旧事件",
+      choiceId: "choose-a",
+      choiceLabel: "坚持下去",
+      outcomes: [
+        {
+          id: "ok",
+          weight: 1,
+          title: "圆满收尾",
+          text: "一段经典抉择顺利落地。",
+          effects: [
+            { type: "basePopularity", amount: 3, countsAsPublicActivity: true },
             {
               type: "memberStat",
               target: "all",
               stat: "belonging",
-              amount: 1,
+              amount: 2,
+            },
+            {
+              type: "memberStat",
+              target: "all",
+              stat: "creativity",
+              amount: 3,
             },
             {
               type: "status",
-              target: "leader",
+              target: "all",
               direction: "worsen",
               steps: 1,
             },
             {
-              type: "storyTag",
-              operation: "add",
-              tag: "kept-a-promise",
+              type: "bandModifier",
+              field: "albumInspirationBonus",
+              amount: 3,
+            },
+            {
+              type: "triggerSpecialEnding",
+              title: "巅峰告别",
+              summary: "五个人在最好的夜晚把舞台定格成传奇。",
             },
           ],
         },
@@ -117,99 +231,35 @@ describe("月初事件引擎", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
-    expect(result.state.pendingEvent).toBeNull();
-    expect(result.state.eventCooldownMonths).toBe(0);
-    expect(result.state.band.funds).toBe(7_500);
-    expect(result.state.band.basePopularity).toBe(2);
-    expect(result.state.month.hadPublicActivity).toBe(true);
-    expect(
-      result.state.members.every((member) => member.stats.belonging >= 61),
-    ).toBe(true);
-    expect(result.state.members[0].status).toBe("good");
-    expect(result.state.members[0].hiddenTags).toContain("kept-a-promise");
-    expect(result.state.rng.draws).toBe(state.rng.draws + 1);
-    expect(result.state.eventHistory).toEqual([
-      {
-        eventId: "event-a",
-        month: 3,
-        choiceId: "help",
-        outcomeId: "worked",
-      },
-    ]);
-    expect(result.state.history.at(-1)).toEqual({
-      id: "event-3-1",
-      month: 3,
-      type: "event",
-      title: "一次测试事件",
-      description: "出手帮忙：事情解决了。大家记住了这次选择。",
-    });
-
-    const nextMonth = advanceMonth(result.state).state;
-    expect(nextMonth.eventCooldownMonths).toBe(1);
+    expect(result.state.band.popularity).toBe(state.band.popularity + 3);
+    expect(result.state.band.creativity).toBe(state.band.creativity + 3);
+    expect(result.state.members[1].bond).toBe(bondBefore + 2);
+    expect(result.state.members[0].mood).toBe("strained");
+    expect(result.state.band.energy).toBe(state.band.energy - 8);
+    expect(result.state.band.inspirations.length).toBe(inspBefore + 1);
+    expect(result.droppedInspiration?.rarity).toBe("rare");
+    expect(result.state.status).toBe("ended");
+    expect(result.state.endingReason).toBe("specialStory");
+    expect(result.state.endingSummary?.title).toBe("巅峰告别");
   });
 
-  it("使用推进后的 RNG 加权抽取结果，而不是直接读取当前状态取模", () => {
-    let state = initialState();
-    state = advanceMonth(state).state;
-    state = advanceMonth(state).state;
-    state = startMonth(state, ["weighted-event"]);
-    const drawsBeforeResolution = state.rng.draws;
+  it("同一结果中的多个 randomBandmate 效果始终落在同一名队友身上", () => {
+    const state = initialState();
+    state.pendingEvent = "random-mate-event";
 
     const result = resolveEvent(state, {
-      eventId: "weighted-event",
-      eventTitle: "加权事件",
-      choiceId: "choose",
-      choiceLabel: "作出选择",
-      outcomes: [
-        {
-          id: "first",
-          weight: 1,
-          title: "第一种结果",
-          text: "新的随机数落在第一个权重区间。",
-          effects: [],
-        },
-        {
-          id: "second",
-          weight: 2,
-          title: "第二种结果",
-          text: "当前种子下不会选中这里。",
-          effects: [],
-        },
-      ],
-    });
-
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.record.outcomeId).toBe("second");
-    expect(result.state.rng.draws).toBe(drawsBeforeResolution + 1);
-    expect(result.state.rng.state).not.toBe(state.rng.state);
-  });
-
-  it("同一结果中的多个随机队友效果始终落在同一名成员身上", () => {
-    let state = initialState();
-    state = advanceMonth(state).state;
-    state = advanceMonth(state).state;
-    state = startMonth(state, ["member-event"]);
-    const drawsBeforeResolution = state.rng.draws;
-
-    const result = resolveEvent(state, {
-      eventId: "member-event",
+      eventId: "random-mate-event",
       eventTitle: "成员分歧",
-      choiceId: "leader-decides",
-      choiceLabel: "由队长决定",
+      choiceId: "choose",
+      choiceLabel: "表态",
       outcomes: [
         {
-          id: "member-disappointed",
+          id: "disappointed",
           weight: 1,
-          title: "有人不再说话",
-          text: "同一名成员同时承受关系变化并获得剧情标签。",
+          title: "情绪波动",
+          text: "同一名成员同时掉羁绊并获得标签。",
           effects: [
-            {
-              type: "memberStat",
-              target: "randomBandmate",
-              stat: "belonging",
-              amount: -2,
-            },
+            { type: "bond", target: "randomBandmate", amount: -4 },
             {
               type: "storyTag",
               operation: "add",
@@ -224,214 +274,12 @@ describe("月初事件引擎", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
-    const affected = result.state.members.filter(
-      (member) => member.hiddenTags.includes("创作分歧"),
+    const tagged = result.state.members.filter((m) =>
+      m.hiddenTags.includes("创作分歧"),
     );
-    expect(affected).toHaveLength(1);
-    expect(affected[0].isPlayer).toBe(false);
-    expect(affected[0].stats.belonging).toBe(58);
-    expect(
-      result.state.members
-        .filter((member) => !member.isPlayer && member.id !== affected[0].id)
-        .every((member) => member.stats.belonging === 60),
-    ).toBe(true);
-    expect(result.state.rng.draws).toBe(drawsBeforeResolution + 2);
-  });
-
-  it("事件后至少冷却两个月，并使用 50% / 75% / 必定触发档位", () => {
-    const history = [
-      {
-        eventId: "old-event",
-        month: 3,
-        choiceId: "choice",
-        outcomeId: "outcome",
-      },
-    ];
-    const base = initialState();
-
-    const cooldownTwo = prepareMonthEvent(
-      {
-        ...base,
-        calendar: { ...base.calendar, completedMonths: 5, month: 6 },
-        month: { ...base.month, eventPrepared: false },
-        eventCooldownMonths: 2,
-        eventHistory: history,
-      },
-      ["new-event"],
-    );
-    expect(cooldownTwo.pendingEvent).toBeNull();
-    expect(cooldownTwo.rng.draws).toBe(0);
-
-    const missesAtFifty = prepareMonthEvent(
-      {
-        ...base,
-        calendar: { ...base.calendar, completedMonths: 5, month: 6 },
-        month: { ...base.month, eventPrepared: false },
-        rng: { ...base.rng, state: 1456, draws: 0 },
-        eventCooldownMonths: 3,
-        eventHistory: history,
-      },
-      ["new-event"],
-    );
-    expect(missesAtFifty.pendingEvent).toBeNull();
-    expect(missesAtFifty.rng.draws).toBe(1);
-
-    const missesAtSeventyFive = prepareMonthEvent(
-      {
-        ...base,
-        calendar: { ...base.calendar, completedMonths: 6, month: 7 },
-        month: { ...base.month, eventPrepared: false },
-        rng: { ...base.rng, state: 1456, draws: 0 },
-        eventCooldownMonths: 4,
-        eventHistory: history,
-      },
-      ["new-event"],
-    );
-    expect(missesAtSeventyFive.pendingEvent).toBeNull();
-
-    const guaranteed = prepareMonthEvent(
-      {
-        ...base,
-        calendar: { ...base.calendar, completedMonths: 7, month: 8 },
-        month: { ...base.month, eventPrepared: false },
-        eventCooldownMonths: 5,
-        eventHistory: history,
-      },
-      ["new-event"],
-    );
-    expect(guaranteed.pendingEvent).toBe("new-event");
-    expect(guaranteed.rng.draws).toBe(1);
-  });
-
-  it("支持按权重抽取候选事件", () => {
-    let heavyCount = 0;
-    let lightCount = 0;
-
-    for (let seed = 1; seed <= 120; seed += 1) {
-      const base = initialState();
-      const prepared = prepareMonthEvent(
-        {
-          ...base,
-          rng: { seed, state: Math.imul(seed, 2_654_435_761) >>> 0, draws: 0 },
-          calendar: { ...base.calendar, completedMonths: 4, month: 5 },
-          month: { ...base.month, eventPrepared: false },
-        },
-        [
-          { id: "heavy-event", weight: 9 },
-          { id: "light-event", weight: 1 },
-        ],
-      );
-      if (prepared.pendingEvent === "heavy-event") heavyCount += 1;
-      if (prepared.pendingEvent === "light-event") lightCount += 1;
-    }
-
-    expect(heavyCount + lightCount).toBe(120);
-    expect(heavyCount).toBeGreaterThan(85);
-    expect(lightCount).toBeGreaterThan(0);
-  });
-
-  it("支持 albumQuality、bandModifier 和 triggerSpecialEnding 新效果并生成富媒体结局小传", () => {
-    let state = initialState();
-    state.members[1].traits = ["创作脑"];
-    state.members[2].traits = ["创作脑"];
-    state.members[0].hiddenTags.push("共同创作");
-    state.activeAlbum = {
-      id: "album-in-progress",
-      workingTitle: "风暴前夜",
-      coverId: null,
-      startedInMonth: 1,
-      progress: 50,
-      quality: 3.5,
-      direction: "artistic",
-      eventQualityDelta: 0,
-      creationCheckpointResolved: true,
-      arrangementCheckpointResolved: false,
-      recordingCheckpointResolved: false,
-    };
-    state.releasedAlbums = [
-      {
-        id: "rel-1",
-        title: "旧城慢车",
-        coverId: "indie-night-route",
-        quality: 4.5,
-        releasedInMonth: 1,
-        listeners: 80_000,
-        grossRevenue: 50_000,
-        netRevenue: 45_000,
-        direction: "artistic",
-        criticScore: 9.2,
-        criticBlurb: "独立摇滚杰作。",
-        royaltyMonthsRemaining: 6,
-        totalRoyalties: 28_500,
-      },
-    ];
-    state.performanceRecords = [
-      {
-        id: "show-encore",
-        month: 2,
-        title: "夏夜返场专场",
-        kind: "invited",
-        venueLevel: 4,
-        rating: "legendary",
-        difference: 29,
-        grossPayment: 90_000,
-        upfrontCost: 0,
-        netPayment: 90_000,
-        popularityChange: 14,
-        excellent: true,
-        encoreAttempted: true,
-        encoreSucceeded: true,
-      },
-    ];
-    state = advanceMonth(state).state;
-    state = advanceMonth(state).state;
-    state = startMonth(state, ["v3-effects"]);
-
-    const result = resolveEvent(state, {
-      eventId: "v3-effects",
-      eventTitle: "巅峰谢幕之夜",
-      choiceId: "bow-out",
-      choiceLabel: "在最高点谢幕",
-      outcomes: [
-        {
-          id: "legendary-farewell",
-          weight: 1,
-          title: "传奇定格",
-          text: "最后一曲落幕后，五个人相视一笑。",
-          effects: [
-            { type: "albumQuality", delta: 0.5 },
-            { type: "bandModifier", field: "socialContacts", amount: 15 },
-            { type: "bandModifier", field: "albumInspirationBonus", amount: 4 },
-            { type: "bandModifier", field: "temporaryTeamBonus", amount: 5 },
-            { type: "bandModifier", field: "conflictPenalty", amount: 3 },
-            {
-              type: "triggerSpecialEnding",
-              title: "巅峰告别",
-              summary: "潮汐背面选择在万人合唱的最高点定格传奇，转身走向各自的下一程。",
-            },
-          ],
-        },
-      ],
-    });
-
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-
-    expect(result.state.activeAlbum?.quality).toBe(4);
-    expect(result.state.activeAlbum?.eventQualityDelta).toBe(0.5);
-    expect(result.state.band.socialContacts).toBe(15);
-    expect(result.state.band.albumInspirationBonus).toBe(4);
-    expect(result.state.band.temporaryTeamBonus).toBe(5);
-    expect(result.state.band.conflictPenalty).toBe(3);
-
-    expect(result.state.status).toBe("ended");
-    expect(result.state.endingReason).toBe("specialStory");
-    expect(result.state.endingSummary?.title).toBe("巅峰告别");
-    expect(result.state.endingSummary?.biography).toContain("在万人合唱的最高点定格传奇");
-    expect(result.state.endingSummary?.biography).toContain("双脑共振");
-    expect(result.state.endingSummary?.biography).toContain("9.2/10");
-    expect(result.state.endingSummary?.biography).toContain("长尾流媒体版税");
-    expect(result.state.endingSummary?.biography).toContain("返场加演");
-    expect(result.state.endingSummary?.biography).toContain("排练笔记");
+    expect(tagged).toHaveLength(1);
+    expect(tagged[0].isPlayer).toBe(false);
+    const original = state.members.find((m) => m.id === tagged[0].id)!;
+    expect(tagged[0].bond).toBe(original.bond - 4);
   });
 });

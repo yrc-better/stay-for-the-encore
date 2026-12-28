@@ -5,11 +5,12 @@ import {
   type MemberSeed,
 } from "../domain";
 
-function candidateSeed(
-  candidate: (typeof CANDIDATES_BY_ROLE)["leadGuitar"][number] |
-    (typeof CANDIDATES_BY_ROLE)["bass"][number] |
-    (typeof CANDIDATES_BY_ROLE)["drums"][number] |
-    (typeof CANDIDATES_BY_ROLE)["keyboard"][number],
+export function candidateToMemberSeed(
+  candidate:
+    | (typeof CANDIDATES_BY_ROLE)["leadGuitar"][number]
+    | (typeof CANDIDATES_BY_ROLE)["bass"][number]
+    | (typeof CANDIDATES_BY_ROLE)["drums"][number]
+    | (typeof CANDIDATES_BY_ROLE)["keyboard"][number],
 ): MemberSeed {
   return {
     id: candidate.id,
@@ -20,6 +21,8 @@ function candidateSeed(
     biography: candidate.biography,
     quote: candidate.quote,
     traits: candidate.tags.map((tag) => tag.label),
+    talentId: candidate.id,
+    initialBond: candidate.stats.belonging,
     stats: {
       professional: candidate.stats.professional,
       creativity: candidate.stats.creation,
@@ -39,14 +42,13 @@ export function createTestGame(): GameState {
       avatarId: "player-midnight",
     },
     selectedMembers: [
-      candidateSeed(CANDIDATES_BY_ROLE.leadGuitar[0]),
-      candidateSeed(CANDIDATES_BY_ROLE.bass[0]),
-      candidateSeed(CANDIDATES_BY_ROLE.drums[0]),
-      candidateSeed(CANDIDATES_BY_ROLE.keyboard[0]),
+      candidateToMemberSeed(CANDIDATES_BY_ROLE.leadGuitar[0]),
+      candidateToMemberSeed(CANDIDATES_BY_ROLE.bass[0]),
+      candidateToMemberSeed(CANDIDATES_BY_ROLE.drums[0]),
+      candidateToMemberSeed(CANDIDATES_BY_ROLE.keyboard[0]),
     ],
     seed: 42,
     gameId: "ui-test",
     createdAt: "2026-07-16T00:00:00.000Z",
   });
 }
-

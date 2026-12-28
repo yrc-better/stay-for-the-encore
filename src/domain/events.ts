@@ -1,7 +1,8 @@
+import { evaluateBandRank } from "./bandLadder";
 import { summarizeBandChemistryBonuses } from "./chemistry";
 import { cloneGameState } from "./clone";
 import { finishCareer } from "./endings";
-import { clamp, clampAlbumQuality, shiftStatus } from "./formulas";
+import { clamp, shiftMood } from "./formulas";
 import { nextRandom, randomInteger } from "./rng";
 import type {
   EventChoiceResolution,
@@ -11,10 +12,12 @@ import type {
   EventOutcomeCandidate,
   EventResolutionResult,
   GameState,
+  InspirationItem,
   Member,
   SpecialEndingMeta,
   WeightedEventCandidate,
 } from "./types";
+import { dropInspiration } from "./works";
 
 function normalizeCandidates(
   candidatesInput: readonly (string | WeightedEventCandidate)[],
@@ -35,14 +38,20 @@ function normalizeCandidates(
   return [...byId.entries()].map(([id, weight]) => ({ id, weight }));
 }
 
+/**
+ * v4 high-frequency event pacing:
+ * - 1 month after event: 35%
+ * - 2 months after event: 75%
+ * - 3+ months after event: 100%
+ */
 function triggerProbability(cooldownMonths: number): number {
-  if (cooldownMonths < 3) {
+  if (cooldownMonths <= 0) {
     return 0;
   }
-  if (cooldownMonths === 3) {
-    return 0.5;
+  if (cooldownMonths === 1) {
+    return 0.35;
   }
-  if (cooldownMonths === 4) {
+  if (cooldownMonths === 2) {
     return 0.75;
   }
   return 1;
@@ -66,9 +75,9 @@ function selectWeightedCandidateId(
 }
 
 /**
- * Prepares at most one event for the current month. Accepts either plain IDs
- * or weighted candidates (`{ id, weight }`) and draws deterministically through
- * the serializable RNG.
+ * Prepares at most one event for the current month.
+ * First event is eligible starting Month 2 (50% M2, 80% M3, 100% M4+).
+ * Subsequent events use 35% (cooldown 1) / 75% (cooldown 2) / 100% (cooldown 3+).
  */
 export function prepareMonthEvent(
   state: GameState,
@@ -102,7 +111,8 @@ export function prepareMonthEvent(
   const nextState = cloneGameState(state);
   nextState.month.eventPrepared = true;
 
-  if (currentMonth <= 2) {
+  // Month 1 stays clear of random events so players focus on first actions & starter single
+  if (currentMonth <= 1) {
     return nextState;
   }
 
@@ -116,7 +126,7 @@ export function prepareMonthEvent(
 
   if (firstEvent) {
     const probability =
-      currentMonth === 3 ? 0.5 : currentMonth === 4 ? 0.75 : 1;
+      currentMonth === 2 ? 0.5 : currentMonth === 3 ? 0.8 : 1;
     if (probability === 1) {
       shouldTrigger = true;
     } else {
@@ -149,6 +159,7 @@ export function prepareMonthEvent(
 interface EventResolutionContext {
   randomBandmate: Member | null | undefined;
   specialEnding: SpecialEndingMeta | null;
+  droppedInspiration: InspirationItem | null;
 }
 
 function resolveTargetMembers(
@@ -193,29 +204,56 @@ function applyEffect(
     case "funds":
       state.band.funds += effect.amount;
       return;
-    case "basePopularity":
-      state.band.basePopularity = clamp(
-        state.band.basePopularity + effect.amount,
-      );
-      if (effect.countsAsPublicActivity) {
+
+    // Native v4 effects
+    case "coreStat": {
+      state.band[effect.stat] = clamp(state.band[effect.stat] + effect.amount);
+      if (
+        effect.stat === "popularity" &&
+        effect.amount !== 0 &&
+        effect.countsAsPublicActivity !== false
+      ) {
         state.month.hadPublicActivity = true;
       }
       return;
-    case "memberStat":
+    }
+
+    case "bond": {
       for (const member of resolveTargetMembers(state, effect.target, context)) {
-        member.stats[effect.stat] = clamp(
-          member.stats[effect.stat] + effect.amount,
-        );
-      }
-      return;
-    case "status": {
-      const direction = effect.direction === "improve" ? 1 : -1;
-      for (const member of resolveTargetMembers(state, effect.target, context)) {
-        member.status = shiftStatus(member.status, direction * effect.steps);
+        member.bond = clamp(member.bond + effect.amount);
       }
       return;
     }
-    case "storyTag":
+
+    case "mood": {
+      for (const member of resolveTargetMembers(state, effect.target, context)) {
+        member.mood = effect.mood;
+      }
+      return;
+    }
+
+    case "dropInspiration": {
+      context.droppedInspiration = dropInspiration(
+        state,
+        "event",
+        effect.rarity,
+      );
+      return;
+    }
+
+    case "workQuality":
+    case "albumQuality": {
+      if (state.activeWork) {
+        state.activeWork.eventQualityDelta = clamp(
+          state.activeWork.eventQualityDelta + effect.delta,
+          -2,
+          2,
+        );
+      }
+      return;
+    }
+
+    case "storyTag": {
       for (const member of resolveTargetMembers(
         state,
         effect.target ?? "leader",
@@ -231,21 +269,69 @@ function applyEffect(
           );
         }
       }
-      return;
-    case "albumQuality":
-      if (state.activeAlbum) {
-        state.activeAlbum.eventQualityDelta = clamp(
-          state.activeAlbum.eventQualityDelta + effect.delta,
-          -2,
-          2,
-        );
-        if (state.activeAlbum.quality !== null) {
-          state.activeAlbum.quality = clampAlbumQuality(
-            state.activeAlbum.quality + effect.delta,
-          );
+      // Late-game catalog buyout hook (Gotcha #7!)
+      if (effect.operation === "add" && effect.tag === "老歌版权已买断") {
+        state.band.catalogBuyoutActive = true;
+        for (const work of state.releasedWorks) {
+          work.royaltyMonthsRemaining = 0;
         }
       }
       return;
+    }
+
+    case "triggerSpecialEnding": {
+      const meta: SpecialEndingMeta = {
+        title: effect.title.trim() || "特别终章",
+        summary: effect.summary.trim(),
+      };
+      state.specialEndingMeta = meta;
+      context.specialEnding = meta;
+      return;
+    }
+
+    // Legacy v3 effects mapped natively onto v4 state
+    case "basePopularity": {
+      state.band.popularity = clamp(state.band.popularity + effect.amount);
+      if (effect.countsAsPublicActivity) {
+        state.month.hadPublicActivity = true;
+      }
+      return;
+    }
+
+    case "memberStat": {
+      if (effect.stat === "belonging") {
+        for (const member of resolveTargetMembers(state, effect.target, context)) {
+          member.bond = clamp(member.bond + effect.amount);
+        }
+        return;
+      }
+      // Ensure randomBandmate still resolves deterministically if paired with storyTag
+      if (effect.target === "randomBandmate") {
+        resolveTargetMembers(state, effect.target, context);
+      }
+      if (effect.stat === "creativity") {
+        state.band.creativity = clamp(state.band.creativity + effect.amount);
+      } else if (effect.stat === "professional") {
+        state.band.musicianship = clamp(state.band.musicianship + effect.amount);
+      } else if (effect.stat === "performance") {
+        state.band.reputation = clamp(state.band.reputation + effect.amount);
+      } else if (effect.stat === "popularity") {
+        state.band.popularity = clamp(state.band.popularity + effect.amount);
+      }
+      return;
+    }
+
+    case "status": {
+      const direction = effect.direction === "improve" ? 1 : -1;
+      for (const member of resolveTargetMembers(state, effect.target, context)) {
+        member.mood = shiftMood(member.mood, direction * effect.steps);
+      }
+      const energyDelta =
+        direction * effect.steps * (effect.target === "all" ? 8 : 5);
+      state.band.energy = clamp(state.band.energy + energyDelta);
+      return;
+    }
+
     case "bandModifier": {
       switch (effect.field) {
         case "conflictPenalty": {
@@ -279,22 +365,13 @@ function applyEffect(
           );
           break;
         case "albumInspirationBonus":
-          state.band.albumInspirationBonus = clamp(
-            state.band.albumInspirationBonus + effect.amount,
-            0,
-            12,
-          );
+          if (effect.amount > 0) {
+            const rarity =
+              effect.amount >= 3 ? "rare" : "common";
+            context.droppedInspiration = dropInspiration(state, "event", rarity);
+          }
           break;
       }
-      return;
-    }
-    case "triggerSpecialEnding": {
-      const meta: SpecialEndingMeta = {
-        title: effect.title.trim() || "特别终章",
-        summary: effect.summary.trim(),
-      };
-      state.specialEndingMeta = meta;
-      context.specialEnding = meta;
       return;
     }
   }
@@ -377,6 +454,7 @@ export function resolveEvent(
   const context: EventResolutionContext = {
     randomBandmate: undefined,
     specialEnding: null,
+    droppedInspiration: null,
   };
   for (const effect of outcome.effects) {
     applyEffect(nextState, effect, context);
@@ -415,6 +493,10 @@ export function resolveEvent(
     description: `${resolution.choiceLabel}：${outcome.title}。${outcome.text}`,
   });
 
+  if (!context.specialEnding) {
+    evaluateBandRank(nextState);
+  }
+
   const finalState = context.specialEnding
     ? finishCareer(nextState, "specialStory")
     : nextState;
@@ -423,5 +505,6 @@ export function resolveEvent(
     ok: true,
     state: finalState,
     record,
+    droppedInspiration: context.droppedInspiration,
   };
 }

@@ -8597,67 +8597,17 @@ const SPECIAL_STORY_EVENTS = [
 
 export { ERA_REALISM_EVENTS };
 
-type EraEvent = (typeof ERA_REALISM_EVENTS)[number];
-type EraEffect = EraEvent["choices"][number]["outcomes"][number]["effects"][number];
+const REQUIRES_PRIOR_RELEASE_IDS = new Set([
+  "era3-vinyl-delay",
+  "era4-debut-cover",
+]);
 
-// 保留时代事件的独立数据格式，只在装入现有事件目录时转换结算单位。
-function toCatalogEffect(effect: EraEffect): EventEffect {
-  switch (effect.type) {
-    case "funds":
-    case "storyTag":
-      return effect;
-    case "bond":
-      return {
-        type: "memberStat",
-        target: effect.target,
-        stat: "belonging",
-        amount: effect.amount,
-      };
-    case "dropInspiration":
-      return {
-        type: "bandModifier",
-        field: "albumInspirationBonus",
-        amount: { common: 1, rare: 2, epic: 3 }[effect.rarity],
-      };
-    case "coreStat": {
-      const { stat, amount } = effect;
-      switch (stat) {
-        case "creativity":
-        case "musicianship":
-          return {
-            type: "memberStat",
-            target: "all",
-            stat: stat === "creativity" ? "creation" : "professional",
-            amount,
-          };
-        case "popularity":
-          return { type: "basePopularity", amount, countsAsPublicActivity: true };
-        case "socialContacts":
-          return { type: "bandModifier", field: "socialContacts", amount };
-        case "energy":
-          return {
-            type: "status",
-            target: "all",
-            direction: amount > 0 ? "improve" : "worsen",
-            steps: Math.abs(amount) > 10 ? 2 : 1,
-          };
-      }
-    }
-  }
-}
-
-function toCatalogEvent(event: EraEvent): EventContent {
-  return {
-    ...event,
-    choices: event.choices.map((choice) => ({
-      ...choice,
-      outcomes: choice.outcomes.map((outcome) => ({
-        ...outcome,
-        effects: outcome.effects.map(toCatalogEffect),
-      })),
-    })),
-  };
-}
+const NATIVE_ERA_REALISM_EVENTS: readonly EventContent[] =
+  ERA_REALISM_EVENTS.map((event) =>
+    REQUIRES_PRIOR_RELEASE_IDS.has(event.id)
+      ? ({ ...event, minReleasedWorks: 1 } as EventContent)
+      : (event as unknown as EventContent),
+  );
 
 export const EVENTS = [
   ...BASE_EVENTS,
@@ -8665,5 +8615,5 @@ export const EVENTS = [
   ...EVENT_CHAINS,
   ...MID_LATE_CAREER_SEEDS.map(createTradeoffEvent),
   ...SPECIAL_STORY_EVENTS,
-  ...ERA_REALISM_EVENTS.map(toCatalogEvent),
+  ...NATIVE_ERA_REALISM_EVENTS,
 ] as const satisfies readonly EventContent[];
