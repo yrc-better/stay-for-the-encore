@@ -11,7 +11,6 @@ import {
   type EndingMemberSummary,
   type EndingReason,
   type GameState,
-  type Genre,
   type MemberMood,
   type MemberRole,
   type PerformanceRating,
@@ -53,47 +52,21 @@ const FONT_SANS =
 const FONT_MONO =
   '"JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace';
 
-const GENRE_POSTER_PALETTES: Readonly<Record<Genre, GenrePosterPalette>> = {
-  pop: {
-    label: "POP · 流行",
-    primary: "#e8569c",
-    secondary: "#ff99c8",
-    highlight: "#ffd6a5",
-    softWash: "rgba(232, 86, 156, 0.20)",
-    sleeveDeep: "#130912",
-    sleeveBase: "#241122",
-    sleeveMid: "#391936",
-  },
-  indie: {
-    label: "INDIE ROCK · 独立摇滚",
-    primary: "#58b5a8",
-    secondary: "#e0a96d",
-    highlight: "#b6e3da",
-    softWash: "rgba(88, 181, 168, 0.20)",
-    sleeveDeep: "#0c1414",
-    sleeveBase: "#162423",
-    sleeveMid: "#223634",
-  },
-  punk: {
-    label: "PUNK · 朋克",
-    primary: "#e8c536",
-    secondary: "#e2583e",
-    highlight: "#fff1a8",
-    softWash: "rgba(232, 197, 54, 0.18)",
-    sleeveDeep: "#100e0b",
-    sleeveBase: "#1c1812",
-    sleeveMid: "#2c2419",
-  },
-  metal: {
-    label: "METAL · 金属",
-    primary: "#c4514e",
-    secondary: "#8c98a6",
-    highlight: "#e89f76",
-    softWash: "rgba(196, 81, 78, 0.20)",
-    sleeveDeep: "#0b0b0e",
-    sleeveBase: "#17171c",
-    sleeveMid: "#262830",
-  },
+const INDIE_POSTER_PALETTE: GenrePosterPalette = {
+  label: "INDIE ROCK · 独立摇滚",
+  primary: "#58b5a8",
+  secondary: "#e0a96d",
+  highlight: "#b6e3da",
+  softWash: "rgba(88, 181, 168, 0.20)",
+  sleeveDeep: "#0c1414",
+  sleeveBase: "#162423",
+  sleeveMid: "#223634",
+};
+
+const GENRE_POSTER_PALETTES: Readonly<
+  Partial<Record<string, GenrePosterPalette>>
+> = {
+  indie: INDIE_POSTER_PALETTE,
 };
 
 const ENDING_REASON_LABELS: Readonly<Record<EndingReason, string>> = {
@@ -920,7 +893,8 @@ export async function renderEndingPosterToCanvas(
     throw new Error("无法初始化海报画布，请更换现代浏览器重试");
   }
 
-  const palette = GENRE_POSTER_PALETTES[game.band.genre];
+  const palette =
+    GENRE_POSTER_PALETTES[game.band.genre] ?? INDIE_POSTER_PALETTE;
   const summary = game.endingSummary;
   const reason = summary?.reason ?? game.endingReason;
   const reasonLabel = reason

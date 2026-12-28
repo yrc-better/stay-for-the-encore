@@ -1,4 +1,5 @@
 import {
+  CaretDownIcon,
   CheckIcon,
   CrownSimpleIcon,
   GuitarIcon,
@@ -13,8 +14,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   AttributeMeter,
   Button,
-  Panel,
-  StatusBadge,
   type AttributeTone,
 } from "../../components";
 import {
@@ -24,23 +23,14 @@ import {
   selectNextBandRankProgress,
   type GameState,
 } from "../../domain";
-import {
-  EQUIPMENT_LABELS,
-  formatCurrency,
-  MOOD_LABELS,
-  MOOD_SHORT_LABELS,
-  moodTone,
-  ROLE_SHORT_LABELS,
-  WorkstationPortrait,
-} from "./workstationHelpers";
+import { EQUIPMENT_LABELS } from "./workstationHelpers";
 
 type TrackedMetricKey =
   | "creativity"
   | "musicianship"
   | "popularity"
   | "reputation"
-  | "energy"
-  | "funds";
+  | "energy";
 
 interface DeltaEntry {
   delta: number;
@@ -61,17 +51,12 @@ const RANK_PILL_SHORT_LABELS: Readonly<Record<string, string>> = {
 
 export interface BandLeftRailProps {
   game: GameState;
-  genreEnglishLabel: string;
-  onSelectMember: (memberId: string) => void;
   onOpenWorks?: () => void;
   onOpenGear: () => void;
   onOpenHistory: () => void;
 }
 
-function formatMetricDelta(key: TrackedMetricKey, delta: number): string {
-  if (key === "funds") {
-    return `${delta > 0 ? "+" : ""}${formatCurrency(delta)}`;
-  }
+function formatMetricDelta(delta: number): string {
   const rounded = Math.round(delta * 10) / 10;
   const text = Number.isInteger(rounded)
     ? String(rounded)
@@ -88,8 +73,6 @@ function energyMeterTone(energy: number): AttributeTone {
 
 export function BandLeftRail({
   game,
-  genreEnglishLabel,
-  onSelectMember,
   onOpenWorks,
   onOpenGear,
   onOpenHistory,
@@ -112,7 +95,6 @@ export function BandLeftRail({
       popularity: coreStats.popularity,
       reputation: coreStats.reputation,
       energy: coreStats.energy,
-      funds: coreStats.funds,
     };
 
     const previous = previousRef.current;
@@ -159,7 +141,6 @@ export function BandLeftRail({
   }, [
     coreStats.creativity,
     coreStats.energy,
-    coreStats.funds,
     coreStats.musicianship,
     coreStats.popularity,
     coreStats.reputation,
@@ -167,7 +148,7 @@ export function BandLeftRail({
   ]);
 
   const bandRows: ReadonlyArray<{
-    key: Exclude<TrackedMetricKey, "funds">;
+    key: TrackedMetricKey;
     label: string;
     value: number;
     tone: AttributeTone;
@@ -204,39 +185,59 @@ export function BandLeftRail({
     },
   ];
 
-  const fundsDelta = deltas.funds;
+  const rankPercent = nextRankProgress
+    ? Math.round(
+        (nextRankProgress.completedCount /
+          Math.max(1, nextRankProgress.totalCount)) *
+          100,
+      )
+    : 100;
 
   return (
     <aside className="ws-band-rail" aria-label="乐队档案">
-      <Panel
-        title={game.band.name}
-        eyebrow={genreEnglishLabel}
-        accent
-        action={
-          <StatusBadge
-            tone="warning"
-            icon={<CrownSimpleIcon size={11} weight="fill" aria-hidden="true" />}
-          >
-            {currentRank.level}/6 {currentRank.title}
-          </StatusBadge>
-        }
-        bodyClassName="ws-band-rail__profile-body"
+      {/* 1. Compact Rank Progress Card */}
+      <section
+        className="ws-rank-progress-card"
+        aria-label="乐队咖位晋升进度"
       >
-        {/* Compact 6-Tier Band Rank Progress Card */}
-        <div
-          className="ws-rank-progress-card"
-          aria-label="乐队咖位晋升进度"
-        >
+        <div className="ws-rank-progress-card__title-row">
+          <span className="ws-rank-progress-card__current">
+            <CrownSimpleIcon size={14} weight="fill" aria-hidden="true" />
+            <strong>
+              {currentRank.level}/6 {currentRank.title}
+            </strong>
+          </span>
           {nextRankProgress ? (
-            <>
-              <div className="ws-rank-progress-card__head">
-                <span>
-                  下一档：<strong>{nextRankProgress.nextRank.title}</strong>
-                </span>
-                <span className="bb-mono-number">
-                  {nextRankProgress.completedCount}/{nextRankProgress.totalCount}
-                </span>
-              </div>
+            <span className="ws-rank-progress-card__count bb-mono-number">
+              {nextRankProgress.completedCount}/{nextRankProgress.totalCount}
+            </span>
+          ) : (
+            <span className="ws-rank-progress-card__max-badge">最高档</span>
+          )}
+        </div>
+
+        {nextRankProgress ? (
+          <>
+            <div className="ws-rank-progress-card__next">
+              <span>下一档</span>
+              <strong>{nextRankProgress.nextRank.title}</strong>
+            </div>
+            <div
+              className="ws-rank-progress-bar"
+              role="progressbar"
+              aria-label={`晋升${nextRankProgress.nextRank.title}进度`}
+              aria-valuemin={0}
+              aria-valuemax={nextRankProgress.totalCount}
+              aria-valuenow={nextRankProgress.completedCount}
+            >
+              <span style={{ width: `${rankPercent}%` }} />
+            </div>
+
+            <details className="ws-rank-details">
+              <summary className="ws-rank-details__summary">
+                <span>查看晋升条件</span>
+                <CaretDownIcon size={12} weight="bold" aria-hidden="true" />
+              </summary>
               <div className="ws-rank-progress-pills">
                 {nextRankProgress.items.map((item) => {
                   const shortLabel =
@@ -267,36 +268,17 @@ export function BandLeftRail({
                   );
                 })}
               </div>
-            </>
-          ) : (
-            <div className="ws-rank-progress-card__max">
-              <CrownSimpleIcon size={13} weight="fill" aria-hidden="true" />
-              <span>已达最高咖位 · 6/6 时代传奇</span>
-            </div>
-          )}
-        </div>
+            </details>
+          </>
+        ) : (
+          <p className="ws-rank-progress-card__max">
+            已登顶最高咖位 · 6/6 时代传奇
+          </p>
+        )}
+      </section>
 
-        <div className="ws-funds-card">
-          <div className="ws-funds-card__label">
-            <span>公共资金</span>
-            {fundsDelta && (
-              <span
-                key={fundsDelta.nonce}
-                className="ws-delta-badge"
-                data-direction={fundsDelta.delta > 0 ? "up" : "down"}
-              >
-                {formatMetricDelta("funds", fundsDelta.delta)}
-              </span>
-            )}
-          </div>
-          <strong
-            className="bb-mono-number"
-            data-negative={coreStats.funds < 0}
-          >
-            {formatCurrency(coreStats.funds)}
-          </strong>
-        </div>
-
+      {/* 2. 5 Core Attribute Meters */}
+      <section className="ws-rail-card ws-rail-attributes" aria-label="核心能力">
         <div className="ws-attribute-list">
           {bandRows.map((row) => {
             const entry = deltas[row.key];
@@ -315,7 +297,7 @@ export function BandLeftRail({
                           className="ws-delta-badge"
                           data-direction={entry.delta > 0 ? "up" : "down"}
                         >
-                          {formatMetricDelta(row.key, entry.delta)}
+                          {formatMetricDelta(entry.delta)}
                         </span>
                       )}
                       <span>{Math.round(current)}</span>
@@ -327,6 +309,7 @@ export function BandLeftRail({
           })}
         </div>
 
+        {/* 3. Quick Info Pills: Contacts, Inspirations, Active Conflict Warning */}
         <div className="ws-band-pulse-line" aria-label="乐队动态脉搏">
           <span
             className="ws-band-pulse-pill"
@@ -381,67 +364,15 @@ export function BandLeftRail({
             </span>
           )}
         </div>
-      </Panel>
-
-      <section className="ws-roster-pulse" aria-label="乐队阵容速览">
-        <header className="ws-roster-pulse__header">
-          <span>队友心态与羁绊</span>
-          <small>点击查看天赋</small>
-        </header>
-        <div className="ws-roster-pulse__list">
-          {game.members.map((member) => {
-            const tone = moodTone(member.mood);
-            const bondLow = member.bond < 35;
-            return (
-              <button
-                key={member.id}
-                type="button"
-                className="ws-roster-pulse__member"
-                onClick={() => onSelectMember(member.id)}
-                aria-label={`查看成员 ${member.name}，心态${MOOD_LABELS[member.mood]}，羁绊 ${Math.round(member.bond)}`}
-              >
-                <WorkstationPortrait member={member} size="sm" />
-                <div className="ws-roster-pulse__info">
-                  <div className="ws-roster-pulse__top">
-                    <strong>{member.name}</strong>
-                    <span className="ws-roster-pulse__role">
-                      {ROLE_SHORT_LABELS[member.role]}
-                    </span>
-                    <span
-                      className="ws-roster-pulse__status"
-                      data-tone={tone}
-                    >
-                      {MOOD_SHORT_LABELS[member.mood]}
-                    </span>
-                  </div>
-                  <div
-                    className="ws-roster-pulse__belonging"
-                    data-low={bondLow}
-                  >
-                    <span className="ws-roster-pulse__bar" aria-hidden="true">
-                      <span
-                        style={{
-                          width: `${Math.max(0, Math.min(100, member.bond))}%`,
-                        }}
-                      />
-                    </span>
-                    <span className="bb-mono-number">
-                      {Math.round(member.bond)}
-                    </span>
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
       </section>
 
+      {/* 4. Compact Gear Summary + Career History Shortcuts */}
       <div className="ws-rail-footer">
         <button
           type="button"
           className="ws-gear-strip"
           onClick={onOpenGear}
-          aria-label="随身设备，前往经营页管理"
+          aria-label="随身设备，前往设备与厂牌管理"
         >
           <span>
             <GuitarIcon size={14} weight="duotone" aria-hidden="true" />
@@ -462,7 +393,7 @@ export function BandLeftRail({
           variant="secondary"
           size="sm"
           fullWidth
-          icon={<ListChecksIcon size={16} weight="bold" aria-hidden="true" />}
+          icon={<ListChecksIcon size={15} weight="bold" aria-hidden="true" />}
           onClick={onOpenHistory}
         >
           乐队履历

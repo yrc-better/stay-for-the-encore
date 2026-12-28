@@ -1,7 +1,6 @@
 import {
   ArrowClockwiseIcon,
-  ChatsCircleIcon,
-  LightbulbIcon,
+  PushPinIcon,
   SparkleIcon,
   WarningCircleIcon,
 } from "@phosphor-icons/react";
@@ -29,11 +28,8 @@ import {
   actionIsDisabled,
   describeRoutinePlan,
   formatCurrency,
-  GROUP_CHAT_CATEGORY_LABELS,
   RARITY_LABELS,
-  ROLE_SHORT_LABELS,
   WORK_KIND_LABELS,
-  WorkstationPortrait,
 } from "./workstationHelpers";
 
 export interface OverviewWorkspaceProps {
@@ -184,6 +180,7 @@ function SurpriseActionCard({
       data-used={used}
       aria-label={`限定机缘：${card.title}`}
     >
+      <span className="ws-surprise-card__tape" aria-hidden="true" />
       <div className="ws-surprise-card__head">
         <div className="ws-surprise-card__badges">
           <StatusBadge
@@ -259,7 +256,7 @@ export function OverviewWorkspace({
   const era = selectCurrentEra(game);
   const teamTalents = selectTeamTalentSummary(game);
   const chemistry = summarizeBandChemistryBonuses(game.members);
-  const styleMod = STYLE_MODIFIERS[game.band.genre];
+  const styleMod = STYLE_MODIFIERS[game.band.genre] ?? STYLE_MODIFIERS.indie;
 
   // Exact rank-scaled sideGig payout preview matching executeSideGig
   const [minBase, maxBase] = rank.sideGigPayoutRange;
@@ -304,11 +301,6 @@ export function OverviewWorkspace({
       ? describeRoutinePlan(game.band.lastRoutinePlan)
       : "上月执行固定行动后可一键沿用";
 
-  const groupChat = game.month.groupChatMessage;
-  const groupChatSpeaker = groupChat
-    ? game.members.find((member) => member.id === groupChat.memberId) ?? null
-    : null;
-
   const surpriseCards = game.month.monthlySurpriseActions;
   const remainingSurprises = surpriseCards.filter(
     (card) => !game.month.usedSurpriseActionIds.includes(card.templateId),
@@ -329,32 +321,15 @@ export function OverviewWorkspace({
     <div className="ws-page-stack">
       <BandStageBanner game={game} onSelectMember={onSelectMember} />
 
-      {groupChat && groupChatSpeaker && (
-        <aside className="ws-group-chat-bar" aria-label="乐队群聊气泡">
-          <WorkstationPortrait member={groupChatSpeaker} size="sm" />
-          <div className="ws-group-chat-bar__body">
-            <div className="ws-group-chat-bar__meta">
-              <ChatsCircleIcon size={14} weight="fill" aria-hidden="true" />
-              <strong>{groupChatSpeaker.name}</strong>
-              <span>{ROLE_SHORT_LABELS[groupChatSpeaker.role]}</span>
-              <StatusBadge tone="accent" showIcon={false}>
-                乐队群聊 · {GROUP_CHAT_CATEGORY_LABELS[groupChat.category]}
-              </StatusBadge>
-            </div>
-            <p>“{groupChat.text}”</p>
-          </div>
-        </aside>
-      )}
-
       {surpriseCards.length > 0 && (
         <section
-          className="ws-surprise-section"
+          className="ws-surprise-board"
           aria-labelledby="ws-surprise-heading"
         >
-          <header className="ws-action-section__header">
-            <div>
-              <h3 id="ws-surprise-heading">本月限定机缘卡</h3>
-              <p>贴合当前音乐时代与乐队咖位的限时奇遇，错过本月即刷新。</p>
+          <header className="ws-surprise-board__header">
+            <div className="ws-surprise-board__title">
+              <PushPinIcon size={15} weight="fill" aria-hidden="true" />
+              <h3 id="ws-surprise-heading">排练室贴纸 · 本月限定机缘</h3>
             </div>
             <StatusBadge
               tone={remainingSurprises > 0 ? "accent" : "neutral"}
@@ -384,7 +359,7 @@ export function OverviewWorkspace({
         <header className="ws-action-section__header ws-action-section__header--with-tool">
           <div>
             <h3 id="ws-core-actions-heading">6 大核心行动</h3>
-            <p>高杠杆月度排程，单次点击直出体感成长与灵感掉落。</p>
+            <p>每月各限一次，直出成长与灵感掉落。</p>
           </div>
           <Button
             size="sm"
@@ -447,22 +422,19 @@ export function OverviewWorkspace({
               </div>
             ) : (
               <p className="ws-action-card__desc">
-                投入灵感词条与主创队友，单曲 2 步快测、专辑 4 步冲榜。
+                投入灵感与主创队友，单曲 2 步快测、专辑 4 步冲榜。
               </p>
             )}
 
-            <div className="ws-action-card__effects">
+            <p className="ws-action-card__stats">
               {isWorkReady ? (
-                <>
-                  <span data-tone="accent">已完工 · 0 AP 立刻开盲盒</span>
-                  <span>解锁评分、榜单与热评墙</span>
-                </>
+                <span data-tone="accent">已完工 · 0 AP 发行开盲盒看热评</span>
               ) : activeWork ? (
                 <>
-                  <span>进度 +1 步 · 创作/演奏成长</span>
+                  <span data-tone="positive">进度 +1 步</span>
                   {workStudioCost > 0 && (
                     <span data-tone="warning">
-                      棚时费 {formatCurrency(workStudioCost)}
+                      棚时 {formatCurrency(workStudioCost)}
                     </span>
                   )}
                   <span>精力 -10</span>
@@ -470,14 +442,13 @@ export function OverviewWorkspace({
               ) : (
                 <>
                   <span data-tone="accent">
-                    <LightbulbIcon size={11} weight="fill" aria-hidden="true" />{" "}
                     灵感 {game.band.inspirations.length}/{MAX_INSPIRATIONS}
                   </span>
-                  <span>单曲免费 2 步</span>
+                  <span>单曲免费</span>
                   <span>精力 -8</span>
                 </>
               )}
-            </div>
+            </p>
 
             <div className="ws-action-card__footer">
               <Button
@@ -517,15 +488,15 @@ export function OverviewWorkspace({
             </div>
 
             <p className="ws-action-card__desc">
-              反锁排练室门死磕律动与合奏，顺手把冒出的好动机记进灵感库。
+              锁门磨合律动与合奏，顺手捕捉冒出的好动机。
             </p>
 
-            <div className="ws-action-card__effects">
+            <p className="ws-action-card__stats">
               <span data-tone="positive">演奏 +{rehearsalMusGain}</span>
               <span data-tone="positive">创作 +1</span>
-              <span data-tone="accent">概率掉灵感</span>
+              <span data-tone="accent">掉灵感</span>
               <span>精力 -14</span>
-            </div>
+            </p>
 
             <div className="ws-action-card__footer">
               <Button
@@ -557,18 +528,17 @@ export function OverviewWorkspace({
             </div>
 
             <p className="ws-action-card__desc">
-              接下本月场馆邀约或自主办场，支持「亲自盯场 (Encore)」与「一键速演」。
+              接场馆邀约或自主办场，支持盯场与一键速演。
             </p>
 
-            <div className="ws-action-card__effects">
+            <p className="ws-action-card__stats">
               <span data-tone="accent">
                 {game.month.performanceInvitations.length > 0
-                  ? `本月 ${game.month.performanceInvitations.length} 份邀约`
+                  ? `${game.month.performanceInvitations.length} 份邀约`
                   : "可自主办场"}
               </span>
-              <span>亲自盯场 / 速演</span>
               <span>精力 -18~28</span>
-            </div>
+            </p>
 
             <div className="ws-action-card__footer">
               <Button
@@ -600,16 +570,14 @@ export function OverviewWorkspace({
             </div>
 
             <p className="ws-action-card__desc">
-              花钱买推广猛冲人气，或零成本混演出圈攒人脉、撬动额外商演邀约。
+              花钱买推广冲人气，或零成本混圈攒人脉拿邀约。
             </p>
 
-            <div className="ws-action-card__effects">
-              <span data-tone="positive">推广：人气 +{promotePopGain}</span>
-              <span data-tone="positive">
-                混圈：人脉 +{networkContactsGain} / 口碑 +2
-              </span>
+            <p className="ws-action-card__stats">
+              <span data-tone="positive">推广 人气+{promotePopGain}</span>
+              <span data-tone="positive">混圈 人脉+{networkContactsGain}</span>
               <span>精力 -6</span>
-            </div>
+            </p>
 
             <div className="ws-action-card__footer">
               {promoteUsed ? (
@@ -672,16 +640,16 @@ export function OverviewWorkspace({
             </div>
 
             <p className="ws-action-card__desc">
-              按「{rank.title}」身价接暖场、代录或商配外快，稳稳把现金打进公共账户。
+              按「{rank.title}」身价接暖场或代录外快补现金。
             </p>
 
-            <div className="ws-action-card__effects">
+            <p className="ws-action-card__stats">
               <span data-tone="positive">
-                预计 {formatCurrency(sideGigMin)}–{formatCurrency(sideGigMax)}
+                {formatCurrency(sideGigMin)}–{formatCurrency(sideGigMax)}
               </span>
-              <span data-tone="accent">概率掉灵感</span>
+              <span data-tone="accent">掉灵感</span>
               <span>精力 -16</span>
-            </div>
+            </p>
 
             <div className="ws-action-card__footer">
               <Button
@@ -713,14 +681,13 @@ export function OverviewWorkspace({
             </div>
 
             <p className="ws-action-card__desc">
-              去老地方吃顿宵夜回血、修复焦躁心态、清空队内摩擦并触发群聊段子。
+              老地方宵夜回血、消摩擦并触发乐队群聊段子。
             </p>
 
-            <div className="ws-action-card__effects">
+            <p className="ws-action-card__stats">
               <span data-tone="positive">精力 +{hangoutEnergyGain}</span>
               <span data-tone="positive">全员羁绊 +{hangoutBondGain}</span>
-              <span data-tone="accent">乐队群聊</span>
-            </div>
+            </p>
 
             <div className="ws-action-card__footer">
               <Button

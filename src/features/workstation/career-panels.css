@@ -1,7 +1,7 @@
 .career-stack {
   display: grid;
   min-width: 0;
-  gap: var(--bb-space-6);
+  gap: var(--bb-space-5);
   color: var(--bb-color-text);
 }
 
@@ -34,7 +34,7 @@
 
 .career-page-heading h2 {
   font-family: var(--bb-font-display, var(--bb-font-sans));
-  font-size: clamp(1.35rem, 2vw, 1.8rem);
+  font-size: clamp(1.2rem, 1.8vw, 1.55rem);
 }
 
 .career-section-heading h3 {

@@ -178,7 +178,9 @@ export function ComposeWorkDialog({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const era = getMusicEraById(game.band.currentEraId);
-  const suggestions = NAME_SUGGESTIONS[game.band.genre].albumNames;
+  const suggestions = (
+    NAME_SUGGESTIONS[game.band.genre] ?? NAME_SUGGESTIONS.indie
+  ).albumNames;
   const releasedSingles = useMemo(
     () =>
       [...game.releasedWorks]
@@ -818,11 +820,16 @@ export function ComposeWorkDialog({
                   !selected &&
                   selectedInspirationIds.length >= maxInspirations;
                 const eraMatch =
-                  template?.favoredEras.includes(game.band.currentEraId) ??
-                  false;
-                const genreMatch =
-                  template?.favoredGenres.includes(game.band.genre) ?? false;
-                const hasSynergy = eraMatch || genreMatch;
+                  era.hotMoodTags.includes(item.moodTag) ||
+                  (template?.favoredEras.includes(game.band.currentEraId) ??
+                    false);
+                const directionMatch =
+                  (
+                    template as
+                      | { favoredDirections?: readonly string[] }
+                      | undefined
+                  )?.favoredDirections?.includes(direction) ?? false;
+                const hasSynergy = eraMatch || directionMatch;
 
                 return (
                   <button
@@ -857,11 +864,11 @@ export function ComposeWorkDialog({
                     {hasSynergy && (
                       <span className="cw-synergy-badge">
                         <SparkleIcon size={11} weight="fill" aria-hidden="true" />
-                        {eraMatch && genreMatch
-                          ? "时代/风格双契合"
+                        {eraMatch && directionMatch
+                          ? "时代/方向双契合"
                           : eraMatch
                             ? "时代契合"
-                            : "风格契合"}
+                            : "方向契合"}
                       </span>
                     )}
 

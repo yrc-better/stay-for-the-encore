@@ -40,7 +40,7 @@ import {
   type PerformanceRating,
 } from "../../domain";
 import { useGameStore } from "../../store";
-import { GENRE_ADVANTAGE_SUMMARIES } from "./workstationHelpers";
+import { getGenreAdvantageSummary } from "./workstationHelpers";
 import "./career-panels.css";
 
 const RATING_LABELS: Readonly<Record<PerformanceRating, string>> = {
@@ -355,7 +355,7 @@ export function CareerPerformancePanel({
             <MicrophoneStageIcon size={24} weight="duotone" aria-hidden="true" />
             <div>
               <strong>本月没有收到正式演出邀请</strong>
-              <p>可以查看下方已解锁的自主演出方案，或去总览“混圈”撬动额外邀约。</p>
+              <p>可以查看下方已解锁的自主演出方案，或去排练室“混圈”撬动额外邀约。</p>
             </div>
           </div>
         ) : (
@@ -706,7 +706,7 @@ export function CareerManagementPanel({
   const operatingTier = operatingCostForRankLevel(game.band.rankLevel);
   const bandRank = selectBandRank(game);
   const currentEra = selectCurrentEra(game);
-  const genreSummary = GENRE_ADVANTAGE_SUMMARIES[game.band.genre];
+  const genreSummary = getGenreAdvantageSummary(game.band.genre);
 
   function reportMutation(
     result:
@@ -869,7 +869,7 @@ export function CareerManagementPanel({
             </strong>
           </div>
           <p className="career-strategy-card__desc">
-            在总览执行“宣发 / 混圈”中的混圈行动可持续累积人脉（每月自然回落 2 点），人脉越高越容易拿到高报酬演出邀请与商业合作。
+            在排练室执行“宣发 / 混圈”中的混圈行动可持续累积人脉（每月自然回落 2 点），人脉越高越容易拿到高报酬演出邀请与商业合作。
           </p>
         </article>
 

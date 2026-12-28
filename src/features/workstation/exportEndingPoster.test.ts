@@ -324,24 +324,23 @@ describe("exportEndingPoster", () => {
     }
   });
 
-  it("支持四大风格与无作品/无演出/无时间线的旧档安全渲染", async () => {
+  it("支持多种黑胶封面版式与无作品/无演出/无时间线的旧档安全渲染", async () => {
     const base = createTestGame();
-    const genres = ["pop", "indie", "punk", "metal"] as const;
     const templates = [
-      "pop-stage-light",
+      "indie-stage-light",
       "indie-city-noise",
-      "punk-tape-collage",
-      "metal-monolith",
+      "indie-tape-collage",
+      "indie-monolith",
     ] as const;
 
-    for (let i = 0; i < genres.length; i += 1) {
+    for (const coverId of templates) {
       const styledGame: GameState = {
         ...createEndedGameForPoster(),
-        band: { ...base.band, genre: genres[i] },
+        band: { ...base.band, genre: "indie" },
         releasedWorks: [
           {
             ...createEndedGameForPoster().releasedWorks[0],
-            coverId: templates[i],
+            coverId,
           },
         ],
       };

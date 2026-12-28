@@ -2,12 +2,12 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { resolvePublicPath } from "../../config/runtime";
-import { operatingCostForRankLevel, type GameState } from "../../domain";
+import type { GameState } from "../../domain";
 import { createTestGame } from "../../test/fixtures";
 import { BandStageBanner, selectBannerSpeech } from "./BandStageBanner";
 
 describe("BandStageBanner", () => {
-  it("首月首演前渲染初次排练室背景、音乐时代浪潮条、6档咖位徽章与五人阵容", async () => {
+  it("首月首演前渲染初次排练室背景、单行时代风口条、五人互动立绘与对白气泡（无底部4格账目栏）", async () => {
     const user = userEvent.setup();
     const onSelectMember = vi.fn();
     const game = createTestGame();
@@ -31,26 +31,28 @@ describe("BandStageBanner", () => {
       ),
     ).toBeInTheDocument();
 
-    // Rank & venue badges
-    expect(screen.getByText("1/6 地下草台")).toBeInTheDocument();
+    // Venue badge present; redundant rank/genre/bottom-ledger removed
     expect(screen.getByText("1 级 · 初次排练室")).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("乐队本月关键账目与活跃状态"),
+    ).not.toBeInTheDocument();
 
-    // Music Era Wave Strip
+    // Single-line Music Era Strip (uses hotDirection + hotMoodTags, no hotGenres)
     const eraStrip = screen.getByLabelText("当前音乐时代浪潮");
     expect(
       within(eraStrip).getByText("Livehouse 与豆瓣独立潮"),
     ).toBeInTheDocument();
+    expect(within(eraStrip).getByText("ERA 1/4")).toBeInTheDocument();
     expect(
-      within(eraStrip).getByText(/ERA 1\/4 · 第 1–5 年/),
+      within(eraStrip).getByText(/风口：艺术表达 · 深夜 \/ 夜归 \/ 毕业以后/),
     ).toBeInTheDocument();
-    expect(within(eraStrip).getByText(/独立摇滚 \/ 朋克/)).toBeInTheDocument();
 
     // Active chemistry pills
     const chemistryGroup = screen.getByLabelText("乐队化学反应");
     expect(within(chemistryGroup).getByText("铁壁合奏")).toBeInTheDocument();
     expect(within(chemistryGroup).getByText("老友压舱")).toBeInTheDocument();
 
-    // 5-member visual roster
+    // 5-member visual roster centerpiece
     const roster = screen.getByRole("list", { name: "乐队五人阵容场景" });
     expect(within(roster).getAllByRole("listitem")).toHaveLength(5);
     expect(roster.querySelectorAll("img")).toHaveLength(5);
@@ -62,16 +64,9 @@ describe("BandStageBanner", () => {
       }),
     );
     expect(onSelectMember).toHaveBeenCalledWith(firstTeammate.id);
-
-    // Compact status ledger footer
-    const ledger = screen.getByLabelText("乐队本月关键账目与活跃状态");
-    expect(within(ledger).getByText("尚未完成")).toBeInTheDocument();
-    expect(within(ledger).getByText("0 个月")).toBeInTheDocument();
-    expect(within(ledger).getByText("¥1,000")).toBeInTheDocument();
-    expect(within(ledger).getByText("0 部在收")).toBeInTheDocument();
   });
 
-  it("随音乐时代、咖位等级、成员心态与在收作品数动态更新横幅与光环", () => {
+  it("随音乐时代、场地等级与成员心态动态更新横幅场景、风口标签与立绘光环", () => {
     const base = createTestGame();
     const lateGame: GameState = {
       ...base,
@@ -83,7 +78,7 @@ describe("BandStageBanner", () => {
       },
       band: {
         ...base.band,
-        genre: "metal",
+        genre: "indie",
         rankLevel: 4,
         currentEraId: "festivalRevival",
         unlockedVenueLevel: 4,
@@ -103,8 +98,8 @@ describe("BandStageBanner", () => {
         {
           id: "work-1",
           kind: "album",
-          title: "钢铁回声",
-          coverId: "metal-monolith",
+          title: "海风与电流",
+          coverId: "indie-monolith",
           direction: "technical",
           leadWriterMemberId: base.members[0].id,
           inspirationIds: [],
@@ -123,52 +118,6 @@ describe("BandStageBanner", () => {
           totalRoyalties: 18_000,
           awardWon: null,
         },
-        {
-          id: "work-2",
-          kind: "single",
-          title: "冷焰",
-          coverId: "metal-stage-light",
-          direction: "artistic",
-          leadWriterMemberId: base.members[1].id,
-          inspirationIds: [],
-          inspirationNames: [],
-          featuredSingleIds: [],
-          releasedInMonth: 145,
-          eraId: "festivalRevival",
-          criticScore: 8.3,
-          chartPeak: 7,
-          chartLabel: "独立新声榜 #7",
-          comments: [],
-          streams: 78_000,
-          grossRevenue: 34_000,
-          netRevenue: 34_000,
-          royaltyMonthsRemaining: 4,
-          totalRoyalties: 4_500,
-          awardWon: null,
-        },
-        {
-          id: "work-3",
-          kind: "album",
-          title: "旧铁轨",
-          coverId: "metal-city-noise",
-          direction: "artistic",
-          leadWriterMemberId: base.members[0].id,
-          inspirationIds: [],
-          inspirationNames: [],
-          featuredSingleIds: [],
-          releasedInMonth: 36,
-          eraId: "indieLivehouse",
-          criticScore: 7.4,
-          chartPeak: null,
-          chartLabel: "口碑小众佳作",
-          comments: [],
-          streams: 20_000,
-          grossRevenue: 18_000,
-          netRevenue: 15_000,
-          royaltyMonthsRemaining: 0,
-          totalRoyalties: 12_000,
-          awardWon: null,
-        },
       ],
     };
 
@@ -184,8 +133,11 @@ describe("BandStageBanner", () => {
         `img[src="${resolvePublicPath("/assets/eras/era-3.webp")}"]`,
       ),
     ).toBeInTheDocument();
-    expect(screen.getByText("4/6 音乐节常客")).toBeInTheDocument();
+    expect(screen.getByText("4 级 · 大型剧场与体育馆")).toBeInTheDocument();
     expect(screen.getByText("音乐节大爆发与怀旧潮")).toBeInTheDocument();
+    expect(
+      screen.getByText(/风口：技术标杆 · 万人合唱 \/ 江湖义气 \/ 暴雨/),
+    ).toBeInTheDocument();
 
     for (const mood of ["hyped", "steady", "strained", "burnt"] as const) {
       expect(
@@ -197,13 +149,6 @@ describe("BandStageBanner", () => {
 
     const roster = screen.getByRole("list", { name: "乐队五人阵容场景" });
     expect(within(roster).queryAllByRole("button")).toHaveLength(0);
-
-    const tier = operatingCostForRankLevel(4);
-    expect(screen.getByText("已完成")).toBeInTheDocument();
-    expect(screen.getByText("2 个月")).toBeInTheDocument();
-    expect(screen.getByText("¥12,000")).toBeInTheDocument();
-    expect(screen.getByText(tier.label)).toBeInTheDocument();
-    expect(screen.getByText("2 部在收")).toBeInTheDocument();
   });
 
   it("情境对白按群聊、危机、待发作品、爆单、低精力、周年与时代确定性响应", () => {

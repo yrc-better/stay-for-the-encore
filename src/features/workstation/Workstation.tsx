@@ -1,6 +1,6 @@
 import {
-  HouseIcon,
   MicrophoneStageIcon,
+  MusicNotesIcon,
   ReceiptIcon,
   SpeakerHighIcon,
   SpeakerSlashIcon,
@@ -10,7 +10,6 @@ import {
 import {
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -31,7 +30,6 @@ import {
   Toast,
   ToastRegion,
 } from "../../components";
-import { GENRES } from "../../data/genres";
 import type {
   ActionCommand,
   ActionFeedback,
@@ -58,6 +56,7 @@ import {
   HistoryDialog,
   INITIAL_GAME_FEEDBACK_STATUS,
   MonthDynamicsDialog,
+  MonthSettlementDialog,
   RulesDialog,
   SettingsDialog,
   type GameFeedbackDraft,
@@ -67,6 +66,7 @@ import { WorkstationTopbar } from "./WorkstationTopbar";
 import {
   formatStoppedRoutineReason,
   soundCueForActionOutcome,
+  type BandHubSubTab,
   type WorkstationPage,
   type WorkstationSoundCue,
 } from "./workstationHelpers";
@@ -89,6 +89,7 @@ type WorkstationDialog =
   | "rules"
   | "abandonWork"
   | "endMonth"
+  | "settlement"
   | "history"
   | "settings"
   | "opportunities"
@@ -102,11 +103,10 @@ interface WorkstationToast {
 }
 
 const TAB_SHORTCUT_MAP: Readonly<Record<string, WorkstationPage>> = {
-  "1": "overview",
-  "2": "members",
-  "3": "albums",
-  "4": "performances",
-  "5": "management",
+  "1": "rehearsal",
+  "2": "albums",
+  "3": "performances",
+  "4": "band",
 };
 
 export interface ComposeWorkModalSlotProps {
@@ -188,7 +188,8 @@ export function Workstation({
   const clearSavedGame = useGameStore((state) => state.clearSavedGame);
   const clearCurrentGame = useGameStore((state) => state.clearCurrentGame);
 
-  const [page, setPage] = useState<WorkstationPage>("overview");
+  const [page, setPage] = useState<WorkstationPage>("rehearsal");
+  const [bandSubTab, setBandSubTab] = useState<BandHubSubTab>("members");
   const [highlightedMemberId, setHighlightedMemberId] = useState<string | null>(
     null,
   );
@@ -214,6 +215,13 @@ export function Workstation({
     getAudioSettings(),
   );
   const previousCrisisKeysRef = useRef<Set<string> | null>(null);
+  const seenSettlementRef = useRef<{
+    gameId: string | null;
+    completedMonth: number | null;
+  }>({
+    gameId: game?.id ?? null,
+    completedMonth: lastMonthSummary?.completedMonth ?? null,
+  });
 
   const closeDialog = useCallback(() => setDialog(null), []);
 
@@ -240,20 +248,31 @@ export function Workstation({
     setAudioSettings(next);
   }, []);
 
-  const genre = useMemo(
-    () => GENRES.find((item) => item.id === game?.band.genre),
-    [game?.band.genre],
-  );
-
   const handlePageChange = useCallback(
-    (nextPage: WorkstationPage) => {
+    (nextPage: WorkstationPage, nextBandSubTab?: BandHubSubTab) => {
       setPage(nextPage);
-      if (nextPage !== "members") {
+      if (nextPage === "band" && nextBandSubTab) {
+        setBandSubTab(nextBandSubTab);
+        if (nextBandSubTab !== "members") {
+          setHighlightedMemberId(null);
+        }
+      } else if (nextPage !== "band") {
         setHighlightedMemberId(null);
       }
       if (typeof document !== "undefined") {
         document.documentElement.scrollTop = 0;
         document.body.scrollTop = 0;
+      }
+      triggerSound("tabSwitch");
+    },
+    [triggerSound],
+  );
+
+  const handleBandSubTabChange = useCallback(
+    (nextSubTab: BandHubSubTab) => {
+      setBandSubTab(nextSubTab);
+      if (nextSubTab !== "members") {
+        setHighlightedMemberId(null);
       }
       triggerSound("tabSwitch");
     },
@@ -274,6 +293,46 @@ export function Workstation({
     triggerSound("uiClick");
     setDialog("endMonth");
   }, [endMonth, game, triggerSound]);
+
+  // Automatically pop lightweight end-month receipt modal once per completed month
+  // (skipped when annual recap, release blind box, or ending is active)
+  useEffect(() => {
+    const currentGameId = game?.id ?? null;
+    const completedMonth = lastMonthSummary?.completedMonth ?? null;
+
+    if (seenSettlementRef.current.gameId !== currentGameId) {
+      seenSettlementRef.current = {
+        gameId: currentGameId,
+        completedMonth,
+      };
+      return;
+    }
+
+    if (
+      completedMonth === null ||
+      completedMonth === seenSettlementRef.current.completedMonth
+    ) {
+      return;
+    }
+
+    seenSettlementRef.current.completedMonth = completedMonth;
+
+    if (
+      game &&
+      game.status === "active" &&
+      !game.pendingAnnualRecap &&
+      !game.pendingReleaseWorkId
+    ) {
+      setDialog("settlement");
+    }
+  }, [
+    game,
+    game?.id,
+    game?.pendingAnnualRecap,
+    game?.pendingReleaseWorkId,
+    game?.status,
+    lastMonthSummary?.completedMonth,
+  ]);
 
   useEffect(() => {
     if (!toast) {
@@ -504,7 +563,8 @@ export function Workstation({
       );
       setToast({
         tone: "positive",
-        title: result.feedback.messages[0] ?? "一键速演已完成，战报已写入右栏动态。",
+        title:
+          result.feedback.messages[0] ?? "一键速演已完成，战报已写入右栏动态。",
       });
       return;
     }
@@ -534,15 +594,23 @@ export function Workstation({
 
   function handleSelectMember(memberId: string) {
     setHighlightedMemberId(memberId);
-    setPage("members");
+    setBandSubTab("members");
+    setPage("band");
+    if (typeof document !== "undefined") {
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    }
     triggerSound("tabSwitch");
   }
 
-  function handleNoticeJump(targetPage: WorkstationPage) {
+  function handleNoticeJump(
+    targetPage: WorkstationPage,
+    targetBandSubTab?: BandHubSubTab,
+  ) {
     if (!currentGame.month.opportunitiesAcknowledged) {
       acknowledgeOpportunities();
     }
-    handlePageChange(targetPage);
+    handlePageChange(targetPage, targetBandSubTab);
   }
 
   const invitationCount = currentGame.month.performanceInvitations.length;
@@ -565,9 +633,9 @@ export function Workstation({
 
   const pageItems = [
     {
-      id: "overview",
-      label: "总览",
-      icon: <HouseIcon size={17} weight="bold" />,
+      id: "rehearsal",
+      label: "排练室",
+      icon: <MusicNotesIcon size={17} weight="bold" />,
       content: (
         <OverviewWorkspace
           game={currentGame}
@@ -580,17 +648,6 @@ export function Workstation({
           onRepeatRoutine={handleRepeatRoutine}
           onSelectMember={handleSelectMember}
         />
-      ),
-    },
-    {
-      id: "members",
-      label: "成员",
-      icon: <UsersThreeIcon size={17} weight="bold" />,
-      badge: currentGame.members.length,
-      content: renderMembersPanel ? (
-        renderMembersPanel(membersPanelProps)
-      ) : (
-        <MembersPanel {...membersPanelProps} />
       ),
     },
     {
@@ -639,23 +696,70 @@ export function Workstation({
       ),
     },
     {
-      id: "management",
-      label: "经营",
-      icon: <ReceiptIcon size={17} weight="bold" />,
+      id: "band",
+      label: "乐队",
+      icon: <UsersThreeIcon size={17} weight="bold" />,
       badge: managementOfferCount > 0 ? managementOfferCount : undefined,
       content: (
         <div className="ws-page-stack">
-          {(careerMessage || saveMessage) && (
-            <Feedback
-              tone="info"
-              title="经营台消息"
-              description={careerMessage ?? saveMessage ?? ""}
-            />
+          <div
+            className="ws-band-hub-switcher"
+            role="tablist"
+            aria-label="乐队中心切换"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={bandSubTab === "members"}
+              className="ws-band-hub-switcher__btn"
+              data-active={bandSubTab === "members"}
+              onClick={() => handleBandSubTabChange("members")}
+            >
+              <UsersThreeIcon size={16} weight="bold" aria-hidden="true" />
+              <span>成员与天赋</span>
+              <span className="ws-band-hub-switcher__count bb-mono-number">
+                {currentGame.members.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={bandSubTab === "management"}
+              className="ws-band-hub-switcher__btn"
+              data-active={bandSubTab === "management"}
+              onClick={() => handleBandSubTabChange("management")}
+            >
+              <ReceiptIcon size={16} weight="bold" aria-hidden="true" />
+              <span>设备与厂牌</span>
+              {managementOfferCount > 0 && (
+                <span className="ws-band-hub-switcher__badge bb-mono-number">
+                  {managementOfferCount}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {bandSubTab === "members" ? (
+            renderMembersPanel ? (
+              renderMembersPanel(membersPanelProps)
+            ) : (
+              <MembersPanel {...membersPanelProps} />
+            )
+          ) : (
+            <div className="ws-page-stack">
+              {(careerMessage || saveMessage) && (
+                <Feedback
+                  tone="info"
+                  title="设备与厂牌消息"
+                  description={careerMessage ?? saveMessage ?? ""}
+                />
+              )}
+              <CareerManagementPanel
+                game={currentGame}
+                onMessage={setCareerMessage}
+              />
+            </div>
           )}
-          <CareerManagementPanel
-            game={currentGame}
-            onMessage={setCareerMessage}
-          />
         </div>
       ),
     },
@@ -668,6 +772,7 @@ export function Workstation({
       <Button
         variant="ghost"
         size="sm"
+        iconOnly
         icon={
           audioSettings.muted ? (
             <SpeakerSlashIcon size={16} weight="bold" aria-hidden="true" />
@@ -679,9 +784,7 @@ export function Workstation({
         aria-label={audioSettings.muted ? "取消静音" : "静音"}
         title={audioSettings.muted ? "已静音，点击开启音效" : "点击静音"}
         onClick={handleToggleMute}
-      >
-        {audioSettings.muted ? "静音" : "音效"}
-      </Button>
+      />
     );
 
   const endingProps: V4EndingExperienceProps = {
@@ -697,13 +800,15 @@ export function Workstation({
   return (
     <main className="ws-root" data-genre={currentGame.band.genre}>
       <WorkstationTopbar
+        gameId={currentGame.id}
         bandName={currentGame.band.name}
-        genreLabel={genre?.label ?? currentGame.band.genre}
-        eraId={currentGame.band.currentEraId}
-        rankLevel={currentGame.band.rankLevel}
         year={currentGame.calendar.year}
         month={currentGame.calendar.month}
+        funds={currentGame.band.funds}
+        remainingAp={currentGame.month.actionPointsRemaining}
+        canEndMonth={currentGame.status === "active"}
         settingsOpen={dialog === "settings"}
+        onEndMonth={handleEndMonthRequest}
         onQuickSave={handleSave}
         onOpenRules={handleOpenRules}
         onOpenSettings={() => {
@@ -727,10 +832,8 @@ export function Workstation({
       <div className="ws-shell">
         <BandLeftRail
           game={currentGame}
-          genreEnglishLabel={genre?.englishLabel ?? currentGame.band.genre}
-          onSelectMember={handleSelectMember}
           onOpenWorks={() => handlePageChange("albums")}
-          onOpenGear={() => handlePageChange("management")}
+          onOpenGear={() => handlePageChange("band", "management")}
           onOpenHistory={() => {
             triggerSound("uiClick");
             setDialog("history");
@@ -763,6 +866,10 @@ export function Workstation({
             triggerSound("uiClick");
             setDialog("dynamics");
           }}
+          onOpenSettlementModal={() => {
+            triggerSound("uiClick");
+            setDialog("settlement");
+          }}
           onEndMonth={handleEndMonthRequest}
         />
       </div>
@@ -791,6 +898,20 @@ export function Workstation({
           onClose={closeDialog}
         />
       )}
+      {dialog === "settlement" &&
+        lastMonthSummary &&
+        currentGame.status === "active" &&
+        !currentGame.pendingEvent &&
+        !currentGame.pendingAnnualRecap &&
+        !currentGame.pendingReleaseWorkId && (
+          <MonthSettlementDialog
+            summary={lastMonthSummary}
+            onClose={() => {
+              triggerSound("uiClick");
+              closeDialog();
+            }}
+          />
+        )}
       {dialog === "actionResult" && actionResult && (
         <ActionResultDialog
           feedback={actionResult}
