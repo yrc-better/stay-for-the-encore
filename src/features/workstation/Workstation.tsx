@@ -4,7 +4,6 @@ import {
   ReceiptIcon,
   SpeakerHighIcon,
   SpeakerSlashIcon,
-  TrophyIcon,
   UsersThreeIcon,
   VinylRecordIcon,
 } from "@phosphor-icons/react";
@@ -14,7 +13,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ComponentType,
   type ReactNode,
 } from "react";
 import { MonthOpportunityDialog } from "../../app/MonthOpportunityDialog";
@@ -27,37 +25,32 @@ import {
 } from "../../audio/soundEngine";
 import {
   Button,
-  Dialog,
   Feedback,
   Panel,
-  PROCEDURAL_ALBUM_COVER_TEMPLATES,
-  StatusBadge,
   Tabs,
   Toast,
   ToastRegion,
-  formatAlbumCoverId,
 } from "../../components";
 import { GENRES } from "../../data/genres";
-import { NAME_SUGGESTIONS } from "../../data/nameSuggestions";
-import {
-  workReleaseFee,
-  type ActionCommand,
-  type ActionFeedback,
-  type AlbumDirection,
-  type AnnualAwardSummary,
-  type GameState,
-  type PerformancePlan,
-  type WorkKind,
+import type {
+  ActionCommand,
+  ActionFeedback,
+  AnnualAwardSummary,
+  GameState,
+  PerformancePlan,
 } from "../../domain";
 import { useGameStore } from "../../store";
-import { AlbumsPanel } from "./AlbumsPanel";
+import { AlbumsPanel, type AlbumsPanelProps } from "./AlbumsPanel";
+import { AnnualRecapModal } from "./AnnualRecapModal";
 import { BandLeftRail } from "./BandLeftRail";
 import { CareerManagementPanel, CareerPerformancePanel } from "./CareerPanels";
+import { ComposeWorkDialog } from "./ComposeWorkDialog";
 import { EndingExperience } from "./EndingExperience";
 import { LiveShowModal } from "./LiveShowModal";
-import { MembersPanel } from "./MembersPanel";
+import { MembersPanel, type MembersPanelProps } from "./MembersPanel";
 import { MonthRightRail } from "./MonthRightRail";
 import { OverviewWorkspace } from "./OverviewWorkspace";
+import { ReleaseBlindBoxModal } from "./ReleaseBlindBoxModal";
 import {
   AbandonWorkDialog,
   ActionResultDialog,
@@ -72,44 +65,25 @@ import {
 } from "./WorkstationDialogs";
 import { WorkstationTopbar } from "./WorkstationTopbar";
 import {
-  ALBUM_DIRECTION_LABELS,
-  formatCurrency,
   formatStoppedRoutineReason,
   soundCueForActionOutcome,
-  WORK_KIND_LABELS,
   type WorkstationPage,
   type WorkstationSoundCue,
 } from "./workstationHelpers";
 import "./workstation.css";
 
-/** Shared v4 contract with `ui-modals-v4` for AlbumsPanel (作品页). */
-export interface V4AlbumsPanelProps {
-  game: GameState;
-  onOpenCompose: () => void;
-  onAbandonWork: () => void;
-  onDiscardInspiration: (instanceId: string) => void;
-  onOpenRelease?: () => void;
-}
+/** Shared v4 contract for AlbumsPanel (作品页). */
+export type V4AlbumsPanelProps = AlbumsPanelProps;
 
-/** Shared v4 contract with `ui-modals-v4` for MembersPanel (成员页). */
-export interface V4MembersPanelProps {
-  game: GameState;
-  highlightedMemberId?: string | null;
-}
+/** Shared v4 contract for MembersPanel (成员页). */
+export type V4MembersPanelProps = MembersPanelProps;
 
-/** Shared v4 contract with `ui-modals-v4` for EndingExperience. */
+/** Shared v4 contract for EndingExperience. */
 export interface V4EndingExperienceProps {
   game: GameState;
   onReturnHome: () => void;
   onRestart?: () => void;
 }
-
-// @v4-modal-seam: Once `ui-modals-v4` merges, AlbumsPanel and MembersPanel natively match V4AlbumsPanelProps / V4MembersPanelProps.
-const V4AlbumsPanel = AlbumsPanel as unknown as ComponentType<V4AlbumsPanelProps>;
-const V4MembersPanel =
-  MembersPanel as unknown as ComponentType<V4MembersPanelProps>;
-const V4EndingExperience =
-  EndingExperience as unknown as ComponentType<V4EndingExperienceProps>;
 
 type WorkstationDialog =
   | "rules"
@@ -159,7 +133,7 @@ export interface WorkstationProps {
   onReturnHome?: () => void;
   audioSlot?: ReactNode;
   onPlaySound?: (cue: WorkstationSoundCue) => void;
-  /** Optional v4 modal render slots (also used by `v3-intake` / tests). */
+  /** Optional v4 modal/panel render overrides for isolated tests. */
   renderComposeWorkDialog?: (props: ComposeWorkModalSlotProps) => ReactNode;
   renderReleaseBlindBoxModal?: (
     props: ReleaseBlindBoxModalSlotProps,
@@ -168,329 +142,6 @@ export interface WorkstationProps {
   renderMembersPanel?: (props: V4MembersPanelProps) => ReactNode;
   renderAlbumsPanel?: (props: V4AlbumsPanelProps) => ReactNode;
   renderEndingExperience?: (props: V4EndingExperienceProps) => ReactNode;
-}
-
-/**
- * Minimal inline fallback until `v3-intake` mounts `<ComposeWorkDialog>` from `ui-modals-v4`.
- */
-function FallbackComposeOrReleaseDialog({
-  game,
-  initialMode,
-  onStartWork,
-  onReleaseWork,
-  onClose,
-}: {
-  game: GameState;
-  initialMode: "compose" | "release";
-  onStartWork: (input: {
-    kind: WorkKind;
-    workingTitle: string;
-    direction: AlbumDirection;
-    leadWriterMemberId: string;
-    inspirationInstanceIds: string[];
-  }) => void;
-  onReleaseWork: (input: { title: string; coverId: string }) => void;
-  onClose: () => void;
-}) {
-  const activeWork = game.activeWork;
-  const readyToRelease =
-    activeWork !== null && activeWork.stepsCompleted >= activeWork.totalSteps;
-  const showReleaseMode = initialMode === "release" || readyToRelease;
-
-  const defaultName =
-    activeWork?.workingTitle ??
-    NAME_SUGGESTIONS[game.band.genre].albumNames[0] ??
-    "未命名作品";
-
-  const [kind, setKind] = useState<WorkKind>("single");
-  const [title, setTitle] = useState(defaultName);
-  const [direction, setDirection] = useState<AlbumDirection>("artistic");
-  const [leadWriterId, setLeadWriterId] = useState(
-    game.members[0]?.id ?? "",
-  );
-  const [selectedInspIds, setSelectedInspIds] = useState<string[]>(() =>
-    game.band.inspirations.slice(0, 1).map((item) => item.instanceId),
-  );
-  const [coverId, setCoverId] = useState(() =>
-    formatAlbumCoverId(
-      game.band.genre,
-      PROCEDURAL_ALBUM_COVER_TEMPLATES[0].id,
-    ),
-  );
-
-  if (showReleaseMode && activeWork) {
-    const releaseCost = workReleaseFee(game, activeWork);
-    const kindLabel = WORK_KIND_LABELS[activeWork.kind];
-    return (
-      <Dialog
-        open
-        onClose={onClose}
-        title={`发行${kindLabel} · 开盲盒`}
-        description={`《${activeWork.workingTitle}》已制作完工，0 AP 即可上线并揭晓乐评、榜单与热评墙。`}
-        size="md"
-        footer={
-          <>
-            <Button variant="ghost" onClick={onClose}>
-              稍后发行
-            </Button>
-            <Button
-              variant="primary"
-              disabled={
-                !title.trim() ||
-                (releaseCost > 0 && game.band.funds < releaseCost)
-              }
-              onClick={() => onReleaseWork({ title: title.trim(), coverId })}
-            >
-              确认发行（0 AP{releaseCost > 0 ? ` · ${formatCurrency(releaseCost)}` : ""}）
-            </Button>
-          </>
-        }
-      >
-        <div className="ws-release-form">
-          <label>
-            <span>正式作品名</span>
-            <input
-              type="text"
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-            />
-          </label>
-          <label>
-            <span>封面样式</span>
-            <select
-              value={coverId}
-              onChange={(event) => setCoverId(event.target.value)}
-            >
-              {PROCEDURAL_ALBUM_COVER_TEMPLATES.map((tpl) => {
-                const value = formatAlbumCoverId(game.band.genre, tpl.id);
-                return (
-                  <option key={value} value={value}>
-                    {tpl.label}
-                  </option>
-                );
-              })}
-            </select>
-          </label>
-        </div>
-      </Dialog>
-    );
-  }
-
-  return (
-    <Dialog
-      open
-      onClose={onClose}
-      title="写歌 / 立项工作台"
-      description="选择单曲（2 步快测）或专辑（4 步冲榜），投入灵感词条并指定主创队友。"
-      size="md"
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            取消
-          </Button>
-          <Button
-            variant="primary"
-            disabled={game.month.actionPointsRemaining < 1}
-            onClick={() =>
-              onStartWork({
-                kind,
-                workingTitle: title.trim() || defaultName,
-                direction,
-                leadWriterMemberId: leadWriterId,
-                inspirationInstanceIds: selectedInspIds,
-              })
-            }
-          >
-            确认立项（1 AP）
-          </Button>
-        </>
-      }
-    >
-      <div className="ws-form">
-        <div className="ws-dual-action-row">
-          <Button
-            size="sm"
-            variant={kind === "single" ? "primary" : "secondary"}
-            onClick={() => setKind("single")}
-          >
-            单曲（2 步 · 免费）
-          </Button>
-          <Button
-            size="sm"
-            variant={kind === "album" ? "primary" : "secondary"}
-            onClick={() => setKind("album")}
-          >
-            专辑（4 步 · 冲榜）
-          </Button>
-        </div>
-        <label>
-          <span>暂定作品名</span>
-          <input
-            type="text"
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-          />
-        </label>
-        <label>
-          <span>制作方向</span>
-          <select
-            value={direction}
-            onChange={(event) =>
-              setDirection(event.target.value as AlbumDirection)
-            }
-          >
-            {(["artistic", "commercial", "technical"] as const).map((dir) => (
-              <option key={dir} value={dir}>
-                {ALBUM_DIRECTION_LABELS[dir]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span>主创队友</span>
-          <select
-            value={leadWriterId}
-            onChange={(event) => setLeadWriterId(event.target.value)}
-          >
-            {game.members.map((member) => (
-              <option key={member.id} value={member.id}>
-                {member.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        {game.band.inspirations.length > 0 && (
-          <fieldset>
-            <legend>投入灵感词条（最多 3 条）</legend>
-            <div className="ws-choice-grid">
-              {game.band.inspirations.map((item) => {
-                const checked = selectedInspIds.includes(item.instanceId);
-                return (
-                  <label
-                    key={item.instanceId}
-                    className="ws-choice"
-                    data-selected={checked}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() =>
-                        setSelectedInspIds((current) =>
-                          checked
-                            ? current.filter((id) => id !== item.instanceId)
-                            : current.length < 3
-                              ? [...current, item.instanceId]
-                              : current,
-                        )
-                      }
-                    />
-                    <span>{item.name}</span>
-                    <small>{item.moodTag}</small>
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
-        )}
-      </div>
-    </Dialog>
-  );
-}
-
-/**
- * Minimal inline fallback until `v3-intake` mounts `<ReleaseBlindBoxModal>` from `ui-modals-v4`.
- */
-function FallbackReleaseBlindBoxDialog({
-  game,
-  workId,
-  onClose,
-}: {
-  game: GameState;
-  workId: string;
-  onClose: () => void;
-}) {
-  const work = game.releasedWorks.find((item) => item.id === workId);
-  if (!work) return null;
-
-  return (
-    <Dialog
-      open
-      onClose={onClose}
-      title={`${WORK_KIND_LABELS[work.kind]}《${work.title}》正式上线！`}
-      description="发行开盲盒战报 · 乐评评分、榜单与听众热评"
-      size="md"
-      footer={
-        <Button variant="primary" onClick={onClose}>
-          收下战报
-        </Button>
-      }
-    >
-      <div className="ws-page-stack">
-        <div className="ws-release-preview">
-          <span>
-            乐评评分 <strong>{work.criticScore.toFixed(1)}</strong> ·{" "}
-            {work.chartLabel}
-          </span>
-          <StatusBadge tone="positive">
-            首月净收益 {formatCurrency(work.netRevenue)}
-          </StatusBadge>
-        </div>
-        {work.comments.slice(0, 3).map((comment, idx) => (
-          <p key={`${comment.author}-${idx}`} className="ws-action-card__desc">
-            <strong>@{comment.author}</strong>：{comment.text}（👍{" "}
-            {comment.likes}）
-          </p>
-        ))}
-      </div>
-    </Dialog>
-  );
-}
-
-/**
- * Minimal inline fallback until `v3-intake` mounts `<AnnualRecapModal>` from `ui-modals-v4`.
- */
-function FallbackAnnualRecapDialog({
-  summary,
-  onClose,
-}: {
-  summary: AnnualAwardSummary;
-  onClose: () => void;
-}) {
-  return (
-    <Dialog
-      open
-      onClose={onClose}
-      title={`第 ${summary.year} 年年度盘点 & 金曲大赏`}
-      description="年度数据与金曲大赏揭晓"
-      size="md"
-      footer={
-        <Button variant="primary" onClick={onClose}>
-          开启新一年
-        </Button>
-      }
-    >
-      <div className="ws-page-stack">
-        <div className="ws-release-preview">
-          <span>
-            <TrophyIcon size={16} weight="fill" aria-hidden="true" />
-            年度作品 {summary.worksReleasedCount} 部 · 登台{" "}
-            {summary.showsPlayedCount} 场
-          </span>
-          <StatusBadge tone={summary.awardWon ? "accent" : "info"}>
-            {summary.awardWon
-              ? `斩获「${summary.awardWon.title}」`
-              : summary.nominations.length > 0
-                ? `入围 ${summary.nominations.length} 项提名`
-                : "稳步沉淀"}
-          </StatusBadge>
-        </div>
-        <p className="ws-action-card__desc">
-          <strong>{summary.teammateGroupQuote.memberName}：</strong>“
-          {summary.teammateGroupQuote.text}”
-        </p>
-      </div>
-    </Dialog>
-  );
 }
 
 export function Workstation({
@@ -512,9 +163,7 @@ export function Workstation({
   const executeSurpriseAction = useGameStore(
     (state) => state.executeSurpriseAction,
   );
-  const startWork = useGameStore((state) => state.startWork);
   const advanceWork = useGameStore((state) => state.advanceWork);
-  const releaseWork = useGameStore((state) => state.releaseWork);
   const abandonWork = useGameStore((state) => state.abandonWork);
   const discardInspiration = useGameStore((state) => state.discardInspiration);
   const quickPerform = useGameStore((state) => state.quickPerform);
@@ -918,7 +567,7 @@ export function Workstation({
       content: renderMembersPanel ? (
         renderMembersPanel(membersPanelProps)
       ) : (
-        <V4MembersPanel {...membersPanelProps} />
+        <MembersPanel {...membersPanelProps} />
       ),
     },
     {
@@ -938,7 +587,7 @@ export function Workstation({
           {renderAlbumsPanel ? (
             renderAlbumsPanel(albumsPanelProps)
           ) : (
-            <V4AlbumsPanel {...albumsPanelProps} />
+            <AlbumsPanel {...albumsPanelProps} />
           )}
         </div>
       ),
@@ -1179,7 +828,6 @@ export function Workstation({
         />
       )}
 
-      {/* @v4-modal-seam: `v3-intake` replaces fallback below with <ComposeWorkDialog> */}
       {composeOpen &&
         (renderComposeWorkDialog ? (
           renderComposeWorkDialog({
@@ -1189,32 +837,14 @@ export function Workstation({
             onClose: () => setComposeOpen(false),
           })
         ) : (
-          <FallbackComposeOrReleaseDialog
+          <ComposeWorkDialog
             game={currentGame}
-            initialMode={composeInitialMode}
-            onStartWork={(input) => {
-              const res = startWork(input);
-              if (res?.ok) {
-                triggerSound("albumProgress");
-                setComposeOpen(false);
-              } else {
-                triggerSound("crisisWarning");
-              }
-            }}
-            onReleaseWork={(input) => {
-              const res = releaseWork(input);
-              if (res?.ok) {
-                triggerSound("albumRelease");
-                setComposeOpen(false);
-              } else {
-                triggerSound("crisisWarning");
-              }
-            }}
+            open={composeOpen}
             onClose={() => setComposeOpen(false)}
+            onPlaySound={triggerSound}
           />
         ))}
 
-      {/* @v4-modal-seam: `v3-intake` replaces fallback below with <ReleaseBlindBoxModal> */}
       {currentGame.pendingReleaseWorkId &&
         (renderReleaseBlindBoxModal ? (
           renderReleaseBlindBoxModal({
@@ -1226,17 +856,17 @@ export function Workstation({
             },
           })
         ) : (
-          <FallbackReleaseBlindBoxDialog
+          <ReleaseBlindBoxModal
             game={currentGame}
-            workId={currentGame.pendingReleaseWorkId}
+            open={Boolean(currentGame.pendingReleaseWorkId)}
             onClose={() => {
               triggerSound("uiClick");
               acknowledgeReleaseBlindBox();
             }}
+            onPlaySound={triggerSound}
           />
         ))}
 
-      {/* @v4-modal-seam: `v3-intake` replaces fallback below with <AnnualRecapModal> */}
       {currentGame.pendingAnnualRecap &&
         !currentGame.pendingReleaseWorkId &&
         (renderAnnualRecapModal ? (
@@ -1249,12 +879,17 @@ export function Workstation({
             },
           })
         ) : (
-          <FallbackAnnualRecapDialog
-            summary={currentGame.pendingAnnualRecap}
+          <AnnualRecapModal
+            game={currentGame}
+            open={Boolean(
+              currentGame.pendingAnnualRecap &&
+                !currentGame.pendingReleaseWorkId,
+            )}
             onClose={() => {
               triggerSound("uiClick");
               acknowledgeAnnualRecap();
             }}
+            onPlaySound={triggerSound}
           />
         ))}
 
@@ -1268,7 +903,7 @@ export function Workstation({
         (renderEndingExperience ? (
           renderEndingExperience(endingProps)
         ) : (
-          <V4EndingExperience {...endingProps} />
+          <EndingExperience {...endingProps} />
         ))}
     </main>
   );

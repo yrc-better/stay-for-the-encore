@@ -268,10 +268,12 @@ describe("后台工作站 v3.0", () => {
     );
 
     const composeDialog = screen.getByRole("dialog", {
-      name: "写歌 / 立项工作台",
+      name: "写歌与作品立项工作台",
     });
     await user.click(
-      within(composeDialog).getByRole("button", { name: "确认立项（1 AP）" }),
+      within(composeDialog).getByRole("button", {
+        name: "立项并完成第 1 步（1 AP）",
+      }),
     );
 
     expect(useGameStore.getState().game?.activeWork?.stepsCompleted).toBe(1);
@@ -314,18 +316,25 @@ describe("后台工作站 v3.0", () => {
       within(composeCard).getByRole("button", { name: "立即发行 (0 AP)" }),
     );
     const releaseDialog = screen.getByRole("dialog", {
-      name: /发行单曲/,
+      name: /发行单曲 · 立即开盲盒/,
     });
     await user.click(
-      within(releaseDialog).getByRole("button", { name: /确认发行/ }),
+      within(releaseDialog).getByRole("button", {
+        name: /立即发行并开盲盒/,
+      }),
     );
 
     expect(useGameStore.getState().game?.releasedWorks).toHaveLength(1);
     expect(useGameStore.getState().game?.pendingReleaseWorkId).not.toBeNull();
 
-    // Blind-box modal appears automatically and clears pendingReleaseWorkId on close
-    const blindBox = screen.getByRole("dialog", { name: /正式上线/ });
-    await user.click(within(blindBox).getByRole("button", { name: "收下战报" }));
+    // Real ReleaseBlindBoxModal appears automatically and clears pendingReleaseWorkId on close
+    const blindBox = screen.getByRole("dialog", { name: /单曲上线开盲盒/ });
+    expect(
+      within(blindBox).getByRole("heading", { name: /听众热评墙/ }),
+    ).toBeInTheDocument();
+    await user.click(
+      within(blindBox).getByRole("button", { name: "收下反响，继续排练" }),
+    );
     expect(useGameStore.getState().game?.pendingReleaseWorkId).toBeNull();
   });
 
@@ -391,10 +400,12 @@ describe("后台工作站 v3.0", () => {
     const annualDialog = screen.getByRole("dialog", {
       name: "第 1 年年度盘点 & 金曲大赏",
     });
-    expect(within(annualDialog).getByText(/年度最佳新声/)).toBeInTheDocument();
+    expect(
+      within(annualDialog).getAllByText(/年度最佳新声/).length,
+    ).toBeGreaterThan(0);
 
     await user.click(
-      within(annualDialog).getByRole("button", { name: "开启新一年" }),
+      within(annualDialog).getByRole("button", { name: "迈入第 2 年" }),
     );
     expect(useGameStore.getState().game?.pendingAnnualRecap).toBeNull();
   });
@@ -597,10 +608,12 @@ describe("后台工作站 v3.0", () => {
 
     await user.click(screen.getByRole("button", { name: "立项新作" }));
     const composeDialog = screen.getByRole("dialog", {
-      name: "写歌 / 立项工作台",
+      name: "写歌与作品立项工作台",
     });
     await user.click(
-      within(composeDialog).getByRole("button", { name: "确认立项（1 AP）" }),
+      within(composeDialog).getByRole("button", {
+        name: "立项并完成第 1 步（1 AP）",
+      }),
     );
     expect(useGameStore.getState().game?.activeWork).not.toBeNull();
 
@@ -610,5 +623,16 @@ describe("后台工作站 v3.0", () => {
       within(abandonDialog).getByRole("button", { name: "确认放弃" }),
     );
     expect(useGameStore.getState().game?.activeWork).toBeNull();
+  });
+
+  it("真实集成（无 stub）：MembersPanel、AlbumsPanel 与 EndingExperience 直接挂载运行", async () => {
+    const user = userEvent.setup();
+    render(<Workstation />);
+
+    await user.click(screen.getByRole("tab", { name: /成员/ }));
+    expect(screen.getByText(/乐队微信群/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: /作品/ }));
+    expect(screen.getByText(/灵感口袋/)).toBeInTheDocument();
   });
 });
