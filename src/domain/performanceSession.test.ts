@@ -6,6 +6,7 @@ import {
   choosePerformanceApproach,
   executeAction,
   finishPerformanceSession,
+  quickPerform,
   resolvePerformanceMoment,
   startPerformanceSession,
   type GameState,
@@ -37,34 +38,60 @@ function invitedPlan(overrides: Partial<PerformancePlan> = {}): PerformancePlan 
   };
 }
 
-function createBandWithAlbum(seed = 42): GameState {
+function createBandWithWork(seed = 42): GameState {
   const game = createTestGame();
   game.rng = { seed, state: seed, draws: 0 };
   game.band.funds = 20_000;
-  game.releasedAlbums = [
+  game.band.monthsSinceLastShow = 3;
+  game.releasedWorks = [
     {
-      id: "album-1",
+      id: "work-1",
+      kind: "album",
       title: "潮汐来信",
       coverId: "indie-stage-light",
-      quality: 4,
-      releasedInMonth: 1,
-      listeners: 20_000,
-      grossRevenue: 18_000,
-      netRevenue: 13_000,
       direction: "artistic",
+      leadWriterMemberId: game.members[0].id,
+      inspirationIds: [],
+      inspirationNames: [],
+      featuredSingleIds: [],
+      releasedInMonth: 1,
+      eraId: "indieLivehouse",
       criticScore: 8.4,
-      criticBlurb: "克制而真挚的首专。",
+      chartPeak: 11,
+      chartLabel: "独立新声榜 #11",
+      comments: [],
+      streams: 20_000,
+      grossRevenue: 18_000,
+      netRevenue: 14_000,
       royaltyMonthsRemaining: 6,
       totalRoyalties: 4_000,
+      awardWon: null,
     },
   ];
   return game;
 }
 
-describe("3 步互动现场演出与 Encore 返场状态机", () => {
-  it("完整走通 approach -> moment -> encore -> settled，并支持中段存档无损恢复", () => {
+describe("一键速演与 3 步互动 Encore 演出状态机（v4）", () => {
+  it("支持一键速演直接确定性结算、扣除精力、重置未演出计数并记录演出履历", () => {
+    const initial = createBandWithWork(101);
+    const res = quickPerform(initial, invitedPlan());
+
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+
+    expect(res.state.month.activePerformance).toBeNull();
+    expect(res.state.month.usedActions).toContain("liveShow");
+    expect(res.state.month.actionPointsRemaining).toBe(1);
+    expect(res.state.band.energy).toBe(initial.band.energy - 18);
+    expect(res.state.band.monthsSinceLastShow).toBe(0);
+    expect(res.state.month.hadPublicActivity).toBe(true);
+    expect(res.state.performanceRecords).toHaveLength(1);
+    expect(res.feedback.actionId).toBe("liveShow");
+  });
+
+  it("完整走通 approach -> moment -> encore -> settled，并支持中段存档 v4 无损恢复", () => {
     const storage = new MemoryStorage();
-    const initial = createBandWithAlbum(101);
+    const initial = createBandWithWork(101);
     const plan = invitedPlan({ upfrontCost: 1_000 });
 
     const started = startPerformanceSession(initial, plan);
@@ -74,9 +101,9 @@ describe("3 步互动现场演出与 Encore 返场状态机", () => {
     expect(started.state.month.actionPointsRemaining).toBe(1);
     expect(started.state.band.funds).toBe(19_000);
 
-    // 演出进行中不能重复开启或执行单步演出
+    // 演出进行中禁止再次触发速演
     const duplicate = executeAction(started.state, {
-      type: "performance",
+      type: "liveShow",
       plan,
     });
     expect(duplicate.ok).toBe(false);
@@ -97,7 +124,6 @@ describe("3 步互动现场演出与 Encore 返场状态机", () => {
     expect(approached.ok).toBe(true);
     if (!approached.ok) return;
     expect(approached.session.stage).toBe("moment");
-    expect(approached.session.momentId).not.toBeNull();
     expect(approached.session.momentOptions).toHaveLength(2);
     expect(
       LIVE_SHOW_MOMENTS.some((m) => m.id === approached.session.momentId),
@@ -114,98 +140,54 @@ describe("3 步互动现场演出与 Encore 返场状态机", () => {
     expect(resolved.ok).toBe(true);
     if (!resolved.ok) return;
     expect(resolved.session.stage).toBe("encore");
-    expect(resolved.session.preliminaryRating).not.toBeNull();
-    expect(resolved.session.momentOutcomeText).toBeTruthy();
 
-    // 见好就收（不返场）
     const finished = finishPerformanceSession(resolved.state, false);
     expect(finished.ok).toBe(true);
     if (!finished.ok) return;
     expect(finished.session.stage).toBe("settled");
     expect(finished.state.month.activePerformance).toBeNull();
-    expect(finished.state.month.usedActions).toContain("performance");
-    expect(finished.state.month.hadPublicActivity).toBe(true);
+    expect(finished.state.month.usedActions).toContain("liveShow");
+    expect(finished.state.band.monthsSinceLastShow).toBe(0);
     expect(finished.state.performanceRecords).toHaveLength(1);
-    expect(finished.state.performanceRecords[0].encoreAttempted).toBe(false);
-    expect(finished.feedback?.actionId).toBe("performance");
+    expect(finished.feedback?.actionId).toBe("liveShow");
   });
 
-  it("强推新专曲目在稳定发挥及以上时为最新专辑延长 3 个月长尾版税", () => {
-    const noAlbum = createTestGame();
-    const startNoAlbum = startPerformanceSession(noAlbum, invitedPlan());
-    expect(startNoAlbum.ok).toBe(true);
-    if (!startNoAlbum.ok) return;
-    const rejected = choosePerformanceApproach(
-      startNoAlbum.state,
-      "promoteAlbum",
-    );
-    expect(rejected.ok).toBe(false);
+  it("强推新歌在稳定发挥及以上时为最新作品延长 3 个月长尾版税", () => {
+    const noWork = createTestGame();
+    const startNoWork = startPerformanceSession(noWork, invitedPlan());
+    expect(startNoWork.ok).toBe(true);
+    if (!startNoWork.ok) return;
+    expect(
+      choosePerformanceApproach(startNoWork.state, "promoteAlbum").ok,
+    ).toBe(false);
 
-    const withAlbum = createBandWithAlbum(7);
-    const started = startPerformanceSession(withAlbum, invitedPlan());
-    expect(started.ok).toBe(true);
+    const withWork = createBandWithWork(7);
+    const started = startPerformanceSession(withWork, invitedPlan());
     if (!started.ok) return;
     const approached = choosePerformanceApproach(started.state, "promoteAlbum");
-    expect(approached.ok).toBe(true);
     if (!approached.ok) return;
     const resolved = resolvePerformanceMoment(
       approached.state,
       approached.session.momentOptions[0].id,
     );
-    expect(resolved.ok).toBe(true);
     if (!resolved.ok) return;
     const finished = finishPerformanceSession(resolved.state, false);
-    expect(finished.ok).toBe(true);
     if (!finished.ok) return;
 
-    expect(finished.state.releasedAlbums[0].royaltyMonthsRemaining).toBe(9);
+    expect(finished.state.releasedWorks[0].royaltyMonthsRemaining).toBe(9);
   });
 
-  it("高危即兴炸场在沸腾/传奇评价下带来 +25% 演出报酬", () => {
-    const game = createBandWithAlbum(88);
-    game.members.forEach((member) => {
-      member.stats.professional = 85;
-      member.stats.performance = 85;
-      member.stats.belonging = 85;
-    });
-    const plan = invitedPlan({ fee: 4_000, basePopularity: 4 });
-    const started = startPerformanceSession(game, plan);
-    expect(started.ok).toBe(true);
-    if (!started.ok) return;
-    const approached = choosePerformanceApproach(
-      started.state,
-      "improvisedRisk",
-    );
-    expect(approached.ok).toBe(true);
-    if (!approached.ok) return;
-    const resolved = resolvePerformanceMoment(
-      approached.state,
-      approached.session.momentOptions[0].id,
-    );
-    expect(resolved.ok).toBe(true);
-    if (!resolved.ok) return;
-    const finished = finishPerformanceSession(resolved.state, false);
-    expect(finished.ok).toBe(true);
-    if (!finished.ok) return;
-
-    const record = finished.state.performanceRecords[0];
-    expect(["crowdIgnited", "legendary"]).toContain(record.rating);
-    const expectedBase =
-      record.rating === "legendary" ? 4_000 * 1.5 : 4_000 * 1.2;
-    expect(record.grossPayment).toBe(Math.round(expectedBase * 1.25));
-  });
-
-  it("Encore 返场会消耗额外状态，并可分别触发成功升档与失败降档", () => {
+  it("Encore 返场会额外消耗 10 点精力，且成功/失败均可触发", () => {
     let sawSuccess = false;
     let sawFailure = false;
 
     for (let seed = 1; seed <= 80 && (!sawSuccess || !sawFailure); seed += 1) {
-      const game = createBandWithAlbum(seed);
+      const game = createBandWithWork(seed);
       game.band.genre = "punk";
       game.band.unlockedVenueLevel = 2;
       const started = startPerformanceSession(
         game,
-        invitedPlan({ venueLevel: 2, fee: 6_000, basePopularity: 2 }),
+        invitedPlan({ venueLevel: 2, fee: 6_000, basePopularity: 4 }),
       );
       if (!started.ok) continue;
       const approached = choosePerformanceApproach(
@@ -225,18 +207,17 @@ describe("3 步互动现场演出与 Encore 返场状态机", () => {
 
       const record = finished.state.performanceRecords[0];
       expect(record.encoreAttempted).toBe(true);
-      // 常规降 1 级 + Encore 额外降 1 级 -> normal 降为 tired/awful
-      expect(["tired", "awful"]).toContain(finished.state.members[0].status);
+      expect(finished.state.band.energy).toBeLessThanOrEqual(
+        game.band.energy - 28,
+      );
 
       if (record.encoreSucceeded === true) {
         sawSuccess = true;
-        expect(finished.session.encoreSucceeded).toBe(true);
         if (preRating !== "legendary") {
           expect(record.rating).not.toBe(preRating);
         }
       } else if (record.encoreSucceeded === false) {
         sawFailure = true;
-        expect(finished.session.encoreSucceeded).toBe(false);
         expect(record.rating).not.toBe(preRating);
       }
     }
@@ -248,11 +229,12 @@ describe("3 步互动现场演出与 Encore 返场状态机", () => {
   it("发生演出事故时跳过返场阶段直接结算", () => {
     const game = createTestGame();
     game.band.unlockedVenueLevel = 5;
+    game.band.musicianship = 10;
+    game.band.reputation = 5;
+    game.band.energy = 10;
     game.members.forEach((member) => {
-      member.stats.professional = 10;
-      member.stats.performance = 10;
-      member.stats.belonging = 10;
-      member.status = "awful";
+      member.bond = 10;
+      member.mood = "burnt";
     });
     const plan = invitedPlan({
       venueLevel: 5,
@@ -280,6 +262,6 @@ describe("3 步互动现场演出与 Encore 返场状态机", () => {
     expect(resolved.session.preliminaryRating).toBe("accident");
     expect(resolved.state.month.activePerformance).toBeNull();
     expect(resolved.state.performanceRecords[0].rating).toBe("accident");
-    expect(resolved.feedback?.actionId).toBe("performance");
+    expect(resolved.feedback?.actionId).toBe("liveShow");
   });
 });

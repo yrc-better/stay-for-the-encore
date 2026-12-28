@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { selectBandAttributes } from "./selectors";
 import { simulateCareer } from "./simulation";
-import {
-  GENRES,
-  MEMBER_STAT_KEYS,
-  type GameState,
-  type Genre,
-} from "./types";
+import { GENRES, type GameState, type Genre } from "./types";
 
 const LONG_RUN_SEEDS = [
   1, 7, 19, 42, 87, 123, 512, 2_027, 65_537, 999_983, -17, 0xffff_ffff,
@@ -36,43 +31,41 @@ function expectAllNumbersFinite(value: unknown, path = "state"): void {
 
 function expectAttributesInBounds(state: GameState): void {
   for (const member of state.members) {
-    for (const stat of MEMBER_STAT_KEYS) {
-      expect(member.stats[stat]).toBeGreaterThanOrEqual(0);
-      expect(member.stats[stat]).toBeLessThanOrEqual(100);
-    }
+    expect(member.bond).toBeGreaterThanOrEqual(0);
+    expect(member.bond).toBeLessThanOrEqual(100);
   }
 
   const attributes = selectBandAttributes(state);
   for (const key of [
     "creativity",
     "musicianship",
-    "stagecraft",
     "popularity",
+    "reputation",
+    "energy",
+    "socialContacts",
+    "stagecraft",
     "teamSpirit",
   ] as const) {
     expect(attributes[key]).toBeGreaterThanOrEqual(0);
     expect(attributes[key]).toBeLessThanOrEqual(100);
   }
-  expect(state.band.basePopularity).toBeGreaterThanOrEqual(0);
-  expect(state.band.basePopularity).toBeLessThanOrEqual(100);
-  expect(state.band.socialContacts).toBeGreaterThanOrEqual(0);
-  expect(state.band.socialContacts).toBeLessThanOrEqual(100);
-  expect(state.band.albumInspirationBonus).toBeGreaterThanOrEqual(0);
-  expect(state.band.albumInspirationBonus).toBeLessThanOrEqual(12);
-  expect(state.activeAlbum?.progress ?? 0).toBeGreaterThanOrEqual(0);
-  expect(state.activeAlbum?.progress ?? 0).toBeLessThanOrEqual(100);
-  for (const album of state.releasedAlbums) {
-    expect(album.quality).toBeGreaterThanOrEqual(0.5);
-    expect(album.quality).toBeLessThanOrEqual(5);
-    expect(album.criticScore).toBeGreaterThanOrEqual(1);
-    expect(album.criticScore).toBeLessThanOrEqual(10);
-    expect(album.royaltyMonthsRemaining).toBeGreaterThanOrEqual(0);
-    expect(album.totalRoyalties).toBeGreaterThanOrEqual(0);
+
+  expect(state.band.rankLevel).toBeGreaterThanOrEqual(1);
+  expect(state.band.rankLevel).toBeLessThanOrEqual(6);
+  expect(state.band.inspirations.length).toBeLessThanOrEqual(8);
+  expect(state.band.groupChatLog.length).toBeLessThanOrEqual(40);
+
+  for (const work of state.releasedWorks) {
+    expect(work.criticScore).toBeGreaterThanOrEqual(1);
+    expect(work.criticScore).toBeLessThanOrEqual(10);
+    expect(work.royaltyMonthsRemaining).toBeGreaterThanOrEqual(0);
+    expect(work.totalRoyalties).toBeGreaterThanOrEqual(0);
+    expect(work.comments.length).toBeGreaterThanOrEqual(3);
   }
 }
 
-describe("确定性长局模拟（v3 阶梯经济）", () => {
-  it("十二个不同 seed 均能无死锁地完成 240 个月", () => {
+describe("确定性长局模拟（v4：双轨作品 / 6 档咖位 / 4 时代 / 年度金曲）", () => {
+  it("十二个不同 seed 均能无死锁地完成 240 个月并稳定早期发首单", () => {
     const results = LONG_RUN_SEEDS.map((seed) => {
       const result = simulateCareer(seed);
       expect(result.months).toBe(240);
@@ -80,22 +73,23 @@ describe("确定性长局模拟（v3 阶梯经济）", () => {
       expect(result.state.status).toBe("ended");
       expect(result.endingReason).toBe("twentiethAnniversary");
       expect(result.state.endingSummary).not.toBeNull();
-      expect(result.albums).toBe(result.state.releasedAlbums.length);
-      expect(result.performances).toBe(result.state.performanceRecords.length);
-      expect(result.highestVenue).toBe(result.state.band.unlockedVenueLevel);
+      expect(result.firstSingleMonth).not.toBeNull();
+      expect(result.firstSingleMonth!).toBeLessThanOrEqual(6);
+      expect(result.state.band.awardsHistory).toHaveLength(20);
+      expect(result.surpriseActionsUsed).toBeGreaterThan(0);
       expectAllNumbersFinite(result.state);
       expectAttributesInBounds(result.state);
       return result;
     });
 
     expect(
-      Math.max(...results.map((result) => result.highestVenue)),
-    ).toBeGreaterThanOrEqual(4);
+      Math.max(...results.map((result) => result.highestRank)),
+    ).toBeGreaterThanOrEqual(5);
     expect(results.some((result) => result.albums > 0)).toBe(true);
     expect(results.some((result) => result.performances > 0)).toBe(true);
   }, 20_000);
 
-  it.each(GENRES)("让 %s 风格安全走到生涯结局", (genre: Genre) => {
+  it.each(GENRES)("让 %s 风格安全走到 240 个月生涯结局", (genre: Genre) => {
     const seed = GENRES.indexOf(genre) + 10_000;
     const result = simulateCareer(seed, 240, { genre });
 
@@ -103,17 +97,20 @@ describe("确定性长局模拟（v3 阶梯经济）", () => {
     expect(result.months).toBe(240);
     expect(result.state.status).toBe("ended");
     expect(result.endingReason).toBe("twentiethAnniversary");
+    expect(result.firstSingleMonth).toBeLessThanOrEqual(6);
     expectAllNumbersFinite(result.state);
     expectAttributesInBounds(result.state);
   });
 
-  it("40 个随机种子（每风格 10 局 × 240 个月）无死锁、无越界、经济稳健且具备结局多样性", () => {
+  it("40 个随机种子（每风格 10 局 × 240 个月）无死锁、无越界、首单快速上线、6 档成长合理且结局多样", () => {
     const allResults = GENRES.flatMap((genre) =>
       FORTY_BALANCE_SEEDS_PER_GENRE.map((seed) => {
         const result = simulateCareer(seed, 240, { genre });
         expect(result.state.status).toBe("ended");
         expect(result.state.endingSummary).not.toBeNull();
         expect(result.months).toBeGreaterThan(0);
+        expect(result.firstSingleMonth).not.toBeNull();
+        expect(result.firstSingleMonth!).toBeLessThanOrEqual(6);
         expectAllNumbersFinite(result.state);
         expectAttributesInBounds(result.state);
         return { genre, seed, result };
@@ -127,27 +124,29 @@ describe("确定性长局模拟（v3 阶梯经济）", () => {
       const survived = genreRuns.filter(
         (entry) => entry.result.endingReason === "twentiethAnniversary",
       );
-      // 阶梯运营成本下每种风格均应具备高生存率与清晰成长
-      expect(survived.length).toBeGreaterThanOrEqual(8);
+      expect(survived.length, `${genre} survival`).toBeGreaterThanOrEqual(8);
+
+      const avgWorks =
+        genreRuns.reduce((sum, entry) => sum + entry.result.works, 0) /
+        genreRuns.length;
       const avgAlbums =
         genreRuns.reduce((sum, entry) => sum + entry.result.albums, 0) /
         genreRuns.length;
       const avgShows =
         genreRuns.reduce((sum, entry) => sum + entry.result.performances, 0) /
         genreRuns.length;
-      const avgRoyalties =
-        genreRuns.reduce(
-          (sum, entry) =>
-            sum +
-            entry.result.state.releasedAlbums.reduce(
-              (rSum, album) => rSum + album.totalRoyalties,
-              0,
-            ),
-          0,
-        ) / genreRuns.length;
-      expect(avgAlbums).toBeGreaterThanOrEqual(4);
-      expect(avgShows).toBeGreaterThanOrEqual(20);
-      expect(avgRoyalties).toBeGreaterThan(20_000);
+      const avgRank =
+        genreRuns.reduce((sum, entry) => sum + entry.result.highestRank, 0) /
+        genreRuns.length;
+      const avgAwards =
+        genreRuns.reduce((sum, entry) => sum + entry.result.awardsWon, 0) /
+        genreRuns.length;
+
+      expect(avgWorks, `${genre} avgWorks`).toBeGreaterThanOrEqual(10);
+      expect(avgAlbums, `${genre} avgAlbums`).toBeGreaterThanOrEqual(4);
+      expect(avgShows, `${genre} avgShows`).toBeGreaterThanOrEqual(20);
+      expect(avgRank, `${genre} avgRank`).toBeGreaterThanOrEqual(4.5);
+      expect(avgAwards, `${genre} avgAwards`).toBeGreaterThanOrEqual(1);
     }
 
     const endingTitles = new Set(

@@ -44,11 +44,18 @@ function expectUnique(ids: readonly string[]) {
 function isPositiveEffect(effect: EventEffect): boolean {
   switch (effect.type) {
     case "funds":
+    case "coreStat":
+    case "bond":
     case "basePopularity":
     case "memberStat":
       return effect.amount > 0;
+    case "mood":
+      return effect.mood === "hyped" || effect.mood === "steady";
+    case "dropInspiration":
+      return true;
     case "status":
       return effect.direction === "improve";
+    case "workQuality":
     case "albumQuality":
       return effect.delta > 0;
     case "bandModifier":
@@ -64,11 +71,18 @@ function isPositiveEffect(effect: EventEffect): boolean {
 function isNegativeOrCostEffect(effect: EventEffect): boolean {
   switch (effect.type) {
     case "funds":
+    case "coreStat":
+    case "bond":
     case "basePopularity":
     case "memberStat":
       return effect.amount < 0;
+    case "mood":
+      return effect.mood === "strained" || effect.mood === "burnt";
+    case "dropInspiration":
+      return false;
     case "status":
       return effect.direction === "worsen";
+    case "workQuality":
     case "albumQuality":
       return effect.delta < 0;
     case "bandModifier":
@@ -130,6 +144,23 @@ describe("事件目录契约", () => {
         }
       }
     }
+
+    // 原生 v4 效果不得经由有损适配降级
+    const allEraEffects = EVENT_CATALOG.filter((e) =>
+      /^era[1-4]-/u.test(e.id),
+    ).flatMap((e) => e.choices.flatMap((c) => c.outcomes.flatMap((o) => o.effects)));
+    expect(allEraEffects.some((e) => e.type === "dropInspiration")).toBe(true);
+    expect(allEraEffects.some((e) => e.type === "coreStat")).toBe(true);
+    expect(allEraEffects.some((e) => e.type === "bond")).toBe(true);
+    expect(allEraEffects.some((e) => e.type === "bandModifier")).toBe(false);
+
+    // 依赖既有作品的时代事件应设置 minReleasedWorks: 1
+    expect(
+      EVENT_CATALOG.find((e) => e.id === "era3-vinyl-delay")?.minReleasedWorks,
+    ).toBe(1);
+    expect(
+      EVENT_CATALOG.find((e) => e.id === "era4-debut-cover")?.minReleasedWorks,
+    ).toBe(1);
   });
 
   it("至少提供七十四个事件并覆盖全部事件池且通过内容目录校验", () => {

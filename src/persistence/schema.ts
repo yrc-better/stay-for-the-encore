@@ -1,11 +1,14 @@
 import { z } from "zod";
+import { BAND_RANK_LEVELS, MUSIC_ERA_IDS } from "../data/eras";
 import {
-  ACTION_IDS,
   ALBUM_DIRECTIONS,
+  CORE_ACTION_IDS,
   GENRES,
+  INSPIRATION_RARITIES,
+  MEMBER_MOODS,
   MEMBER_ROLES,
-  MEMBER_STATUSES,
   PERFORMANCE_APPROACHES,
+  WORK_KINDS,
   type GameState,
 } from "../domain/types";
 
@@ -14,7 +17,20 @@ const nonEmptyString = z.string().min(1);
 const nonNegativeInteger = z.number().int().nonnegative();
 const positiveInteger = z.number().int().positive();
 const venueLevelSchema = z.number().int().min(1).max(5);
+const bandRankLevelSchema = z.union([
+  z.literal(BAND_RANK_LEVELS[0]),
+  z.literal(BAND_RANK_LEVELS[1]),
+  z.literal(BAND_RANK_LEVELS[2]),
+  z.literal(BAND_RANK_LEVELS[3]),
+  z.literal(BAND_RANK_LEVELS[4]),
+  z.literal(BAND_RANK_LEVELS[5]),
+]);
+const musicEraIdSchema = z.enum(MUSIC_ERA_IDS);
 const albumDirectionSchema = z.enum(ALBUM_DIRECTIONS);
+const workKindSchema = z.enum(WORK_KINDS);
+const inspirationRaritySchema = z.enum(INSPIRATION_RARITIES);
+const memberMoodSchema = z.enum(MEMBER_MOODS);
+const coreActionIdSchema = z.enum(CORE_ACTION_IDS);
 const performanceApproachSchema = z.enum(PERFORMANCE_APPROACHES);
 const endingReasonSchema = z.enum([
   "twentiethAnniversary",
@@ -35,30 +51,117 @@ const timestampSchema = nonEmptyString.refine(
   "时间戳格式无效",
 );
 
-const memberStatsSchema = z
-  .object({
-    professional: boundedAttribute,
-    creativity: boundedAttribute,
-    performance: boundedAttribute,
-    popularity: boundedAttribute,
-    belonging: boundedAttribute,
-  })
-  .strict();
-
 const memberSchema = z
   .object({
     id: nonEmptyString,
     name: nonEmptyString,
     age: nonNegativeInteger,
     role: z.enum(MEMBER_ROLES),
+    isPlayer: z.boolean(),
     avatarId: z.string(),
     biography: z.string(),
     quote: z.string(),
     traits: z.array(z.string()),
-    stats: memberStatsSchema,
-    isPlayer: z.boolean(),
-    status: z.enum(MEMBER_STATUSES),
+    talentId: nonEmptyString,
+    bond: boundedAttribute,
+    mood: memberMoodSchema,
     hiddenTags: z.array(z.string()),
+  })
+  .strict();
+
+const inspirationItemSchema = z
+  .object({
+    instanceId: nonEmptyString,
+    templateId: nonEmptyString,
+    name: nonEmptyString,
+    moodTag: nonEmptyString,
+    rarity: inspirationRaritySchema,
+    acquiredMonth: positiveInteger,
+  })
+  .strict();
+
+const groupChatEntrySchema = z
+  .object({
+    id: nonEmptyString,
+    month: positiveInteger,
+    memberId: nonEmptyString,
+    memberName: nonEmptyString,
+    category: z.enum(["hangout", "releaseHit", "lowMoney", "annualRecap"]),
+    text: nonEmptyString,
+  })
+  .strict();
+
+const annualAwardPrizeSchema = z
+  .object({
+    title: nonEmptyString,
+    cashPrize: nonNegativeInteger,
+    reputationBonus: nonNegativeInteger,
+    popularityBonus: nonNegativeInteger,
+  })
+  .strict();
+
+const annualAwardSummarySchema = z
+  .object({
+    year: positiveInteger,
+    worksReleasedCount: nonNegativeInteger,
+    showsPlayedCount: nonNegativeInteger,
+    bestWorkId: nonEmptyString.nullable(),
+    highlightComment: z.string().nullable(),
+    netIncomeThisYear: z.number(),
+    nominations: z.array(nonEmptyString),
+    awardWon: annualAwardPrizeSchema.nullable(),
+    teammateGroupQuote: z
+      .object({
+        memberId: nonEmptyString,
+        memberName: nonEmptyString,
+        text: nonEmptyString,
+      })
+      .strict(),
+  })
+  .strict();
+
+const routinePlanStepSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("rehearsal") }).strict(),
+  z
+    .object({
+      type: z.literal("promoteNetwork"),
+      mode: z.enum(["promote", "network"]),
+    })
+    .strict(),
+  z.object({ type: z.literal("sideGig") }).strict(),
+  z.object({ type: z.literal("hangoutRest") }).strict(),
+  z
+    .object({
+      type: z.literal("composeWork"),
+      mode: z.literal("advance"),
+    })
+    .strict(),
+]);
+
+const surpriseActionEffectsSchema = z
+  .object({
+    creativity: z.number().optional(),
+    musicianship: z.number().optional(),
+    popularity: z.number().optional(),
+    reputation: z.number().optional(),
+    socialContacts: z.number().optional(),
+    funds: z.number().optional(),
+    bondAll: z.number().optional(),
+    dropInspirationRarity: inspirationRaritySchema.optional(),
+  })
+  .strict();
+
+const surpriseActionInstanceSchema = z
+  .object({
+    templateId: nonEmptyString,
+    title: nonEmptyString,
+    badge: nonEmptyString,
+    description: z.string(),
+    apCost: z.union([z.literal(1), z.literal(2)]),
+    fundsCost: nonNegativeInteger,
+    energyDelta: z.number(),
+    effects: surpriseActionEffectsSchema,
+    resultCopy: z.string(),
   })
   .strict();
 
@@ -71,22 +174,16 @@ const effectRecordSchema = z
   })
   .strict();
 
-const actionExtraSchema = z
-  .object({
-    kind: z.enum(["none", "positive", "negative", "narrative"]),
-    roll: z.number().min(0).max(100),
-    message: z.string(),
-  })
-  .strict();
-
 const actionFeedbackSchema = z
   .object({
-    actionId: z.enum(ACTION_IDS),
+    actionId: z.union([coreActionIdSchema, z.literal("surprise")]),
+    surpriseTemplateId: nonEmptyString.optional(),
     title: z.string(),
     actionPointsSpent: z.number().int().min(0).max(3),
     effects: z.array(effectRecordSchema),
     messages: z.array(z.string()),
-    extra: actionExtraSchema,
+    droppedInspiration: inspirationItemSchema.nullable().optional(),
+    groupChat: groupChatEntrySchema.nullable().optional(),
   })
   .strict();
 
@@ -139,6 +236,58 @@ const activePerformanceSessionSchema = z
   })
   .strict();
 
+const activeWorkSchema = z
+  .object({
+    id: nonEmptyString,
+    kind: workKindSchema,
+    workingTitle: z.string(),
+    direction: albumDirectionSchema,
+    leadWriterMemberId: nonEmptyString,
+    inspirationIds: z.array(nonEmptyString).max(3),
+    inspirationNames: z.array(nonEmptyString).max(3),
+    featuredSingleIds: z.array(nonEmptyString).max(2),
+    stepsCompleted: z.number().int().min(1).max(4),
+    totalSteps: z.union([z.literal(2), z.literal(4)]),
+    eventQualityDelta: z.number().min(-5).max(5),
+    startedInMonth: positiveInteger,
+  })
+  .strict();
+
+const releaseCommentSchema = z
+  .object({
+    author: nonEmptyString,
+    stance: z.enum(["fan", "casual", "critic", "hater"]),
+    text: nonEmptyString,
+    likes: nonNegativeInteger,
+  })
+  .strict();
+
+const releasedWorkSchema = z
+  .object({
+    id: nonEmptyString,
+    kind: workKindSchema,
+    title: nonEmptyString,
+    coverId: nonEmptyString,
+    direction: albumDirectionSchema,
+    leadWriterMemberId: nonEmptyString,
+    inspirationIds: z.array(nonEmptyString),
+    inspirationNames: z.array(nonEmptyString),
+    featuredSingleIds: z.array(nonEmptyString),
+    releasedInMonth: positiveInteger,
+    eraId: musicEraIdSchema,
+    criticScore: z.number().min(1).max(10),
+    chartPeak: z.number().int().min(1).max(50).nullable(),
+    chartLabel: z.string(),
+    comments: z.array(releaseCommentSchema),
+    streams: nonNegativeInteger,
+    grossRevenue: z.number().int(),
+    netRevenue: z.number().int(),
+    royaltyMonthsRemaining: nonNegativeInteger,
+    totalRoyalties: nonNegativeInteger,
+    awardWon: z.string().nullable(),
+  })
+  .strict();
+
 const eventHistoryEntrySchema = z
   .object({
     eventId: nonEmptyString,
@@ -153,40 +302,6 @@ const scheduledEventSchema = z
     eventId: nonEmptyString,
     dueMonth: positiveInteger,
     chainId: nonEmptyString,
-  })
-  .strict();
-
-const albumSchema = z
-  .object({
-    id: nonEmptyString,
-    workingTitle: z.string(),
-    coverId: z.string().nullable(),
-    startedInMonth: positiveInteger,
-    progress: z.number().min(0).max(100),
-    quality: z.number().min(0.5).max(5).nullable(),
-    direction: albumDirectionSchema,
-    eventQualityDelta: z.number().min(-5).max(5),
-    creationCheckpointResolved: z.boolean(),
-    arrangementCheckpointResolved: z.boolean(),
-    recordingCheckpointResolved: z.boolean(),
-  })
-  .strict();
-
-const releasedAlbumSchema = z
-  .object({
-    id: nonEmptyString,
-    title: nonEmptyString,
-    coverId: nonEmptyString,
-    quality: z.number().min(0.5).max(5),
-    releasedInMonth: positiveInteger,
-    listeners: nonNegativeInteger,
-    grossRevenue: z.number().int(),
-    netRevenue: z.number().int(),
-    direction: albumDirectionSchema,
-    criticScore: z.number().min(1).max(10),
-    criticBlurb: z.string(),
-    royaltyMonthsRemaining: nonNegativeInteger,
-    totalRoyalties: nonNegativeInteger,
   })
   .strict();
 
@@ -283,7 +398,7 @@ const endingMemberSummarySchema = z
     name: nonEmptyString,
     role: z.enum(MEMBER_ROLES),
     headline: nonEmptyString,
-    belonging: boundedAttribute,
+    bond: boundedAttribute,
   })
   .strict();
 
@@ -292,8 +407,11 @@ const endingSummarySchema = z
     title: nonEmptyString,
     reason: endingReasonSchema,
     tags: z.array(z.string()),
-    representativeAlbumId: z.string().nullable(),
+    representativeWorkId: z.string().nullable(),
     keyPerformanceId: z.string().nullable(),
+    finalRankLevel: bandRankLevelSchema,
+    finalRankTitle: nonEmptyString,
+    awardsWonCount: nonNegativeInteger,
     memberSummaries: z.array(endingMemberSummarySchema),
     biography: nonEmptyString,
   })
@@ -313,13 +431,15 @@ const timelineEntrySchema = z
     type: z.enum([
       "action",
       "month",
-      "album",
+      "work",
       "performance",
       "milestone",
       "event",
       "contract",
       "commercial",
       "equipment",
+      "award",
+      "surprise",
     ]),
     title: z.string(),
     description: z.string(),
@@ -328,7 +448,7 @@ const timelineEntrySchema = z
 
 const gameStateObjectSchema = z
   .object({
-    version: z.literal(3),
+    version: z.literal(4),
     id: nonEmptyString,
     createdAt: timestampSchema,
     status: z.enum(["active", "ended"]),
@@ -354,23 +474,38 @@ const gameStateObjectSchema = z
       .object({
         name: nonEmptyString,
         genre: z.enum(GENRES),
-        basePopularity: boundedAttribute,
+        creativity: boundedAttribute,
+        musicianship: boundedAttribute,
+        popularity: boundedAttribute,
+        reputation: boundedAttribute,
+        energy: boundedAttribute,
+        socialContacts: boundedAttribute,
         funds: z.number(),
-        conflictPenalty: z.number().nonnegative(),
-        temporaryTeamBonus: z.number(),
+        rankLevel: bandRankLevelSchema,
+        currentEraId: musicEraIdSchema,
+        inspirations: z.array(inspirationItemSchema).max(8),
+        monthsSinceLastShow: nonNegativeInteger,
         publicInactivityMonths: nonNegativeInteger,
         unlockedVenueLevel: venueLevelSchema,
-        socialContacts: boundedAttribute,
-        albumInspirationBonus: z.number().min(0).max(12),
+        conflictPenalty: z.number().nonnegative(),
+        temporaryTeamBonus: z.number(),
+        catalogBuyoutActive: z.boolean(),
+        fundsAtYearStart: z.number(),
+        groupChatLog: z.array(groupChatEntrySchema).max(40),
+        awardsHistory: z.array(annualAwardSummarySchema),
+        lastRoutinePlan: z.array(routinePlanStepSchema),
       })
       .strict(),
     members: z.array(memberSchema).length(5),
     month: z
       .object({
         actionPointsRemaining: z.number().int().min(0).max(3),
-        usedActions: z.array(z.enum(ACTION_IDS)),
+        usedActions: z.array(coreActionIdSchema),
+        monthlySurpriseActions: z.array(surpriseActionInstanceSchema).max(2),
+        usedSurpriseActionIds: z.array(nonEmptyString),
         hadPublicActivity: z.boolean(),
         feedback: z.array(actionFeedbackSchema),
+        groupChatMessage: groupChatEntrySchema.nullable(),
         eventPrepared: z.boolean(),
         opportunitiesPrepared: z.boolean(),
         opportunitiesAcknowledged: z.boolean().default(false),
@@ -378,10 +513,14 @@ const gameStateObjectSchema = z
         commercialOffers: z.array(commercialOfferSchema),
         contractOffers: z.array(contractOfferSchema),
         activePerformance: activePerformanceSessionSchema.nullable(),
+        routineStepsExecuted: z.array(routinePlanStepSchema),
       })
       .strict(),
-    activeAlbum: albumSchema.nullable(),
-    releasedAlbums: z.array(releasedAlbumSchema),
+    activeWork: activeWorkSchema.nullable(),
+    releasedWorks: z.array(releasedWorkSchema),
+    pendingReleaseWorkId: nonEmptyString.nullable(),
+    pendingAnnualRecap: annualAwardSummarySchema.nullable(),
+    surpriseCooldowns: z.record(nonEmptyString, nonNegativeInteger),
     equipment: equipmentSchema,
     activeContract: activeContractSchema.nullable(),
     performanceRecords: z.array(performanceRecordSchema),
@@ -456,7 +595,7 @@ export const gameStateSchema = gameStateObjectSchema.superRefine(
 
 export const saveEnvelopeSchema = z
   .object({
-    saveVersion: z.literal(3),
+    saveVersion: z.literal(4),
     savedAt: timestampSchema,
     state: gameStateSchema,
   })

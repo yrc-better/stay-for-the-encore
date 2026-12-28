@@ -7,41 +7,52 @@ import type {
   MemberStatKey as DataMemberStatKey,
 } from "../data/types";
 import {
-  abandonAlbum,
+  abandonWork as abandonDomainWork,
   acceptCommercialOffer,
   advanceMonth,
+  advanceWork as advanceDomainWork,
   buyEquipment,
   choosePerformanceApproach as chooseDomainPerformanceApproach,
   createInitialGameState,
   declineCommercialOffer,
   declineContractOffer,
+  discardInspiration as discardDomainInspiration,
   executeAction,
+  executeSurpriseAction as executeDomainSurpriseAction,
   finishCareer,
   finishPerformanceSession as finishDomainPerformanceSession,
-  prepareMonthOpportunities,
   prepareMonthEvent,
+  prepareMonthOpportunities,
+  quickPerform as quickDomainPerform,
+  releaseWork as releaseDomainWork,
+  repeatLastRoutineMonth as repeatDomainLastRoutineMonth,
   resolveEvent as resolveDomainEvent,
   resolvePerformanceMoment as resolveDomainPerformanceMoment,
   sellEquipment,
   signContract,
   startPerformanceSession as startDomainPerformanceSession,
+  startWork as startDomainWork,
   type ActionCommand,
   type ActionExecution,
   type ActionFeedback,
+  type CareerMutationResult,
+  type EquipmentSlot,
+  type EquipmentTier,
   type EventChoiceResolution,
   type EventEffect as DomainEventEffect,
   type EventResolutionResult,
   type GameState,
-  type MemberStatKey as DomainMemberStatKey,
+  type LegacyMemberStatKey,
   type MonthSummary,
   type NewGameInput,
-  type CareerMutationResult,
-  type EquipmentSlot,
-  type EquipmentTier,
   type PerformanceApproach,
   type PerformancePlan,
   type PerformanceSessionResult,
+  type ReleaseWorkInput,
+  type RepeatRoutineResult,
+  type StartWorkInput,
   type WeightedEventCandidate,
+  type WorkReleaseResult,
 } from "../domain";
 import {
   clearSavedGame,
@@ -49,8 +60,8 @@ import {
   importSavedGame,
   loadGame,
   saveGame,
-  type LoadResult,
   type ExportResult,
+  type LoadResult,
   type SaveResult,
   type StorageLike,
 } from "../persistence";
@@ -60,8 +71,8 @@ export interface EventChoiceSelection {
   choiceId: string;
 }
 
-const EVENT_STAT_KEY_MAP: Readonly<
-  Record<DataMemberStatKey, DomainMemberStatKey>
+const LEGACY_EVENT_STAT_KEY_MAP: Readonly<
+  Record<DataMemberStatKey, LegacyMemberStatKey>
 > = {
   professional: "professional",
   creation: "creativity",
@@ -74,7 +85,7 @@ function toDomainEventEffect(effect: DataEventEffect): DomainEventEffect {
   if (effect.type === "memberStat") {
     return {
       ...effect,
-      stat: EVENT_STAT_KEY_MAP[effect.stat],
+      stat: LEGACY_EVENT_STAT_KEY_MAP[effect.stat],
     };
   }
   return effect;
@@ -118,18 +129,26 @@ export interface GameStoreState {
   lastError: string | null;
   startNewGame(input: NewGameInput): GameState;
   performAction(command: ActionCommand): ActionExecution | null;
+  executeSurpriseAction(templateId: string): ActionExecution | null;
+  startWork(input: StartWorkInput): ActionExecution | null;
+  advanceWork(): ActionExecution | null;
+  releaseWork(input: ReleaseWorkInput): WorkReleaseResult | null;
+  abandonWork(): CareerMutationResult | null;
+  discardInspiration(instanceId: string): CareerMutationResult | null;
+  quickPerform(plan?: PerformancePlan): ActionExecution | null;
   startPerformanceSession(
     plan: PerformancePlan,
   ): PerformanceSessionResult | null;
   choosePerformanceApproach(
     approach: PerformanceApproach,
   ): PerformanceSessionResult | null;
-  resolvePerformanceMoment(
-    optionId: string,
-  ): PerformanceSessionResult | null;
+  resolvePerformanceMoment(optionId: string): PerformanceSessionResult | null;
   finishPerformanceSession(
     attemptEncore: boolean,
   ): PerformanceSessionResult | null;
+  repeatLastRoutineMonth(): RepeatRoutineResult | null;
+  acknowledgeReleaseBlindBox(): GameState | null;
+  acknowledgeAnnualRecap(): GameState | null;
   prepareEvent(
     candidateIds: readonly string[] | readonly WeightedEventCandidate[],
   ): string | null;
@@ -144,7 +163,6 @@ export interface GameStoreState {
     tier: Exclude<EquipmentTier, "starter">,
   ): CareerMutationResult | null;
   sellEquipment(slot: EquipmentSlot): CareerMutationResult | null;
-  abandonAlbum(): CareerMutationResult | null;
   endCareer(): GameState | null;
   endMonth(): MonthSummary | null;
   manualSave(): SaveResult;
@@ -190,6 +208,133 @@ function createStoreState(
       }
 
       const result = executeAction(game, command);
+      if (!result.ok) {
+        set({ lastError: result.error.message });
+        return result;
+      }
+
+      set({
+        game: result.state,
+        lastFeedback: result.feedback,
+        lastError: null,
+      });
+      return result;
+    },
+
+    executeSurpriseAction(templateId) {
+      const game = get().game;
+      if (!game) {
+        set({ lastError: "请先创建或载入游戏" });
+        return null;
+      }
+
+      const result = executeDomainSurpriseAction(game, templateId);
+      if (!result.ok) {
+        set({ lastError: result.error.message });
+        return result;
+      }
+
+      set({
+        game: result.state,
+        lastFeedback: result.feedback,
+        lastError: null,
+      });
+      return result;
+    },
+
+    startWork(input) {
+      const game = get().game;
+      if (!game) {
+        set({ lastError: "请先创建或载入游戏" });
+        return null;
+      }
+
+      const result = startDomainWork(game, input);
+      if (!result.ok) {
+        set({ lastError: result.error.message });
+        return result;
+      }
+
+      set({
+        game: result.state,
+        lastFeedback: result.feedback,
+        lastError: null,
+      });
+      return result;
+    },
+
+    advanceWork() {
+      const game = get().game;
+      if (!game) {
+        set({ lastError: "请先创建或载入游戏" });
+        return null;
+      }
+
+      const result = advanceDomainWork(game);
+      if (!result.ok) {
+        set({ lastError: result.error.message });
+        return result;
+      }
+
+      set({
+        game: result.state,
+        lastFeedback: result.feedback,
+        lastError: null,
+      });
+      return result;
+    },
+
+    releaseWork(input) {
+      const game = get().game;
+      if (!game) {
+        set({ lastError: "请先创建或载入游戏" });
+        return null;
+      }
+
+      const result = releaseDomainWork(game, input);
+      if (!result.ok) {
+        set({ lastError: result.error.message });
+        return result;
+      }
+
+      set({
+        game: result.state,
+        lastFeedback: result.feedback,
+        lastError: null,
+      });
+      return result;
+    },
+
+    abandonWork() {
+      const game = get().game;
+      if (!game) return null;
+      const result = abandonDomainWork(game);
+      set({
+        game: result.state,
+        lastError: result.ok ? null : result.error,
+      });
+      return result;
+    },
+
+    discardInspiration(instanceId) {
+      const game = get().game;
+      if (!game) return null;
+      const result = discardDomainInspiration(game, instanceId);
+      set({
+        game: result.state,
+        lastError: result.ok ? null : result.error,
+      });
+      return result;
+    },
+
+    quickPerform(plan) {
+      const game = get().game;
+      if (!game) {
+        set({ lastError: "请先创建或载入游戏" });
+        return null;
+      }
+
+      const result = quickDomainPerform(game, plan);
       if (!result.ok) {
         set({ lastError: result.error.message });
         return result;
@@ -283,6 +428,64 @@ function createStoreState(
         lastError: null,
       });
       return result;
+    },
+
+    repeatLastRoutineMonth() {
+      const game = get().game;
+      if (!game) {
+        set({ lastError: "请先创建或载入游戏" });
+        return null;
+      }
+
+      const result = repeatDomainLastRoutineMonth(game);
+      if (!result.ok) {
+        set({ lastError: result.error.message });
+        return result;
+      }
+
+      let lastError: string | null = null;
+      if (result.monthSummary?.autoSaveDue) {
+        const saveResult = saveGame(result.state, storage);
+        if (!saveResult.ok) {
+          lastError = saveResult.error;
+        }
+      }
+
+      set({
+        game: result.state,
+        lastMonthSummary: result.monthSummary ?? get().lastMonthSummary,
+        lastFeedback: result.advancedMonth
+          ? null
+          : (result.state.month.feedback.at(-1) ?? get().lastFeedback),
+        lastError,
+      });
+      return result;
+    },
+
+    acknowledgeReleaseBlindBox() {
+      const game = get().game;
+      if (!game || game.pendingReleaseWorkId === null) {
+        return game;
+      }
+      const nextGame: GameState = {
+        ...game,
+        pendingReleaseWorkId: null,
+      };
+      set({ game: nextGame, lastError: null });
+      return nextGame;
+    },
+
+    acknowledgeAnnualRecap() {
+      const game = get().game;
+      if (!game || game.pendingAnnualRecap === null) {
+        return game;
+      }
+      const nextGame: GameState = {
+        ...game,
+        pendingAnnualRecap: null,
+      };
+      set({ game: nextGame, lastError: null });
+      return nextGame;
     },
 
     prepareEvent(candidateIds) {
@@ -406,17 +609,6 @@ function createStoreState(
       const game = get().game;
       if (!game) return null;
       const result = sellEquipment(game, slot);
-      set({
-        game: result.state,
-        lastError: result.ok ? null : result.error,
-      });
-      return result;
-    },
-
-    abandonAlbum() {
-      const game = get().game;
-      if (!game) return null;
-      const result = abandonAlbum(game);
       set({
         game: result.state,
         lastError: result.ok ? null : result.error,
@@ -548,7 +740,9 @@ function createStoreState(
   };
 }
 
-export function createGameStore(storage?: StorageLike | null): StoreApi<GameStoreState> {
+export function createGameStore(
+  storage?: StorageLike | null,
+): StoreApi<GameStoreState> {
   return createStore<GameStoreState>((set, get) =>
     createStoreState(set, get, storage),
   );

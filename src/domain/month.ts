@@ -1,17 +1,21 @@
+import { getMusicEraById, getMusicEraForMonth } from "../data/eras";
+import { settleAnnualAwards } from "./annualAwards";
+import { evaluateBandRank } from "./bandLadder";
 import { summarizeBandChemistryBonuses } from "./chemistry";
 import { cloneGameState } from "./clone";
 import {
-  ALBUM_ROYALTY_CYCLE_MONTHS,
-  ERA_TRANSITION_TITLES,
   MONTHLY_ACTION_POINTS,
   STYLE_MODIFIERS,
-  operatingCostForVenueLevel,
+  WORK_ROYALTY_CYCLE_MONTHS,
+  eraTransitionTitleForCompletedMonth,
+  operatingCostForRankLevel,
 } from "./constants";
 import { finishCareer } from "./endings";
-import { clamp, shiftStatus } from "./formulas";
+import { clamp, shiftMood } from "./formulas";
 import { finishPerformanceSession } from "./performanceSession";
-import { selectBandAttributes, selectPlayer } from "./selectors";
+import { getMemberTalent } from "./talents";
 import type {
+  AnnualAwardSummary,
   BelongingCrisisState,
   GameState,
   MonthAdvanceResult,
@@ -26,7 +30,7 @@ function settleBelongingCrises(state: GameState): void {
   for (const member of state.members) {
     const existing = previousByMember.get(member.id);
     if (existing) {
-      if (member.stats.belonging >= 10) {
+      if (member.bond >= 10) {
         continue;
       }
 
@@ -40,7 +44,7 @@ function settleBelongingCrises(state: GameState): void {
       continue;
     }
 
-    if (member.stats.belonging === 0) {
+    if (member.bond === 0) {
       nextCrises.push({ memberId: member.id, monthsRemaining: 6 });
     }
   }
@@ -79,37 +83,8 @@ function settleFinancialCrisis(state: GameState): void {
   }
 }
 
-function updateVenueUnlocks(state: GameState): void {
-  const popularity = Math.round(selectBandAttributes(state).popularity);
-  let unlocked: number = state.band.unlockedVenueLevel;
-
-  if (popularity >= 10) {
-    unlocked = Math.max(unlocked, 2);
-  }
-  if (popularity >= 30 && state.releasedAlbums.length >= 1) {
-    unlocked = Math.max(unlocked, 3);
-  }
-  if (
-    popularity >= 60 &&
-    state.releasedAlbums.length >= 2 &&
-    state.performanceMilestones.excellentLevel3
-  ) {
-    unlocked = Math.max(unlocked, 4);
-  }
-  if (
-    popularity >= 85 &&
-    state.releasedAlbums.length >= 4 &&
-    state.performanceMilestones.excellentLevel4
-  ) {
-    unlocked = Math.max(unlocked, 5);
-  }
-
-  state.band.unlockedVenueLevel =
-    unlocked as GameState["band"]["unlockedVenueLevel"];
-}
-
 function settleMonthlyRoyalties(state: GameState): number {
-  const cycleLength = ALBUM_ROYALTY_CYCLE_MONTHS[state.band.genre];
+  const era = getMusicEraById(state.band.currentEraId);
   const contractShare = state.activeContract?.revenueShare ?? 1;
   const indieIndependentMultiplier =
     state.band.genre === "indie" && state.activeContract === null
@@ -117,29 +92,29 @@ function settleMonthlyRoyalties(state: GameState): number {
       : 1;
 
   let totalIncome = 0;
-  for (const album of state.releasedAlbums) {
-    if (album.royaltyMonthsRemaining <= 0) continue;
-    const decayRatio = Math.min(1, album.royaltyMonthsRemaining / cycleLength);
+  for (const work of state.releasedWorks) {
+    if (work.royaltyMonthsRemaining <= 0) continue;
+    const cycleLength = WORK_ROYALTY_CYCLE_MONTHS[work.kind][state.band.genre];
+    const decayRatio = Math.min(1, work.royaltyMonthsRemaining / cycleLength);
     const directionMultiplier =
-      album.direction === "artistic"
+      work.direction === "artistic"
         ? 1.2
-        : album.direction === "technical"
+        : work.direction === "technical"
           ? 1.05
-          : 0.9;
+          : 0.92;
+    const baseRate = work.kind === "album" ? 0.042 : 0.032;
     const rawPayout =
-      album.grossRevenue *
-      0.045 *
-      (0.25 + 0.75 * decayRatio) *
+      work.grossRevenue *
+      baseRate *
+      (0.28 + 0.72 * decayRatio) *
       directionMultiplier *
+      era.marketMultipliers.streamingRoyalty *
       contractShare *
       indieIndependentMultiplier;
     const payout =
-      album.grossRevenue > 0 ? Math.max(100, Math.round(rawPayout)) : 0;
-    album.totalRoyalties += payout;
-    album.royaltyMonthsRemaining = Math.max(
-      0,
-      album.royaltyMonthsRemaining - 1,
-    );
+      work.grossRevenue > 0 ? Math.max(80, Math.round(rawPayout)) : 0;
+    work.totalRoyalties += payout;
+    work.royaltyMonthsRemaining = Math.max(0, work.royaltyMonthsRemaining - 1);
     totalIncome += payout;
   }
 
@@ -164,20 +139,32 @@ function settleContract(
   }
 
   state.band.funds -= contract.signingBonus;
-  state.band.basePopularity = clamp(state.band.basePopularity - 3);
+  state.band.popularity = clamp(state.band.popularity - 3);
+  state.band.reputation = clamp(state.band.reputation - 3);
   state.history.push({
     id: `contract-breach-${completedMonth}-${contract.kind}`,
     month: completedMonth,
     type: "contract",
     title: `${contract.title}违约`,
-    description: `返还签约金 ¥${contract.signingBonus.toLocaleString("zh-CN")}，基础人气 -3。`,
+    description: `返还签约金 ¥${contract.signingBonus.toLocaleString("zh-CN")}，人气 -3，口碑 -3。`,
   });
   state.activeContract = null;
-  return `未能按期完成发行义务，已返还签约金并失去部分人气。`;
+  return "未能按期完成发行义务，已返还签约金并失去部分人气与口碑。";
+}
+
+function decrementCooldownMap(cooldowns: Record<string, number>): void {
+  for (const [id, months] of Object.entries(cooldowns)) {
+    const remaining = Math.max(0, months - 1);
+    if (remaining === 0) {
+      delete cooldowns[id];
+    } else {
+      cooldowns[id] = remaining;
+    }
+  }
 }
 
 export function advanceMonth(state: GameState): MonthAdvanceResult {
-  const currentTier = operatingCostForVenueLevel(state.band.unlockedVenueLevel);
+  const currentTier = operatingCostForRankLevel(state.band.rankLevel);
   if (state.status !== "active") {
     return {
       state,
@@ -188,15 +175,16 @@ export function advanceMonth(state: GameState): MonthAdvanceResult {
         operatingTierLabel: currentTier.label,
         royaltyIncome: 0,
         eraTransitionTitle: null,
-        playerStatusRecoveredBy: 0,
-        teammateStatusRecoveredBy: 0,
+        energyRecoveredBy: 0,
         popularityDecay: 0,
         fundsBeforeSettlement: state.band.funds,
         fundsAfterSettlement: state.band.funds,
         autoSaveDue: false,
         gameEnded: true,
         contractMessage: null,
+        newRankLevel: null,
         newVenueLevel: null,
+        annualAwardSummary: null,
       },
     };
   }
@@ -210,28 +198,54 @@ export function advanceMonth(state: GameState): MonthAdvanceResult {
   }
 
   const nextState = cloneGameState(workingState);
+  const rankBeforeSettlement = nextState.band.rankLevel;
   const venueLevelBeforeSettlement = nextState.band.unlockedVenueLevel;
-  const operatingTier = operatingCostForVenueLevel(venueLevelBeforeSettlement);
+  const operatingTier = operatingCostForRankLevel(rankBeforeSettlement);
   const completedMonth = nextState.calendar.completedMonths + 1;
   const unusedActionPoints = nextState.month.actionPointsRemaining;
   const chemistry = summarizeBandChemistryBonuses(nextState.members);
 
-  const player = selectPlayer(nextState);
-  const playerStatusBefore = player.status;
-  player.status = shiftStatus(player.status, unusedActionPoints);
+  // Persist routine plan if any routine core actions ran this month
+  if (nextState.month.routineStepsExecuted.length > 0) {
+    nextState.band.lastRoutinePlan = [...nextState.month.routineStepsExecuted];
+  }
 
-  let teammateStatusRecoveredBy = 1;
-  for (const teammate of nextState.members.filter((member) => !member.isPlayer)) {
-    const extraRecovery =
-      chemistry.statusRecoveryBonus > 0 &&
-      (teammate.status === "tired" || teammate.status === "awful")
-        ? chemistry.statusRecoveryBonus
-        : 0;
-    const recovery = 1 + extraRecovery;
-    if (recovery > teammateStatusRecoveredBy) {
-      teammateStatusRecoveredBy = recovery;
+  // Track monthsSinceLastShow separately from publicInactivityMonths (Gotcha #3!)
+  if (!nextState.month.usedActions.includes("liveShow")) {
+    nextState.band.monthsSinceLastShow += 1;
+  }
+
+  // Evaluate talent mood drawbacks before natural rest recovery
+  const energyBeforeRecovery = nextState.band.energy;
+  for (const member of nextState.members) {
+    const talent = getMemberTalent(member);
+    if (talent.effects.lowEnergyMoodPenalty && energyBeforeRecovery < 30) {
+      member.mood = shiftMood(member.mood, -1);
     }
-    teammate.status = shiftStatus(teammate.status, recovery);
+    if (
+      talent.effects.noShowMoodPenalty &&
+      nextState.band.monthsSinceLastShow >= 3
+    ) {
+      member.mood = shiftMood(member.mood, -1);
+      member.bond = clamp(member.bond - 2);
+    }
+  }
+
+  // Natural monthly energy recovery (+12 base, +8 per unused AP, +8 if balanced chemistry at low energy)
+  const chemistryRestBonus =
+    chemistry.statusRecoveryBonus > 0 && energyBeforeRecovery < 45 ? 8 : 0;
+  const targetEnergyRecovery =
+    12 + unusedActionPoints * 8 + chemistryRestBonus;
+  nextState.band.energy = clamp(energyBeforeRecovery + targetEnergyRecovery);
+  const energyRecoveredBy = nextState.band.energy - energyBeforeRecovery;
+
+  // Natural mood recovery when team has healthy energy
+  if (nextState.band.energy >= 60) {
+    for (const member of nextState.members) {
+      if (member.mood === "burnt" || member.mood === "strained") {
+        member.mood = shiftMood(member.mood, 1);
+      }
+    }
   }
 
   const fundsBeforeSettlement = nextState.band.funds;
@@ -265,28 +279,21 @@ export function advanceMonth(state: GameState): MonthAdvanceResult {
       monthsPastThreshold >= 0 &&
       monthsPastThreshold % inactivityDecayIntervalMonths === 0
     ) {
-      const before = nextState.band.basePopularity;
-      nextState.band.basePopularity = clamp(before - 1);
-      popularityDecay = before - nextState.band.basePopularity;
+      const before = nextState.band.popularity;
+      nextState.band.popularity = clamp(before - 1);
+      popularityDecay = before - nextState.band.popularity;
     }
   }
 
   const contractMessage = settleContract(nextState, completedMonth);
   settleFinancialCrisis(nextState);
   settleBelongingCrises(nextState);
-  updateVenueUnlocks(nextState);
 
   if (nextState.eventHistory.length > 0 && nextState.pendingEvent === null) {
     nextState.eventCooldownMonths += 1;
   }
-  for (const [eventId, months] of Object.entries(nextState.eventCooldowns)) {
-    const remaining = Math.max(0, months - 1);
-    if (remaining === 0) {
-      delete nextState.eventCooldowns[eventId];
-    } else {
-      nextState.eventCooldowns[eventId] = remaining;
-    }
-  }
+  decrementCooldownMap(nextState.eventCooldowns);
+  decrementCooldownMap(nextState.surpriseCooldowns);
 
   nextState.calendar.completedMonths = completedMonth;
   if (completedMonth % 12 === 0) {
@@ -297,17 +304,33 @@ export function advanceMonth(state: GameState): MonthAdvanceResult {
   nextState.calendar.year = Math.floor(completedMonth / 12) + 1;
   nextState.calendar.month = (completedMonth % 12) + 1;
 
+  // Settle Annual Awards on every 12th completed month while still active (including Year 20 before final ending!)
+  let annualAwardSummary: AnnualAwardSummary | null = null;
+  if (completedMonth % 12 === 0 && nextState.status === "active") {
+    annualAwardSummary = settleAnnualAwards(nextState, completedMonth / 12);
+  }
+
+  // Evaluate band rank promotions after royalties & annual awards
+  evaluateBandRank(nextState);
+
+  // Check 20th Anniversary completion
   if (
     nextState.status === "active" &&
     completedMonth >= nextState.calendar.maxMonths
   ) {
     nextState.status = "ended";
     nextState.endingReason = "twentiethAnniversary";
+    nextState.pendingAnnualRecap = null;
   }
 
+  // Advance era when crossing Month 60 / 120 / 180
+  const nextEra = getMusicEraForMonth(
+    Math.min(nextState.calendar.maxMonths, completedMonth + 1),
+  );
+  nextState.band.currentEraId = nextEra.id;
   const eraTransitionTitle =
     nextState.status === "active"
-      ? (ERA_TRANSITION_TITLES[completedMonth] ?? null)
+      ? eraTransitionTitleForCompletedMonth(completedMonth)
       : null;
 
   const autoSaveDue = completedMonth % 12 === 0;
@@ -331,7 +354,7 @@ export function advanceMonth(state: GameState): MonthAdvanceResult {
       month: completedMonth,
       type: "milestone",
       title: eraTransitionTitle,
-      description: `${nextState.band.name}走过第 ${Math.floor(completedMonth / 12)} 年，正式迈入新的生涯阶段。`,
+      description: `${nextEra.subtitle} ${nextEra.trendSummary}`,
     });
   }
 
@@ -339,8 +362,11 @@ export function advanceMonth(state: GameState): MonthAdvanceResult {
     nextState.month = {
       actionPointsRemaining: MONTHLY_ACTION_POINTS,
       usedActions: [],
+      monthlySurpriseActions: [],
+      usedSurpriseActionIds: [],
       hadPublicActivity: false,
       feedback: [],
+      groupChatMessage: null,
       eventPrepared: false,
       opportunitiesPrepared: false,
       opportunitiesAcknowledged: false,
@@ -348,14 +374,9 @@ export function advanceMonth(state: GameState): MonthAdvanceResult {
       commercialOffers: [],
       contractOffers: [],
       activePerformance: null,
+      routineStepsExecuted: [],
     };
   }
-
-  const statusOrder = ["excellent", "good", "normal", "tired", "awful"];
-  const playerStatusRecoveredBy = Math.max(
-    0,
-    statusOrder.indexOf(playerStatusBefore) - statusOrder.indexOf(player.status),
-  );
 
   const finalState =
     nextState.status === "ended" &&
@@ -373,18 +394,22 @@ export function advanceMonth(state: GameState): MonthAdvanceResult {
       operatingTierLabel: operatingTier.label,
       royaltyIncome,
       eraTransitionTitle,
-      playerStatusRecoveredBy,
-      teammateStatusRecoveredBy,
+      energyRecoveredBy,
       popularityDecay,
       fundsBeforeSettlement,
       fundsAfterSettlement: finalState.band.funds,
       autoSaveDue,
       gameEnded: finalState.status === "ended",
       contractMessage,
+      newRankLevel:
+        finalState.band.rankLevel > rankBeforeSettlement
+          ? finalState.band.rankLevel
+          : null,
       newVenueLevel:
         finalState.band.unlockedVenueLevel > venueLevelBeforeSettlement
           ? finalState.band.unlockedVenueLevel
           : null,
+      annualAwardSummary,
     },
   };
 }

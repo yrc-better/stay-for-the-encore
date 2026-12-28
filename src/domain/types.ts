@@ -1,3 +1,7 @@
+import type { BandRankLevel, MusicEraId } from "../data/eras";
+
+export type { BandRankLevel, MusicEraId };
+
 export const GENRES = ["pop", "indie", "punk", "metal"] as const;
 export type Genre = (typeof GENRES)[number];
 
@@ -10,71 +14,34 @@ export const MEMBER_ROLES = [
 ] as const;
 export type MemberRole = (typeof MEMBER_ROLES)[number];
 
-export const MEMBER_STAT_KEYS = [
-  "professional",
+export const MEMBER_MOODS = ["hyped", "steady", "strained", "burnt"] as const;
+export type MemberMood = (typeof MEMBER_MOODS)[number];
+
+export const CORE_BAND_STAT_KEYS = [
   "creativity",
-  "performance",
+  "musicianship",
   "popularity",
-  "belonging",
+  "reputation",
+  "energy",
+  "socialContacts",
 ] as const;
-export type MemberStatKey = (typeof MEMBER_STAT_KEYS)[number];
+export type CoreBandStatKey = (typeof CORE_BAND_STAT_KEYS)[number];
 
-export interface MemberStats {
-  professional: number;
-  creativity: number;
-  performance: number;
-  popularity: number;
-  belonging: number;
-}
+export const INSPIRATION_RARITIES = ["common", "rare", "epic"] as const;
+export type InspirationRarity = (typeof INSPIRATION_RARITIES)[number];
 
-export const MEMBER_STATUSES = [
-  "excellent",
-  "good",
-  "normal",
-  "tired",
-  "awful",
+export const INSPIRATION_SOURCES = [
+  "rehearsal",
+  "liveShow",
+  "sideGig",
+  "hangoutRest",
+  "event",
+  "surprise",
 ] as const;
-export type MemberStatus = (typeof MEMBER_STATUSES)[number];
+export type InspirationSource = (typeof INSPIRATION_SOURCES)[number];
 
-/**
- * The data layer supplies fixed candidates through this shape. Domain code never
- * imports candidate content, which keeps rules reusable and prevents a data/rules
- * dependency cycle.
- */
-export interface MemberSeed {
-  id: string;
-  name: string;
-  age: number;
-  role: Exclude<MemberRole, "leader">;
-  avatarId: string;
-  biography: string;
-  quote: string;
-  traits: string[];
-  stats: MemberStats;
-}
-
-export interface ProtagonistSeed {
-  id?: string;
-  name: string;
-  age?: number;
-  avatarId: string;
-}
-
-export interface Member extends Omit<MemberSeed, "role"> {
-  role: MemberRole;
-  isPlayer: boolean;
-  status: MemberStatus;
-  hiddenTags: string[];
-}
-
-export interface BandAttributes {
-  creativity: number;
-  musicianship: number;
-  stagecraft: number;
-  popularity: number;
-  teamSpirit: number;
-  funds: number;
-}
+export const WORK_KINDS = ["single", "album"] as const;
+export type WorkKind = (typeof WORK_KINDS)[number];
 
 export const ALBUM_DIRECTIONS = ["commercial", "artistic", "technical"] as const;
 export type AlbumDirection = (typeof ALBUM_DIRECTIONS)[number];
@@ -86,6 +53,213 @@ export type AlbumCoverTemplate =
   | "vinyl-ring"
   | "tape-collage"
   | "monolith";
+
+export const CORE_ACTION_IDS = [
+  "composeWork",
+  "rehearsal",
+  "liveShow",
+  "promoteNetwork",
+  "sideGig",
+  "hangoutRest",
+] as const;
+export type CoreActionId = (typeof CORE_ACTION_IDS)[number];
+export type ActionId = CoreActionId;
+
+/** Legacy v3 member stat keys retained solely for legacy event effect translation. */
+export const LEGACY_MEMBER_STAT_KEYS = [
+  "professional",
+  "creativity",
+  "performance",
+  "popularity",
+  "belonging",
+] as const;
+export type LegacyMemberStatKey = (typeof LEGACY_MEMBER_STAT_KEYS)[number];
+
+export interface LegacyMemberStats {
+  professional: number;
+  creativity: number;
+  performance: number;
+  popularity: number;
+  belonging: number;
+}
+
+export interface MemberSeed {
+  id: string;
+  name: string;
+  age: number;
+  role: Exclude<MemberRole, "leader">;
+  avatarId: string;
+  biography: string;
+  quote: string;
+  traits: string[];
+  talentId?: string;
+  initialBond?: number;
+  /** Optional v3 candidate stats used only as fallback initial bond/flavor hints. */
+  stats?: LegacyMemberStats;
+}
+
+export interface ProtagonistSeed {
+  id?: string;
+  name: string;
+  age?: number;
+  avatarId: string;
+}
+
+export interface Member {
+  id: string;
+  name: string;
+  age: number;
+  role: MemberRole;
+  isPlayer: boolean;
+  avatarId: string;
+  biography: string;
+  quote: string;
+  traits: string[];
+  talentId: string;
+  bond: number;
+  mood: MemberMood;
+  hiddenTags: string[];
+}
+
+export interface CoreBandStats {
+  creativity: number;
+  musicianship: number;
+  popularity: number;
+  reputation: number;
+  energy: number;
+  socialContacts: number;
+  funds: number;
+}
+
+export interface BandAttributes extends CoreBandStats {
+  stagecraft: number;
+  teamSpirit: number;
+}
+
+export interface InspirationItem {
+  instanceId: string;
+  templateId: string;
+  name: string;
+  moodTag: string;
+  rarity: InspirationRarity;
+  acquiredMonth: number;
+}
+
+export interface ActiveWork {
+  id: string;
+  kind: WorkKind;
+  workingTitle: string;
+  direction: AlbumDirection;
+  leadWriterMemberId: string;
+  inspirationIds: string[];
+  inspirationNames: string[];
+  featuredSingleIds: string[];
+  stepsCompleted: number;
+  totalSteps: 2 | 4;
+  eventQualityDelta: number;
+  startedInMonth: number;
+}
+
+export type ReleaseCommentStance = "fan" | "casual" | "critic" | "hater";
+
+export interface ReleaseComment {
+  author: string;
+  stance: ReleaseCommentStance;
+  text: string;
+  likes: number;
+}
+
+export interface ReleasedWork {
+  id: string;
+  kind: WorkKind;
+  title: string;
+  coverId: string;
+  direction: AlbumDirection;
+  leadWriterMemberId: string;
+  inspirationIds: string[];
+  inspirationNames: string[];
+  featuredSingleIds: string[];
+  releasedInMonth: number;
+  eraId: MusicEraId;
+  criticScore: number;
+  chartPeak: number | null;
+  chartLabel: string;
+  comments: ReleaseComment[];
+  streams: number;
+  grossRevenue: number;
+  netRevenue: number;
+  royaltyMonthsRemaining: number;
+  totalRoyalties: number;
+  awardWon: string | null;
+}
+
+export type GroupChatCategory =
+  | "hangout"
+  | "releaseHit"
+  | "lowMoney"
+  | "annualRecap";
+
+export interface GroupChatEntry {
+  id: string;
+  month: number;
+  memberId: string;
+  memberName: string;
+  category: GroupChatCategory;
+  text: string;
+}
+
+export interface AnnualAwardPrize {
+  title: string;
+  cashPrize: number;
+  reputationBonus: number;
+  popularityBonus: number;
+}
+
+export interface AnnualAwardSummary {
+  year: number;
+  worksReleasedCount: number;
+  showsPlayedCount: number;
+  bestWorkId: string | null;
+  highlightComment: string | null;
+  netIncomeThisYear: number;
+  nominations: string[];
+  awardWon: AnnualAwardPrize | null;
+  teammateGroupQuote: {
+    memberId: string;
+    memberName: string;
+    text: string;
+  };
+}
+
+export interface SurpriseActionEffects {
+  creativity?: number;
+  musicianship?: number;
+  popularity?: number;
+  reputation?: number;
+  socialContacts?: number;
+  funds?: number;
+  bondAll?: number;
+  dropInspirationRarity?: InspirationRarity;
+}
+
+export interface SurpriseActionInstance {
+  templateId: string;
+  title: string;
+  badge: string;
+  description: string;
+  apCost: 1 | 2;
+  fundsCost: number;
+  energyDelta: number;
+  effects: SurpriseActionEffects;
+  resultCopy: string;
+}
+
+export type RoutinePlanStep =
+  | { type: "rehearsal" }
+  | { type: "promoteNetwork"; mode: "promote" | "network" }
+  | { type: "sideGig" }
+  | { type: "hangoutRest" }
+  | { type: "composeWork"; mode: "advance" };
 
 export const PERFORMANCE_APPROACHES = [
   "steadySetlist",
@@ -161,17 +335,22 @@ export interface SpecialEndingMeta {
   summary: string;
 }
 
-export interface BandState {
+export interface BandState extends CoreBandStats {
   name: string;
   genre: Genre;
-  basePopularity: number;
-  funds: number;
-  conflictPenalty: number;
-  temporaryTeamBonus: number;
+  rankLevel: BandRankLevel;
+  currentEraId: MusicEraId;
+  inspirations: InspirationItem[];
+  monthsSinceLastShow: number;
   publicInactivityMonths: number;
   unlockedVenueLevel: VenueLevel;
-  socialContacts: number;
-  albumInspirationBonus: number;
+  conflictPenalty: number;
+  temporaryTeamBonus: number;
+  catalogBuyoutActive: boolean;
+  fundsAtYearStart: number;
+  groupChatLog: GroupChatEntry[];
+  awardsHistory: AnnualAwardSummary[];
+  lastRoutinePlan: RoutinePlanStep[];
 }
 
 export interface RngState {
@@ -180,20 +359,6 @@ export interface RngState {
   draws: number;
 }
 
-export const ACTION_IDS = [
-  "personalTraining",
-  "social",
-  "partTime",
-  "rest",
-  "bandTraining",
-  "rehearsal",
-  "albumProduction",
-  "performance",
-  "promotion",
-  "teamBuilding",
-] as const;
-export type ActionId = (typeof ACTION_IDS)[number];
-
 export interface EffectRecord {
   target: string;
   label: string;
@@ -201,28 +366,25 @@ export interface EffectRecord {
   unit?: "point" | "currency" | "level" | "progress";
 }
 
-export type ActionExtraKind = "none" | "positive" | "negative" | "narrative";
-
-export interface ActionExtraResult {
-  kind: ActionExtraKind;
-  roll: number;
-  message: string;
-}
-
 export interface ActionFeedback {
-  actionId: ActionId;
+  actionId: CoreActionId | "surprise";
+  surpriseTemplateId?: string;
   title: string;
   actionPointsSpent: number;
   effects: EffectRecord[];
   messages: string[];
-  extra: ActionExtraResult;
+  droppedInspiration?: InspirationItem | null;
+  groupChat?: GroupChatEntry | null;
 }
 
 export interface CurrentMonthState {
   actionPointsRemaining: number;
-  usedActions: ActionId[];
+  usedActions: CoreActionId[];
+  monthlySurpriseActions: SurpriseActionInstance[];
+  usedSurpriseActionIds: string[];
   hadPublicActivity: boolean;
   feedback: ActionFeedback[];
+  groupChatMessage: GroupChatEntry | null;
   eventPrepared: boolean;
   opportunitiesPrepared: boolean;
   opportunitiesAcknowledged: boolean;
@@ -230,6 +392,7 @@ export interface CurrentMonthState {
   commercialOffers: CommercialOffer[];
   contractOffers: ContractOffer[];
   activePerformance: ActivePerformanceSession | null;
+  routineStepsExecuted: RoutinePlanStep[];
 }
 
 export type EventMemberTarget =
@@ -240,10 +403,47 @@ export type EventMemberTarget =
   | `member:${string}`;
 
 export type EventEffect =
+  // Native v4 effects
   | {
       type: "funds";
       amount: number;
     }
+  | {
+      type: "coreStat";
+      stat: CoreBandStatKey;
+      amount: number;
+      countsAsPublicActivity?: boolean;
+    }
+  | {
+      type: "bond";
+      target: EventMemberTarget;
+      amount: number;
+    }
+  | {
+      type: "mood";
+      target: EventMemberTarget;
+      mood: MemberMood;
+    }
+  | {
+      type: "dropInspiration";
+      rarity: InspirationRarity;
+    }
+  | {
+      type: "workQuality";
+      delta: 0.5 | -0.5;
+    }
+  | {
+      type: "storyTag";
+      operation: "add" | "remove";
+      tag: string;
+      target?: EventMemberTarget;
+    }
+  | {
+      type: "triggerSpecialEnding";
+      title: string;
+      summary: string;
+    }
+  // Legacy v3 effects
   | {
       type: "basePopularity";
       amount: number;
@@ -252,7 +452,7 @@ export type EventEffect =
   | {
       type: "memberStat";
       target: EventMemberTarget;
-      stat: MemberStatKey;
+      stat: LegacyMemberStatKey;
       amount: number;
     }
   | {
@@ -260,12 +460,6 @@ export type EventEffect =
       target: EventMemberTarget;
       direction: "improve" | "worsen";
       steps: 1 | 2;
-    }
-  | {
-      type: "storyTag";
-      operation: "add" | "remove";
-      tag: string;
-      target?: EventMemberTarget;
     }
   | {
       type: "albumQuality";
@@ -279,11 +473,6 @@ export type EventEffect =
         | "socialContacts"
         | "albumInspirationBonus";
       amount: number;
-    }
-  | {
-      type: "triggerSpecialEnding";
-      title: string;
-      summary: string;
     };
 
 export interface EventOutcomeCandidate {
@@ -336,6 +525,7 @@ export type EventResolutionResult =
       ok: true;
       state: GameState;
       record: EventHistoryEntry;
+      droppedInspiration?: InspirationItem | null;
     }
   | {
       ok: false;
@@ -348,36 +538,6 @@ export interface CalendarState {
   year: number;
   month: number;
   maxMonths: number;
-}
-
-export interface AlbumState {
-  id: string;
-  workingTitle: string;
-  coverId: string | null;
-  startedInMonth: number;
-  progress: number;
-  quality: number | null;
-  direction: AlbumDirection;
-  eventQualityDelta: number;
-  creationCheckpointResolved: boolean;
-  arrangementCheckpointResolved: boolean;
-  recordingCheckpointResolved: boolean;
-}
-
-export interface ReleasedAlbum {
-  id: string;
-  title: string;
-  coverId: string;
-  quality: number;
-  releasedInMonth: number;
-  listeners: number;
-  grossRevenue: number;
-  netRevenue: number;
-  direction: AlbumDirection;
-  criticScore: number;
-  criticBlurb: string;
-  royaltyMonthsRemaining: number;
-  totalRoyalties: number;
 }
 
 export type EquipmentTier = "starter" | "advanced" | "professional" | "top";
@@ -473,15 +633,18 @@ export interface EndingMemberSummary {
   name: string;
   role: MemberRole;
   headline: string;
-  belonging: number;
+  bond: number;
 }
 
 export interface EndingSummary {
   title: string;
   reason: EndingReason;
   tags: string[];
-  representativeAlbumId: string | null;
+  representativeWorkId: string | null;
   keyPerformanceId: string | null;
+  finalRankLevel: BandRankLevel;
+  finalRankTitle: string;
+  awardsWonCount: number;
   memberSummaries: EndingMemberSummary[];
   biography: string;
 }
@@ -492,13 +655,15 @@ export interface TimelineEntry {
   type:
     | "action"
     | "month"
-    | "album"
+    | "work"
     | "performance"
     | "milestone"
     | "event"
     | "contract"
     | "commercial"
-    | "equipment";
+    | "equipment"
+    | "award"
+    | "surprise";
   title: string;
   description: string;
 }
@@ -523,7 +688,7 @@ export type EndingReason =
   | "specialStory";
 
 export interface GameState {
-  version: 3;
+  version: 4;
   id: string;
   createdAt: string;
   status: GameStatus;
@@ -535,8 +700,11 @@ export interface GameState {
   band: BandState;
   members: Member[];
   month: CurrentMonthState;
-  activeAlbum: AlbumState | null;
-  releasedAlbums: ReleasedAlbum[];
+  activeWork: ActiveWork | null;
+  releasedWorks: ReleasedWork[];
+  pendingReleaseWorkId: string | null;
+  pendingAnnualRecap: AnnualAwardSummary | null;
+  surpriseCooldowns: Record<string, number>;
   equipment: EquipmentState;
   activeContract: ActiveContract | null;
   performanceRecords: PerformanceRecord[];
@@ -562,7 +730,19 @@ export interface NewGameInput {
   createdAt?: string;
 }
 
-export type AlbumProductionMode = "normal" | "concentrated" | "release";
+export interface StartWorkInput {
+  kind: WorkKind;
+  workingTitle?: string;
+  direction: AlbumDirection;
+  leadWriterMemberId: string;
+  inspirationInstanceIds: string[];
+  featuredSingleIds?: string[];
+}
+
+export interface ReleaseWorkInput {
+  title: string;
+  coverId: string;
+}
 
 export interface PerformancePlan {
   kind: "invited" | "selfOrganized";
@@ -578,42 +758,30 @@ export interface PerformancePlan {
 
 export type ActionCommand =
   | {
-      type: "personalTraining";
-      stat: MemberStatKey;
+      type: "composeWork";
+      mode: "start";
+      input: StartWorkInput;
     }
   | {
-      type: "social";
-    }
-  | {
-      type: "partTime";
-    }
-  | {
-      type: "rest";
-    }
-  | {
-      type: "bandTraining";
-      memberId: string;
-      stat: MemberStatKey;
+      type: "composeWork";
+      mode: "advance";
     }
   | {
       type: "rehearsal";
     }
   | {
-      type: "albumProduction";
-      mode: AlbumProductionMode;
-      title?: string;
-      coverId?: string;
-      direction?: AlbumDirection;
-    }
-  | {
-      type: "performance";
+      type: "liveShow";
       plan?: PerformancePlan;
     }
   | {
-      type: "promotion";
+      type: "promoteNetwork";
+      mode: "promote" | "network";
     }
   | {
-      type: "teamBuilding";
+      type: "sideGig";
+    }
+  | {
+      type: "hangoutRest";
     };
 
 export type DomainFailureCode =
@@ -623,12 +791,18 @@ export type DomainFailureCode =
   | "NOT_ENOUGH_FUNDS"
   | "MEMBER_NOT_FOUND"
   | "INVALID_TARGET"
-  | "NO_ACTIVE_ALBUM"
-  | "ALBUM_NOT_READY"
-  | "ALBUM_DETAILS_REQUIRED"
+  | "WORK_ALREADY_ACTIVE"
+  | "NO_ACTIVE_WORK"
+  | "WORK_NOT_READY"
+  | "WORK_ALREADY_READY"
+  | "WORK_DETAILS_REQUIRED"
+  | "INVALID_INSPIRATION"
+  | "SURPRISE_UNAVAILABLE"
   | "PERFORMANCE_IN_PROGRESS"
   | "NO_ACTIVE_PERFORMANCE"
   | "INVALID_PERFORMANCE_STAGE"
+  | "NO_ROUTINE_PLAN"
+  | "ROUTINE_BLOCKED"
   | "INVALID_COMMAND";
 
 export interface DomainFailure {
@@ -641,6 +815,34 @@ export type ActionExecution =
       ok: true;
       state: GameState;
       feedback: ActionFeedback;
+    }
+  | {
+      ok: false;
+      state: GameState;
+      error: DomainFailure;
+    };
+
+export type WorkReleaseResult =
+  | {
+      ok: true;
+      state: GameState;
+      work: ReleasedWork;
+      feedback: ActionFeedback;
+    }
+  | {
+      ok: false;
+      state: GameState;
+      error: DomainFailure;
+    };
+
+export type RepeatRoutineResult =
+  | {
+      ok: true;
+      state: GameState;
+      executedSteps: number;
+      advancedMonth: boolean;
+      monthSummary: MonthSummary | null;
+      stoppedReason: string | null;
     }
   | {
       ok: false;
@@ -662,15 +864,16 @@ export interface MonthSummary {
   operatingTierLabel: string;
   royaltyIncome: number;
   eraTransitionTitle: string | null;
-  playerStatusRecoveredBy: number;
-  teammateStatusRecoveredBy: number;
+  energyRecoveredBy: number;
   popularityDecay: number;
   fundsBeforeSettlement: number;
   fundsAfterSettlement: number;
   autoSaveDue: boolean;
   gameEnded: boolean;
   contractMessage: string | null;
+  newRankLevel: BandRankLevel | null;
   newVenueLevel: VenueLevel | null;
+  annualAwardSummary: AnnualAwardSummary | null;
 }
 
 export interface MonthAdvanceResult {
