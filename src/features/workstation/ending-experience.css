@@ -130,7 +130,8 @@
   pointer-events: none;
 }
 
-.ending-experience__hero-art {
+.ending-experience__hero-art,
+.ending-experience__hero-art.bb-artwork {
   position: absolute;
   inset: 0;
   z-index: 0;
@@ -256,7 +257,7 @@
   display: grid;
   min-width: 0;
   grid-column: 1 / -1;
-  grid-template-columns: minmax(11rem, 1.45fr) repeat(4, minmax(6.5rem, 1fr));
+  grid-template-columns: minmax(10rem, 1.35fr) repeat(5, minmax(5.5rem, 1fr));
   margin: clamp(1.5rem, 4vw, 3rem) 0 0;
   border-top: 1px solid var(--ending-line);
   border-bottom: 1px solid var(--ending-line);
@@ -288,10 +289,36 @@
   overflow-wrap: anywhere;
 }
 
+.ending-experience__award-stat {
+  color: #f6cd6d;
+  font-family: var(--bb-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
 .ending-experience__royalty-stat {
   color: var(--bb-color-accent-hover);
   font-family: var(--bb-font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+.ending-experience__awards-shelf {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: var(--bb-space-4);
+}
+
+.ending-experience__award-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.24rem 0.62rem;
+  border: 1px solid rgb(240 190 92 / 55%);
+  border-radius: var(--bb-radius-pill);
+  color: #ffe29a;
+  background: rgb(240 190 92 / 14%);
+  font-size: 0.72rem;
+  font-weight: 700;
 }
 
 .ending-experience__hero-meta .bb-status {

@@ -2,12 +2,14 @@ import {
   ArrowCounterClockwiseIcon,
   CalendarBlankIcon,
   CheckCircleIcon,
+  CrownIcon,
   DownloadSimpleIcon,
   HouseIcon,
   MicrophoneStageIcon,
   MusicNotesIcon,
   SparkleIcon,
   StarIcon,
+  TrophyIcon,
   UsersThreeIcon,
   VinylRecordIcon,
   WarningCircleIcon,
@@ -31,13 +33,15 @@ import {
 } from "../../data/artwork";
 import { PLAYER_AVATARS } from "../../data/avatars";
 import { CANDIDATES } from "../../data/candidates";
+import { getBandRankByLevel } from "../../data/eras";
 import {
   calculateBandChemistry,
+  selectMemberTalent,
   type EndingMemberSummary,
   type EndingReason,
   type GameState,
+  type MemberMood,
   type MemberRole,
-  type MemberStatus,
   type PerformanceRating,
   type TimelineEntry,
 } from "../../domain";
@@ -60,17 +64,14 @@ const ROLE_LABELS: Readonly<Record<MemberRole, string>> = {
   keyboard: "键盘",
 };
 
-const MEMBER_STATUS_LABELS: Readonly<Record<MemberStatus, string>> = {
-  excellent: "极佳",
-  good: "良好",
-  normal: "平稳",
-  tired: "疲惫",
-  awful: "低落",
+const MEMBER_MOOD_LABELS: Readonly<Record<MemberMood, string>> = {
+  hyped: "亢奋",
+  steady: "稳定",
+  strained: "焦躁",
+  burnt: "倦怠",
 };
 
-const PERFORMANCE_RATING_LABELS: Readonly<
-  Record<PerformanceRating, string>
-> = {
+const PERFORMANCE_RATING_LABELS: Readonly<Record<PerformanceRating, string>> = {
   accident: "演出事故",
   barelyCompleted: "勉强完成",
   steady: "稳定发挥",
@@ -89,9 +90,10 @@ const PERFORMANCE_SCORE: Readonly<Record<PerformanceRating, number>> = {
 const EMPTY_CLOSE = () => undefined;
 
 interface MemberFinalView extends EndingMemberSummary {
-  status: MemberStatus;
+  mood: MemberMood;
   avatarId: string;
   isPlayer: boolean;
+  talentName: string;
 }
 
 type ExportFeedback =
@@ -105,22 +107,22 @@ export interface EndingExperienceProps {
   onRestart?: () => void;
 }
 
-function clampBelonging(value: number): number {
+function clampBond(value: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.max(0, Math.min(100, Math.round(value)));
 }
 
-function fallbackMemberHeadline(belonging: number): string {
-  if (belonging >= 80) return "仍把乐队视作最重要的归属";
-  if (belonging >= 50) return "带着共同的记忆继续音乐生活";
-  if (belonging >= 20) return "在分歧之后找到了自己的方向";
+function fallbackMemberHeadline(bond: number): string {
+  if (bond >= 80) return "仍把乐队视作最重要的归属";
+  if (bond >= 50) return "带着共同的记忆继续音乐生活";
+  if (bond >= 20) return "在分歧之后找到了自己的方向";
   return "告别漫长的拉扯，走向新的生活";
 }
 
-function belongingTone(belonging: number) {
-  if (belonging >= 75) return "positive" as const;
-  if (belonging >= 50) return "info" as const;
-  if (belonging >= 25) return "warning" as const;
+function bondTone(bond: number) {
+  if (bond >= 75) return "positive" as const;
+  if (bond >= 50) return "info" as const;
+  if (bond >= 25) return "warning" as const;
   return "danger" as const;
 }
 
@@ -163,36 +165,40 @@ function resolveMembers(game: GameState): MemberFinalView[] {
   const seenIds = new Set<string>();
   const members: MemberFinalView[] = game.members.slice(0, 5).map((member) => {
     const summary = summaryById.get(member.id);
-    const belonging = clampBelonging(
-      summary?.belonging ?? member.stats.belonging,
-    );
+    const bond = clampBond(summary?.bond ?? member.bond);
+    const talent = selectMemberTalent(member);
     seenIds.add(member.id);
 
     return {
       memberId: member.id,
       name: summary?.name.trim() || member.name,
       role: summary?.role ?? member.role,
-      headline:
-        summary?.headline.trim() || fallbackMemberHeadline(belonging),
-      belonging,
-      status: member.status,
+      headline: summary?.headline.trim() || fallbackMemberHeadline(bond),
+      bond,
+      mood: member.mood,
       avatarId: member.avatarId,
       isPlayer: member.isPlayer,
+      talentName: talent.talentName,
     };
   });
 
   for (const summary of summaries) {
     if (members.length >= 5 || seenIds.has(summary.memberId)) continue;
-    const belonging = clampBelonging(summary.belonging);
+    const bond = clampBond(summary.bond);
+    const talent = selectMemberTalent({
+      talentId: summary.memberId,
+      role: summary.role,
+      isPlayer: summary.role === "leader",
+    });
     members.push({
       ...summary,
       name: summary.name.trim() || "未署名成员",
-      headline:
-        summary.headline.trim() || fallbackMemberHeadline(belonging),
-      belonging,
-      status: "normal",
+      headline: summary.headline.trim() || fallbackMemberHeadline(bond),
+      bond,
+      mood: "steady",
       avatarId: summary.memberId,
       isPlayer: summary.role === "leader",
+      talentName: talent.talentName,
     });
   }
 
@@ -217,18 +223,18 @@ function resolveMemberArtwork(
     : undefined;
 }
 
-function selectRepresentativeAlbum(game: GameState) {
-  const preferredId = game.endingSummary?.representativeAlbumId;
+function selectRepresentativeWork(game: GameState) {
+  const preferredId = game.endingSummary?.representativeWorkId;
   const preferred = preferredId
-    ? game.releasedAlbums.find((album) => album.id === preferredId)
+    ? game.releasedWorks.find((work) => work.id === preferredId)
     : undefined;
   if (preferred) return preferred;
 
-  return [...game.releasedAlbums].sort(
+  return [...game.releasedWorks].sort(
     (left, right) =>
       right.criticScore - left.criticScore ||
-      right.quality - left.quality ||
-      right.listeners - left.listeners ||
+      (right.kind === "album" ? 1 : 0) - (left.kind === "album" ? 1 : 0) ||
+      right.streams - left.streams ||
       left.releasedInMonth - right.releasedInMonth,
   )[0];
 }
@@ -292,22 +298,30 @@ export function EndingExperience({
     : "这段乐队生涯已经结束";
   const title = summary?.title.trim() || "乐队生涯档案";
   const biography = summary?.biography.trim() || fallbackBiography(game);
+  const finalRankTitle =
+    summary?.finalRankTitle?.trim() ||
+    getBandRankByLevel(game.band.rankLevel).title;
+  const wonAwards = game.band.awardsHistory.filter(
+    (entry) => entry.awardWon !== null,
+  );
+  const awardsWonCount = summary?.awardsWonCount ?? wonAwards.length;
+
   const tags = Array.from(
     new Set(
       (summary?.tags ?? [])
         .map((tag) => tag.trim())
         .filter((tag) => tag.length > 0),
     ),
-  ).slice(0, 2);
+  ).slice(0, 3);
   const visibleTags = tags.length > 0 ? tags : ["旧档迁移", "生涯回顾"];
   const chemistryTraits = calculateBandChemistry(game.members);
-  const totalCareerRoyalties = game.releasedAlbums.reduce(
-    (sum, album) =>
-      sum + (Number.isFinite(album.totalRoyalties) ? album.totalRoyalties : 0),
+  const totalCareerRoyalties = game.releasedWorks.reduce(
+    (sum, work) =>
+      sum + (Number.isFinite(work.totalRoyalties) ? work.totalRoyalties : 0),
     0,
   );
   const members = resolveMembers(game);
-  const representativeAlbum = selectRepresentativeAlbum(game);
+  const representativeWork = selectRepresentativeWork(game);
   const keyPerformance = selectKeyPerformance(game);
   const timeline = selectTimeline(game.history);
   const heroArtwork = resolveEndingArtwork(title);
@@ -420,11 +434,22 @@ export function EndingExperience({
             <p className="ending-experience__band-name">{game.band.name}</p>
             <h3>{title}</h3>
             <div className="ending-experience__tags" aria-label="结局标签">
+              <StatusBadge
+                tone="warning"
+                icon={<CrownIcon size={13} weight="fill" aria-hidden="true" />}
+              >
+                {finalRankTitle}
+              </StatusBadge>
               {visibleTags.map((tag) => (
                 <StatusBadge key={tag} tone="accent" showIcon={false}>
                   {tag}
                 </StatusBadge>
               ))}
+              {game.band.catalogBuyoutActive && (
+                <StatusBadge tone="danger" showIcon={false}>
+                  老歌版权已买断
+                </StatusBadge>
+              )}
             </div>
             {chemistryTraits.length > 0 && (
               <div
@@ -465,11 +490,17 @@ export function EndingExperience({
             </div>
             <div>
               <dt>留下作品</dt>
-              <dd>{formatNumber(game.releasedAlbums.length)} 张专辑</dd>
+              <dd>{formatNumber(game.releasedWorks.length)} 部作品</dd>
             </div>
             <div>
-              <dt>完成演出</dt>
-              <dd>{formatNumber(game.performanceRecords.length)} 场</dd>
+              <dt>金曲大赏</dt>
+              <dd className="ending-experience__award-stat">
+                {formatNumber(awardsWonCount)} 座奖杯
+              </dd>
+            </div>
+            <div>
+              <dt>乐队口碑</dt>
+              <dd>{formatNumber(game.band.reputation)} / 100</dd>
             </div>
             <div>
               <dt>累计版税</dt>
@@ -492,12 +523,31 @@ export function EndingExperience({
             </div>
           </div>
           <p>{biography}</p>
+
+          {wonAwards.length > 0 && (
+            <div
+              className="ending-experience__awards-shelf"
+              aria-label="金曲大赏获奖记录"
+            >
+              {wonAwards.map((entry) => (
+                <span
+                  key={`award-y${entry.year}`}
+                  className="ending-experience__award-pill"
+                >
+                  <TrophyIcon size={13} weight="fill" aria-hidden="true" />
+                  <span>
+                    第 {entry.year} 年 · {entry.awardWon!.title}
+                  </span>
+                </span>
+              ))}
+            </div>
+          )}
         </section>
 
         <div className="ending-experience__spotlights">
           <section
             className="ending-experience__spotlight"
-            aria-labelledby="ending-album-title"
+            aria-labelledby="ending-work-title"
           >
             <div className="ending-experience__section-heading">
               <VinylRecordIcon
@@ -506,59 +556,64 @@ export function EndingExperience({
                 aria-hidden="true"
               />
               <div>
-                <span>ESSENTIAL ALBUM</span>
-                <h3 id="ending-album-title">代表专辑</h3>
+                <span>ESSENTIAL WORK</span>
+                <h3 id="ending-work-title">代表作品</h3>
               </div>
             </div>
-            {representativeAlbum ? (
+            {representativeWork ? (
               <div className="ending-experience__album-block">
                 <div className="ending-experience__feature-card">
                   <ProceduralAlbumCover
-                    title={representativeAlbum.title}
+                    title={representativeWork.title}
                     bandName={game.band.name}
                     genre={game.band.genre}
-                    coverId={representativeAlbum.coverId}
-                    releaseLabel={`Y${String(Math.floor((representativeAlbum.releasedInMonth - 1) / 12) + 1).padStart(2, "0")} · LP`}
+                    coverId={representativeWork.coverId}
+                    releaseLabel={`Y${String(Math.floor((representativeWork.releasedInMonth - 1) / 12) + 1).padStart(2, "0")} · ${
+                      representativeWork.kind === "single" ? "SINGLE" : "LP"
+                    }`}
                     showVinylSleeve
                     size="fill"
                     className="ending-experience__album-cover"
                   />
                   <div>
-                    <strong>《{representativeAlbum.title}》</strong>
+                    <strong>《{representativeWork.title}》</strong>
                     <p>
-                      {formatCareerMonth(representativeAlbum.releasedInMonth)}
+                      {representativeWork.kind === "single" ? "单曲" : "正式专辑"} ·{" "}
+                      {formatCareerMonth(representativeWork.releasedInMonth)}
                     </p>
-                    <ul aria-label="代表专辑数据">
-                      <li>
+                    <ul aria-label="代表作品数据">
+                      <li className="ending-experience__critic-score">
                         <StarIcon size={14} weight="fill" aria-hidden="true" />
-                        {representativeAlbum.quality.toFixed(1)} 星
+                        乐评 {representativeWork.criticScore.toFixed(1)} / 10
                       </li>
-                      {Number.isFinite(representativeAlbum.criticScore) && (
-                        <li className="ending-experience__critic-score">
-                          媒体 {representativeAlbum.criticScore.toFixed(1)} / 10
-                        </li>
-                      )}
+                      <li>{representativeWork.chartLabel}</li>
                       <li>
-                        {formatNumber(representativeAlbum.listeners)} 次首发收听
+                        {formatNumber(representativeWork.streams)} 次首月播放
                       </li>
-                      {Number.isFinite(representativeAlbum.totalRoyalties) && (
+                      {Number.isFinite(representativeWork.totalRoyalties) && (
                         <li>
                           累计版税{" "}
-                          {formatCurrency(representativeAlbum.totalRoyalties)}
+                          {formatCurrency(representativeWork.totalRoyalties)}
+                        </li>
+                      )}
+                      {representativeWork.awardWon && (
+                        <li className="ending-experience__encore-pill">
+                          {representativeWork.awardWon}
                         </li>
                       )}
                     </ul>
                   </div>
                 </div>
-                {representativeAlbum.criticBlurb?.trim() && (
+                {representativeWork.comments[0]?.text && (
                   <blockquote className="ending-experience__critic-blurb">
-                    “{representativeAlbum.criticBlurb.trim()}”
+                    “{representativeWork.comments[0].text}” ——{" "}
+                    {representativeWork.comments[0].author}
                   </blockquote>
                 )}
               </div>
             ) : (
               <p className="ending-experience__empty">
-                没有留下正式专辑，但排练室里的声音仍被成员记得。
+                没有留下正式录音作品，但排练室里的声音仍被成员记得。
               </p>
             )}
           </section>
@@ -644,28 +699,30 @@ export function EndingExperience({
                     />
                     <div>
                       <strong>{member.name}</strong>
-                      <span>{ROLE_LABELS[member.role]}</span>
+                      <span>
+                        {ROLE_LABELS[member.role]} · {member.talentName}
+                      </span>
                     </div>
                   </header>
                   <p>{member.headline}</p>
                   <div className="ending-experience__member-state">
                     <StatusBadge
-                      tone={belongingTone(member.belonging)}
+                      tone={bondTone(member.bond)}
                       showIcon={false}
                     >
-                      归属感 {member.belonging}
+                      羁绊 {member.bond}
                     </StatusBadge>
-                    <span>状态 {MEMBER_STATUS_LABELS[member.status]}</span>
+                    <span>心态 {MEMBER_MOOD_LABELS[member.mood]}</span>
                   </div>
                   <div
                     className="ending-experience__belonging"
                     role="meter"
-                    aria-label={`${member.name}归属感`}
+                    aria-label={`${member.name}羁绊`}
                     aria-valuemin={0}
                     aria-valuemax={100}
-                    aria-valuenow={member.belonging}
+                    aria-valuenow={member.bond}
                   >
-                    <span style={{ width: `${member.belonging}%` }} />
+                    <span style={{ width: `${member.bond}%` }} />
                   </div>
                 </li>
               );

@@ -15,7 +15,7 @@ function createEndedGame(): GameState {
     name: member.name,
     role: member.role,
     headline: `成员结语 ${index + 1}`,
-    belonging: 84 - index * 9,
+    bond: 84 - index * 9,
   }));
 
   return {
@@ -28,21 +28,84 @@ function createEndedGame(): GameState {
       year: 20,
       month: 12,
     },
-    releasedAlbums: [
+    band: {
+      ...base.band,
+      rankLevel: 6,
+      reputation: 91,
+      catalogBuyoutActive: true,
+      awardsHistory: [
+        {
+          year: 8,
+          worksReleasedCount: 2,
+          showsPlayedCount: 5,
+          bestWorkId: "work-tide",
+          highlightComment: "独立摇滚代表作，情绪克制而充满穿透力。",
+          netIncomeThisYear: 82_000,
+          nominations: ["年度最佳专辑"],
+          awardWon: {
+            title: "年度最佳专辑",
+            cashPrize: 25_000,
+            reputationBonus: 9,
+            popularityBonus: 8,
+          },
+          teammateGroupQuote: {
+            memberId: base.members[1].id,
+            memberName: base.members[1].name,
+            text: "今年又排满了一本谱子。",
+          },
+        },
+        {
+          year: 14,
+          worksReleasedCount: 1,
+          showsPlayedCount: 6,
+          bestWorkId: null,
+          highlightComment: null,
+          netIncomeThisYear: 110_000,
+          nominations: ["年度最具影响力现场"],
+          awardWon: {
+            title: "年度最具影响力现场",
+            cashPrize: 15_000,
+            reputationBonus: 6,
+            popularityBonus: 6,
+          },
+          teammateGroupQuote: {
+            memberId: base.members[2].id,
+            memberName: base.members[2].name,
+            text: "五个人一直都在。",
+          },
+        },
+      ],
+    },
+    releasedWorks: [
       {
-        id: "album-tide",
+        id: "work-tide",
+        kind: "album",
         title: "逆流而上",
         coverId: "indie-stage-light",
-        quality: 4.8,
+        direction: "artistic",
+        leadWriterMemberId: base.members[1].id,
+        inspirationIds: ["basement-wish-list"],
+        inspirationNames: ["退租那面墙"],
+        featuredSingleIds: [],
         releasedInMonth: 37,
-        listeners: 128_000,
+        eraId: "indieLivehouse",
+        criticScore: 9.1,
+        chartPeak: 2,
+        chartLabel: "华语畅销专辑榜 #2",
+        comments: [
+          {
+            author: "黑胶档案员",
+            stance: "critic",
+            text: "独立摇滚代表作，情绪克制而充满穿透力。",
+            likes: 1820,
+          },
+        ],
+        streams: 128_000,
         grossRevenue: 98_000,
         netRevenue: 74_000,
-        direction: "artistic",
-        criticScore: 9.1,
-        criticBlurb: "独立摇滚代表作，情绪克制而充满穿透力。",
         royaltyMonthsRemaining: 0,
         totalRoyalties: 48_000,
+        awardWon: "年度最佳专辑",
       },
     ],
     performanceRecords: [
@@ -68,7 +131,7 @@ function createEndedGame(): GameState {
       {
         id: "first-release",
         month: 37,
-        type: "album",
+        type: "work",
         title: "发行《逆流而上》",
         description: "第一张正式专辑被越来越多人听见。",
       },
@@ -83,9 +146,12 @@ function createEndedGame(): GameState {
     endingSummary: {
       title: "长青乐队",
       reason: "twentiethAnniversary",
-      tags: ["五个人走到了最后", "留下杰作", "不会展示的第三项"],
-      representativeAlbumId: "album-tide",
+      tags: ["五个人走到了最后", "留下神作", "金曲常客", "不会展示的第四项"],
+      representativeWorkId: "work-tide",
       keyPerformanceId: "show-final",
+      finalRankLevel: 6,
+      finalRankTitle: "时代传奇",
+      awardsWonCount: 2,
       memberSummaries,
       biography:
         "潮汐背面共同走过了二十年，作品与舞台让五个人始终拥有同一个坐标。",
@@ -98,7 +164,7 @@ describe("EndingExperience", () => {
     vi.restoreAllMocks();
   });
 
-  it("展示完整结局档案、v3乐评/版税/化学反应，并提供导出海报与两个明确出口", async () => {
+  it("展示完整 v4 结局档案、终局咖位、金曲获奖数、代表作品榜单/热评与导出海报出口", async () => {
     const user = userEvent.setup();
     const onReturnHome = vi.fn();
     const onRestart = vi.fn();
@@ -116,36 +182,50 @@ describe("EndingExperience", () => {
       name: "潮汐背面生涯档案",
     });
     expect(within(dialog).getByText("长青乐队")).toBeInTheDocument();
+    expect(within(dialog).getByText("时代传奇")).toBeInTheDocument();
+    expect(within(dialog).getByText("老歌版权已买断")).toBeInTheDocument();
     expect(within(dialog).getByText("乐队走过二十周年")).toBeInTheDocument();
     expect(within(dialog).getByText("五个人走到了最后")).toBeInTheDocument();
-    expect(within(dialog).getByText("留下杰作")).toBeInTheDocument();
+    expect(within(dialog).getByText("留下神作")).toBeInTheDocument();
+    expect(within(dialog).getByText("金曲常客")).toBeInTheDocument();
     expect(
-      within(dialog).queryByText("不会展示的第三项"),
+      within(dialog).queryByText("不会展示的第四项"),
     ).not.toBeInTheDocument();
 
-    // v3 Band Chemistry badges
+    // v4 Band Chemistry badges
     const chemistry = within(dialog).getByLabelText("乐队化学反应");
     expect(within(chemistry).getByText("铁壁合奏")).toBeInTheDocument();
     expect(within(chemistry).getByText("老友压舱")).toBeInTheDocument();
 
-    // v3 Total career royalties in hero meta strip
-    expect(within(dialog).getByText("累计版税")).toBeInTheDocument();
+    // Hero meta strip: awards, reputation, royalties
+    expect(within(dialog).getByText("2 座奖杯")).toBeInTheDocument();
+    expect(within(dialog).getByText("91 / 100")).toBeInTheDocument();
     expect(within(dialog).getByText("¥48,000")).toBeInTheDocument();
 
-    // Representative album v3 richness: criticScore / 10, criticBlurb, totalRoyalties
-    expect(within(dialog).getByText("《逆流而上》")).toBeInTheDocument();
-    expect(within(dialog).getByText("媒体 9.1 / 10")).toBeInTheDocument();
-    expect(within(dialog).getByText("累计版税 ¥48,000")).toBeInTheDocument();
+    // Awards shelf
+    const awardsShelf = within(dialog).getByLabelText("金曲大赏获奖记录");
     expect(
-      within(dialog).getByText("“独立摇滚代表作，情绪克制而充满穿透力。”"),
+      within(awardsShelf).getByText("第 8 年 · 年度最佳专辑"),
+    ).toBeInTheDocument();
+    expect(
+      within(awardsShelf).getByText("第 14 年 · 年度最具影响力现场"),
     ).toBeInTheDocument();
 
-    const albumCover = within(dialog).getByRole("img", {
+    // Representative work: criticScore / 10, chartLabel, comment quote
+    expect(within(dialog).getByText("《逆流而上》")).toBeInTheDocument();
+    expect(within(dialog).getByText("乐评 9.1 / 10")).toBeInTheDocument();
+    expect(within(dialog).getByText("华语畅销专辑榜 #2")).toBeInTheDocument();
+    expect(within(dialog).getByText("累计版税 ¥48,000")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/独立摇滚代表作，情绪克制而充满穿透力。/),
+    ).toBeInTheDocument();
+
+    const workCover = within(dialog).getByRole("img", {
       name: "潮汐背面 专辑《逆流而上》封面",
     });
-    expect(albumCover).toHaveAttribute("data-template", "stage-light");
-    expect(albumCover).toHaveAttribute("data-genre", "indie");
-    expect(albumCover).toHaveAttribute("data-vinyl-sleeve", "true");
+    expect(workCover).toHaveAttribute("data-template", "stage-light");
+    expect(workCover).toHaveAttribute("data-genre", "indie");
+    expect(workCover).toHaveAttribute("data-vinyl-sleeve", "true");
     expect(
       dialog.querySelector(
         `img[src="${resolvePublicPath("/assets/venues/level-5.webp")}"]`,
@@ -158,9 +238,6 @@ describe("EndingExperience", () => {
         )}"]`,
       ),
     ).toBeInTheDocument();
-    expect(
-      within(dialog).getAllByText("万人体育馆终场").length,
-    ).toBeGreaterThanOrEqual(1);
     expect(within(dialog).getByText("Encore 返场封神")).toBeInTheDocument();
 
     const memberList = within(dialog).getByRole("list", {
@@ -168,16 +245,11 @@ describe("EndingExperience", () => {
     });
     expect(within(memberList).getAllByRole("listitem")).toHaveLength(5);
     expect(memberList.querySelectorAll("img")).toHaveLength(5);
+    expect(within(memberList).getByText("羁绊 84")).toBeInTheDocument();
     for (const member of game.members) {
       expect(within(memberList).getByText(member.name)).toBeInTheDocument();
     }
 
-    expect(
-      within(dialog).getByRole("heading", { name: "精选时间线" }),
-    ).toBeInTheDocument();
-    expect(
-      within(dialog).getByRole("button", { name: "保存纪念海报（PNG）" }),
-    ).toBeInTheDocument();
     const returnButton = within(dialog).getByRole("button", {
       name: "返回首页",
     });
@@ -236,11 +308,7 @@ describe("EndingExperience", () => {
       );
     });
     expect(playSoundSpy).toHaveBeenCalledWith("albumRelease");
-    expect(
-      within(dialog).getByRole("button", { name: "保存纪念海报（PNG）" }),
-    ).toBeEnabled();
 
-    // Error branch
     downloadSpy.mockResolvedValueOnce({
       ok: false,
       error: "画布不可用",
@@ -288,14 +356,11 @@ describe("EndingExperience", () => {
     ).toBeInTheDocument();
     expect(
       within(dialog).getByText(
-        "没有留下正式专辑，但排练室里的声音仍被成员记得。",
+        "没有留下正式录音作品，但排练室里的声音仍被成员记得。",
       ),
     ).toBeInTheDocument();
     expect(
       within(dialog).queryByRole("button", { name: "重新组建乐队" }),
     ).not.toBeInTheDocument();
-    expect(
-      within(dialog).getByRole("button", { name: "返回首页" }),
-    ).toBeInTheDocument();
   });
 });

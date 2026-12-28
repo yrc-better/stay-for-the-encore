@@ -12,18 +12,14 @@ import {
   CheckIcon,
   GraduationCapIcon,
   GuitarIcon,
+  LightningIcon,
   SparkleIcon,
   UsersThreeIcon,
   VinylRecordIcon,
+  WarningCircleIcon,
 } from "@phosphor-icons/react";
 import { playSound } from "../../audio/soundEngine";
-import {
-  AttributeMeter,
-  ArtworkImage,
-  Button,
-  Panel,
-  StatusBadge,
-} from "../../components";
+import { ArtworkImage, Button, Panel, StatusBadge } from "../../components";
 import { PLAYER_AVATARS } from "../../data/avatars";
 import {
   CANDIDATES,
@@ -36,6 +32,7 @@ import {
   OPENING_ARTWORK,
   portraitArtwork,
 } from "../../data/artwork";
+import type { MemberTalentProfile } from "../../data/memberTalents";
 import { NAME_SUGGESTIONS } from "../../data/nameSuggestions";
 import type {
   CandidateContent,
@@ -43,14 +40,15 @@ import type {
   RecruitableRole,
 } from "../../data/types";
 import {
-  calculateBandAttributes,
   calculateBandChemistry,
-  PROTAGONIST_INITIAL_STATS,
+  getMemberTalent,
+  summarizeTeamTalents,
   type BandChemistryBonuses,
   type Genre,
   type Member,
   type MemberSeed,
   type NewGameInput,
+  type TeamTalentSummary,
 } from "../../domain";
 import "./opening.css";
 
@@ -104,36 +102,85 @@ type OpeningPortraitStyle = CSSProperties & {
   "--opening-portrait-foreground": string;
 };
 
-const MEMBER_STAT_LABELS = {
-  professional: "专业",
-  creation: "创作",
-  performance: "表现",
-  heat: "热度",
-  belonging: "归属感",
-} as const;
+function formatTalentEffectTags(talent: MemberTalentProfile): string[] {
+  const e = talent.effects;
+  const tags: string[] = [];
+  if (e.leadWriterScoreFloor) {
+    tags.push(`主创保底 +${e.leadWriterScoreFloor.toFixed(1)}分`);
+  }
+  if (e.leadWriterViralBonus) {
+    // Decimal ratio (0.25 -> +25%)
+    tags.push(`主创传播 +${Math.round(e.leadWriterViralBonus * 100)}%`);
+  }
+  if (e.leadWriterReputationBonus) {
+    tags.push(`主创口碑 +${e.leadWriterReputationBonus}`);
+  }
+  if (e.rehearsalMusicianshipBonus) {
+    tags.push(`排练演奏 +${e.rehearsalMusicianshipBonus}`);
+  }
+  if (e.encoreBonusPercent) {
+    tags.push(`安可 +${e.encoreBonusPercent}%`);
+  }
+  if (e.hangoutEnergyBonus) {
+    tags.push(`聚餐精力 +${e.hangoutEnergyBonus}`);
+  }
+  if (e.hangoutBondBonus) {
+    tags.push(`聚餐羁绊 +${e.hangoutBondBonus}`);
+  }
+  if (e.sideGigPayoutBonusPercent) {
+    tags.push(`接活酬劳 +${e.sideGigPayoutBonusPercent}%`);
+  }
+  if (e.inspirationDropBonusPercent) {
+    tags.push(`灵感掉落 +${e.inspirationDropBonusPercent}%`);
+  }
+  return tags;
+}
+
+function formatTeamPassiveSummary(summary: TeamTalentSummary): string[] {
+  const pills: string[] = [];
+  if (summary.rehearsalMusicianshipBonus > 0) {
+    pills.push(`排练演奏 +${summary.rehearsalMusicianshipBonus}`);
+  }
+  if (summary.encoreBonusPercent > 0) {
+    pills.push(`安可 +${summary.encoreBonusPercent}%`);
+  }
+  if (summary.hangoutEnergyBonus > 0) {
+    pills.push(`聚餐精力 +${summary.hangoutEnergyBonus}`);
+  }
+  if (summary.hangoutBondBonus > 0) {
+    pills.push(`聚餐羁绊 +${summary.hangoutBondBonus}`);
+  }
+  if (summary.sideGigPayoutBonusPercent > 0) {
+    pills.push(`接活酬劳 +${summary.sideGigPayoutBonusPercent}%`);
+  }
+  if (summary.inspirationDropBonusPercent > 0) {
+    pills.push(`灵感掉落 +${summary.inspirationDropBonusPercent}%`);
+  }
+  return pills;
+}
 
 function formatOpeningChemistrySummary(bonuses: BandChemistryBonuses): string {
   const parts: string[] = [];
-  if (bonuses.albumCreativity) parts.push(`专辑创作 +${bonuses.albumCreativity}`);
+  if (bonuses.albumCreativity) parts.push(`作品创作 +${bonuses.albumCreativity}`);
   if (bonuses.albumMusicianship) {
     parts.push(`编曲演奏 +${bonuses.albumMusicianship}`);
   }
   if (bonuses.performanceCheck) parts.push(`演出 +${bonuses.performanceCheck}`);
   if (bonuses.encoreBonus) parts.push(`Encore +${bonuses.encoreBonus}%`);
   if (bonuses.promotionPopularity) {
-    parts.push(`宣传 +${bonuses.promotionPopularity}`);
+    parts.push(`宣发 +${bonuses.promotionPopularity}`);
   }
   if (bonuses.conflictReduction) {
     parts.push(`冲突 -${Math.round(bonuses.conflictReduction * 100)}%`);
   }
   if (bonuses.teamBuildingBelonging) {
-    parts.push(`团建归属 +${bonuses.teamBuildingBelonging}`);
+    parts.push(`聚餐羁绊 +${bonuses.teamBuildingBelonging}`);
   }
   if (bonuses.socialContactsBonus) {
     parts.push(`人脉 +${Math.round(bonuses.socialContactsBonus * 100)}%`);
   }
   if (bonuses.statusRecoveryBonus) {
-    parts.push(`疲惫恢复 +${bonuses.statusRecoveryBonus}级`);
+    parts.push(`心态恢复 +${bonuses.statusRecoveryBonus}`);
   }
   return parts.join(" · ");
 }
@@ -166,20 +213,21 @@ function getInitialMemberSelections(
     return {};
   }
 
-  return RECRUITMENT_ORDER.reduce<
-    Partial<Record<RecruitableRole, string>>
-  >((validSelections, role) => {
-    const candidateId = initialSelections[role];
-    const isValid = CANDIDATES_BY_ROLE[role].some(
-      (candidate) => candidate.id === candidateId,
-    );
+  return RECRUITMENT_ORDER.reduce<Partial<Record<RecruitableRole, string>>>(
+    (validSelections, role) => {
+      const candidateId = initialSelections[role];
+      const isValid = CANDIDATES_BY_ROLE[role].some(
+        (candidate) => candidate.id === candidateId,
+      );
 
-    if (candidateId && isValid) {
-      validSelections[role] = candidateId;
-    }
+      if (candidateId && isValid) {
+        validSelections[role] = candidateId;
+      }
 
-    return validSelections;
-  }, {});
+      return validSelections;
+    },
+    {},
+  );
 }
 
 function candidateToMemberSeed(candidate: CandidateContent): MemberSeed {
@@ -192,6 +240,8 @@ function candidateToMemberSeed(candidate: CandidateContent): MemberSeed {
     biography: candidate.biography,
     quote: candidate.quote,
     traits: candidate.tags.map((tag) => tag.label),
+    talentId: candidate.id,
+    initialBond: candidate.stats.belonging,
     stats: {
       professional: candidate.stats.professional,
       creativity: candidate.stats.creation,
@@ -311,6 +361,13 @@ function CandidateCard({
   selected: boolean;
   onSelect: () => void;
 }) {
+  const talent = getMemberTalent({
+    talentId: candidate.id,
+    role: candidate.role,
+    isPlayer: false,
+  });
+  const effectTags = formatTalentEffectTags(talent);
+
   return (
     <button
       type="button"
@@ -343,21 +400,34 @@ function CandidateCard({
         </div>
       </div>
 
+      <div
+        className="opening-candidate__talent"
+        aria-label={`${candidate.name}的专属乐手天赋`}
+      >
+        <div className="opening-candidate__talent-head">
+          <span className="opening-candidate__talent-name">
+            <LightningIcon size={14} weight="fill" aria-hidden="true" />
+            {talent.talentName}
+          </span>
+        </div>
+        <p className="opening-candidate__talent-summary">{talent.summary}</p>
+        {effectTags.length > 0 && (
+          <div className="opening-candidate__talent-chips">
+            {effectTags.map((tag) => (
+              <span key={tag}>{tag}</span>
+            ))}
+          </div>
+        )}
+        <p className="opening-candidate__talent-drawback">
+          <WarningCircleIcon size={12} weight="fill" aria-hidden="true" />
+          <span>{talent.drawbackHint}</span>
+        </p>
+      </div>
+
       <p className="opening-candidate__biography">{candidate.biography}</p>
       <blockquote className="opening-candidate__quote">
         “{candidate.quote}”
       </blockquote>
-
-      <div className="opening-candidate__stats" aria-label={`${candidate.name}的属性`}>
-        {Object.entries(MEMBER_STAT_LABELS).map(([key, label]) => (
-          <AttributeMeter
-            key={key}
-            label={label}
-            value={candidate.stats[key as keyof typeof candidate.stats]}
-            size="compact"
-          />
-        ))}
-      </div>
     </button>
   );
 }
@@ -387,9 +457,10 @@ function LineupForecastStrip({
       biography: "",
       quote: "",
       traits: [],
-      stats: { ...PROTAGONIST_INITIAL_STATS },
+      talentId: "player",
+      bond: 70,
+      mood: "steady",
       isPlayer: true,
-      status: "normal",
       hiddenTags: [],
     };
 
@@ -401,9 +472,18 @@ function LineupForecastStrip({
       }
       return [
         {
-          ...candidateToMemberSeed(candidate),
+          id: candidate.id,
+          name: candidate.name,
+          age: candidate.age,
+          role: candidate.role,
+          avatarId: candidate.id,
+          biography: candidate.biography,
+          quote: candidate.quote,
+          traits: candidate.tags.map((tag) => tag.label),
+          talentId: candidate.id,
+          bond: candidate.stats.belonging,
+          mood: "steady" as const,
           isPlayer: false,
-          status: "normal" as const,
           hiddenTags: [],
         },
       ];
@@ -412,14 +492,8 @@ function LineupForecastStrip({
     return [protagonist, ...teammates];
   }, [displayProtagonistName, protagonistAvatarId, selectedMemberIds]);
 
-  const projected = useMemo(
-    () =>
-      calculateBandAttributes(previewMembers, {
-        basePopularity: 0,
-        funds: 10_000,
-        conflictPenalty: 0,
-        temporaryTeamBonus: 0,
-      }),
+  const teamPassives = useMemo(
+    () => formatTeamPassiveSummary(summarizeTeamTalents(previewMembers)),
     [previewMembers],
   );
 
@@ -428,13 +502,10 @@ function LineupForecastStrip({
     [previewMembers],
   );
 
-  const formatScore = (value: number) =>
-    Number.isInteger(value) ? String(value) : value.toFixed(1);
-
   return (
     <section
       className="opening-lineup-preview"
-      aria-label="已选阵容与乐队初态预测"
+      aria-label="已选阵容与天赋构筑预览"
     >
       <div className="opening-lineup-preview__roster">
         <div className="opening-lineup-preview__header">
@@ -503,38 +574,19 @@ function LineupForecastStrip({
 
       <div
         className="opening-lineup-preview__forecast"
-        aria-label="预计乐队四维"
+        aria-label="已叠加团队天赋被动"
       >
         <div className="opening-lineup-preview__header">
-          <span>乐队初态预测</span>
-          <small>随选择实时更新</small>
+          <span>团队天赋叠加</span>
+          <small>全队常驻生效</small>
         </div>
-        <div className="opening-lineup-preview__meters">
-          <AttributeMeter
-            label="创作力"
-            value={projected.creativity}
-            size="compact"
-            valueFormatter={formatScore}
-          />
-          <AttributeMeter
-            label="演奏力"
-            value={projected.musicianship}
-            size="compact"
-            valueFormatter={formatScore}
-          />
-          <AttributeMeter
-            label="舞台力"
-            value={projected.stagecraft}
-            size="compact"
-            valueFormatter={formatScore}
-          />
-          <AttributeMeter
-            label="团魂"
-            value={projected.teamSpirit}
-            size="compact"
-            tone="positive"
-            valueFormatter={formatScore}
-          />
+        <div className="opening-lineup-preview__passives">
+          {teamPassives.map((pill) => (
+            <span key={pill} className="opening-passive-pill">
+              <LightningIcon size={11} weight="fill" aria-hidden="true" />
+              {pill}
+            </span>
+          ))}
         </div>
       </div>
 
@@ -620,6 +672,20 @@ export function OpeningFlow({
           traits: candidate.tags.map((tag) => tag.label),
           isPlayer: false,
         })),
+      ),
+    [selectedCandidates],
+  );
+  const confirmedPassives = useMemo(
+    () =>
+      formatTeamPassiveSummary(
+        summarizeTeamTalents([
+          { talentId: "player", role: "leader", isPlayer: true },
+          ...selectedCandidates.map((candidate) => ({
+            talentId: candidate.id,
+            role: candidate.role,
+            isPlayer: false,
+          })),
+        ]),
       ),
     [selectedCandidates],
   );
@@ -765,7 +831,7 @@ export function OpeningFlow({
               }}
             />
             <p className="opening-field__helper">
-              这个名字会出现在成员对话、演出海报和乐队履历中。
+              这个名字会出现在成员群聊、演出海报和乐队履历中。
             </p>
           </div>
 
@@ -812,8 +878,8 @@ export function OpeningFlow({
           icon={<GuitarIcon size={23} weight="duotone" />}
           title="这一局只走一种声音"
         >
-          风格确定后不会改变。它会影响文案、事件权重和少量隐藏判定，
-          但不会改变每月三点行动力的核心规则。
+          风格确定后不会改变。它会决定你在四大音乐时代浪潮中的顺风与逆风、
+          作品契合度以及二十年后的代表结局。
         </StepMessage>
 
         <div className="opening-genre-grid">
@@ -870,10 +936,10 @@ export function OpeningFlow({
       <div className="opening-recruitment">
         <StepMessage
           icon={<UsersThreeIcon size={23} weight="duotone" />}
-          title={`邀请一名${roleLabel}`}
+          title={`邀请一名${roleLabel}（构筑乐队天赋与化学反应）`}
         >
-          这三个人都愿意接受你的邀请。选择会决定固定阵容，
-          乐队成立后不能更换成员。
+          每位乐手都带着独一无二的专属天赋和性格副作用。搭配主创爆发、
+          现场安可、排练增幅或聚餐续航，打造最顺手的五人班底。
         </StepMessage>
         <LineupForecastStrip
           protagonistName={protagonistName}
@@ -1015,7 +1081,7 @@ export function OpeningFlow({
             <h2>快门按下，乐队正式成立。</h2>
             <p>
               接下来从毕业后的第一个月开始。每月拥有三个行动点，
-              队伍阵容和音乐风格不会再改变。
+              攒灵感、写单曲、冲榜单，和五个人一起穿越二十年音乐浪潮。
             </p>
           </div>
           <dl>
@@ -1032,8 +1098,8 @@ export function OpeningFlow({
               <dd>{selectedCandidates.length + 1} 人</dd>
             </div>
             <div>
-              <dt>起点</dt>
-              <dd>毕业后的第一个月</dd>
+              <dt>团队天赋</dt>
+              <dd>{confirmedPassives.join(" · ") || "均衡主创阵容"}</dd>
             </div>
             {confirmedChemistry.length > 0 && (
               <div>
