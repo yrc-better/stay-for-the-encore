@@ -414,7 +414,11 @@ function bannerHeadline(game: GameState): string {
   if (game.releasedWorks.length === 0) {
     return "排练室灯光亮起，抓紧灵感发出第一支单曲吧";
   }
-  return `${selectBandRank(game).title}阶段稳步向前，迎着时代浪潮冲击更高咖位`;
+  const rank = selectBandRank(game);
+  if (rank.level >= 6) {
+    return "已登顶「时代传奇」，继续用新作与现场写下二十年篇章";
+  }
+  return `${rank.title}阶段稳步向前，迎着时代浪潮冲击更高咖位`;
 }
 
 export function BandStageBanner({

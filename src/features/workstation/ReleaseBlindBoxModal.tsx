@@ -345,7 +345,7 @@ export function ReleaseBlindBoxModal({
                         aria-label={`点赞 ${comment.likes}`}
                       >
                         <HeartIcon size={13} weight="fill" aria-hidden="true" />
-                        <span>♥ {formatLikes(comment.likes)}</span>
+                        <span>{formatLikes(comment.likes)}</span>
                       </span>
                     </header>
                     <p className="rb-comment-card__text">{comment.text}</p>

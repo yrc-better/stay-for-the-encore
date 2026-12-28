@@ -306,15 +306,20 @@ export function EndingExperience({
   );
   const awardsWonCount = summary?.awardsWonCount ?? wonAwards.length;
 
-  const tags = Array.from(
-    new Set(
-      (summary?.tags ?? [])
-        .map((tag) => tag.trim())
-        .filter((tag) => tag.length > 0),
-    ),
-  ).slice(0, 3);
-  const visibleTags = tags.length > 0 ? tags : ["旧档迁移", "生涯回顾"];
   const chemistryTraits = calculateBandChemistry(game.members);
+  const reservedTagLabels = new Set<string>([
+    finalRankTitle,
+    ...(game.band.catalogBuyoutActive ? ["老歌版权已买断"] : []),
+    ...chemistryTraits.map((trait) => trait.name.trim()),
+  ]);
+  const rawSummaryTags = (summary?.tags ?? [])
+    .map((tag) => tag.trim())
+    .filter((tag) => tag.length > 0);
+  const tags = Array.from(
+    new Set(rawSummaryTags.filter((tag) => !reservedTagLabels.has(tag))),
+  ).slice(0, 3);
+  const visibleTags =
+    rawSummaryTags.length > 0 ? tags : ["旧档迁移", "生涯回顾"];
   const totalCareerRoyalties = game.releasedWorks.reduce(
     (sum, work) =>
       sum + (Number.isFinite(work.totalRoyalties) ? work.totalRoyalties : 0),

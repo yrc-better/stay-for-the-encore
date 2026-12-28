@@ -251,6 +251,10 @@ export function Workstation({
       if (nextPage !== "members") {
         setHighlightedMemberId(null);
       }
+      if (typeof document !== "undefined") {
+        document.documentElement.scrollTop = 0;
+        document.body.scrollTop = 0;
+      }
       triggerSound("tabSwitch");
     },
     [triggerSound],
@@ -261,6 +265,7 @@ export function Workstation({
       return;
     }
     if (game.month.actionPointsRemaining === 0) {
+      setToast(null);
       endMonth();
       triggerSound("monthSettle");
       setDialog(null);
@@ -269,6 +274,23 @@ export function Workstation({
     triggerSound("uiClick");
     setDialog("endMonth");
   }, [endMonth, game, triggerSound]);
+
+  useEffect(() => {
+    if (!toast) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setToast(null);
+    }, 4200);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  const pendingReleaseWorkId = game?.pendingReleaseWorkId ?? null;
+  useEffect(() => {
+    if (pendingReleaseWorkId) {
+      setToast(null);
+    }
+  }, [pendingReleaseWorkId]);
 
   useEffect(() => {
     if (!game) {
@@ -413,6 +435,7 @@ export function Workstation({
   }
 
   function handleOpenRelease() {
+    setToast(null);
     setComposeInitialMode("release");
     setComposeOpen(true);
     triggerSound("uiClick");
@@ -821,6 +844,7 @@ export function Workstation({
           rankLevel={currentGame.band.rankLevel}
           onClose={closeDialog}
           onConfirm={() => {
+            setToast(null);
             endMonth();
             triggerSound("monthSettle");
             closeDialog();

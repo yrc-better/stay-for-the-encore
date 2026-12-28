@@ -101,11 +101,11 @@ describe("ReleaseBlindBoxModal", () => {
     // 4 listener comments with stances & formatted likes
     expect(within(dialog).getByText("鼓楼东大街常驻")).toBeInTheDocument();
     expect(within(dialog).getByText("死忠粉")).toBeInTheDocument();
-    expect(within(dialog).getByText("♥ 1.2k")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("点赞 1240")).toHaveTextContent("1.2k");
     expect(within(dialog).getByText("路人")).toBeInTheDocument();
     expect(within(dialog).getByText("乐评人")).toBeInTheDocument();
     expect(within(dialog).getByText("黑粉")).toBeInTheDocument();
-    expect(within(dialog).getByText("♥ 95")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("点赞 95")).toHaveTextContent("95");
 
     // Economics strip
     expect(within(dialog).getByText("42,600")).toBeInTheDocument();

@@ -884,7 +884,15 @@
 
 .bb-toast-region .bb-feedback {
   pointer-events: auto;
+  background:
+    linear-gradient(
+      135deg,
+      var(--bb-feedback-background),
+      var(--bb-feedback-background)
+    ),
+    color-mix(in srgb, var(--bb-color-surface) 96%, var(--bb-color-canvas));
   box-shadow: var(--bb-shadow-overlay);
+  backdrop-filter: blur(12px);
   animation: bb-toast-in var(--bb-duration-normal) var(--bb-ease-out) both;
 }
 

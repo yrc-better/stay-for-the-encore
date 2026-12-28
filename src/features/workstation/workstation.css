@@ -38,11 +38,11 @@
   top: 0;
   z-index: var(--bb-z-sticky);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(11rem, auto) 1fr auto;
   align-items: center;
-  gap: var(--bb-space-4);
+  gap: clamp(0.5rem, 1.4vw, var(--bb-space-4));
   min-height: 4rem;
-  padding: 0.55rem clamp(1rem, 2.2vw, 2rem);
+  padding: 0.55rem clamp(0.85rem, 2vw, 2rem);
   border-bottom: 1px solid var(--bb-color-border);
   background: color-mix(in srgb, var(--bb-color-canvas) 92%, transparent);
   box-shadow: 0 10px 28px rgb(0 0 0 / 26%);
@@ -216,8 +216,8 @@
 
 .ws-band-rail__profile-body {
   display: grid;
-  gap: 0.6rem;
-  padding: var(--bb-space-3) var(--bb-space-4) var(--bb-space-4);
+  gap: 0.48rem;
+  padding: 0.55rem var(--bb-space-4) 0.65rem;
 }
 
 .ws-rank-progress-card {
@@ -317,7 +317,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: var(--bb-space-2);
-  padding: 0.55rem 0.7rem;
+  padding: 0.44rem 0.65rem;
   border: 1px solid var(--bb-color-border);
   border-radius: var(--bb-radius-control);
   background: var(--bb-color-surface-inset);
@@ -344,7 +344,7 @@
 
 .ws-attribute-list {
   display: grid;
-  gap: 0.5rem;
+  gap: 0.38rem;
 }
 
 .ws-band-pulse-line {
@@ -459,8 +459,8 @@
 
 .ws-roster-pulse {
   display: grid;
-  gap: 0.45rem;
-  padding: var(--bb-space-3);
+  gap: 0.34rem;
+  padding: 0.52rem 0.62rem;
   border: 1px solid var(--bb-color-border);
   border-radius: var(--bb-radius-panel);
   background: var(--bb-color-surface);
@@ -488,16 +488,16 @@
 
 .ws-roster-pulse__list {
   display: grid;
-  gap: 0.32rem;
+  gap: 0.24rem;
 }
 
 .ws-roster-pulse__member {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 0.55rem;
+  gap: 0.5rem;
   width: 100%;
-  padding: 0.35rem 0.45rem;
+  padding: 0.26rem 0.4rem;
   border: 1px solid transparent;
   border-radius: var(--bb-radius-control);
   color: var(--bb-color-text);
@@ -522,7 +522,7 @@
 }
 
 .ws-roster-pulse__member .bb-portrait[data-size="sm"] {
-  --bb-portrait-size: 2.15rem;
+  --bb-portrait-size: 1.9rem;
 }
 
 .ws-roster-pulse__info {
@@ -655,7 +655,7 @@
   justify-content: center;
 }
 
-@media (max-height: 840px) and (min-width: 1081px) {
+@media (max-height: 920px) and (min-width: 1081px) {
   .ws-band-rail {
     gap: 0.34rem;
   }
