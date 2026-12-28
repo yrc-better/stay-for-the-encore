@@ -59,7 +59,6 @@ function createMockCanvas2dContext(): {
     createLinearGradient: vi.fn(() => gradientStub),
     createRadialGradient: vi.fn(() => gradientStub),
     measureText: vi.fn((text: string) => ({
-      // Approximate CJK full-width vs ASCII half-width metric
       width: Array.from(text).reduce(
         (acc, ch) => acc + (ch.charCodeAt(0) > 255 ? 20 : 11),
         0,
@@ -88,21 +87,41 @@ function createEndedGameForPoster(): GameState {
       year: 20,
       month: 12,
     },
-    releasedAlbums: [
+    band: {
+      ...base.band,
+      rankLevel: 6,
+      reputation: 92,
+    },
+    releasedWorks: [
       {
-        id: "album-1",
+        id: "work-1",
+        kind: "album",
         title: "逆流而上",
         coverId: "indie-night-route",
-        quality: 4.8,
+        direction: "artistic",
+        leadWriterMemberId: base.members[1].id,
+        inspirationIds: ["basement-wish-list"],
+        inspirationNames: ["退租那面墙"],
+        featuredSingleIds: [],
         releasedInMonth: 37,
-        listeners: 128_000,
+        eraId: "indieLivehouse",
+        criticScore: 9.2,
+        chartPeak: 1,
+        chartLabel: "华语畅销专辑榜 #1",
+        comments: [
+          {
+            author: "唱片行老友",
+            stance: "critic",
+            text: "独立摇滚代表作，情绪克制而充满穿透力。",
+            likes: 2100,
+          },
+        ],
+        streams: 128_000,
         grossRevenue: 98_000,
         netRevenue: 74_000,
-        direction: "artistic",
-        criticScore: 9.2,
-        criticBlurb: "独立摇滚代表作，情绪克制而充满穿透力。",
         royaltyMonthsRemaining: 0,
         totalRoyalties: 56_000,
+        awardWon: "年度最佳专辑",
       },
     ],
     performanceRecords: [
@@ -128,7 +147,7 @@ function createEndedGameForPoster(): GameState {
       {
         id: "m-2",
         month: 37,
-        type: "album",
+        type: "work",
         title: "发行《逆流而上》",
         description: "首张长尾神专让乐队走进更多人的耳机。",
       },
@@ -144,14 +163,17 @@ function createEndedGameForPoster(): GameState {
       title: "长青乐队",
       reason: "twentiethAnniversary",
       tags: ["返场封神", "铁壁合奏"],
-      representativeAlbumId: "album-1",
+      representativeWorkId: "work-1",
       keyPerformanceId: "show-final",
+      finalRankLevel: 6,
+      finalRankTitle: "时代传奇",
+      awardsWonCount: 3,
       memberSummaries: base.members.map((member, idx) => ({
         memberId: member.id,
         name: member.name,
         role: member.role,
         headline: `第二十年的告别结语 ${idx + 1}`,
-        belonging: 90 - idx * 6,
+        bond: 90 - idx * 6,
       })),
       biography:
         "潮汐背面共同走过了二十年，这支五人阵容在长年磨合里激发出了铁壁合奏与老友压舱的独特化学反应，代表作《逆流而上》与万人体育馆二十周年终场永远留在乐迷记忆里。",
@@ -170,8 +192,7 @@ describe("exportEndingPoster", () => {
     originalImage = globalThis.Image;
 
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
-      (contextId: string) =>
-        contextId === "2d" ? mockContext.ctx : null,
+      (contextId: string) => (contextId === "2d" ? mockContext.ctx : null),
     );
     vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockImplementation(
       toDataUrlSpy,
@@ -209,7 +230,7 @@ describe("exportEndingPoster", () => {
     }
   });
 
-  it("按 1080×1920 渲染完整海报并在头像加载失败时安全降级为单字徽章", async () => {
+  it("按 1080×1920 渲染完整 v4 海报（含咖位、金曲奖杯数、代表作乐评与榜单）并在头像失败时降级为单字徽章", async () => {
     class FailingImage {
       crossOrigin = "";
       onload: (() => void) | null = null;
@@ -234,9 +255,12 @@ describe("exportEndingPoster", () => {
     const renderedTexts = mockContext.state.fillTextCalls.map((c) => c.text);
     expect(renderedTexts).toContain("STAY FOR THE ENCORE · FINAL ARCHIVE");
     expect(renderedTexts).toContain("潮汐背面");
+    expect(renderedTexts).toContain("时代传奇");
     expect(renderedTexts).toContain("长青乐队");
     expect(renderedTexts.some((t) => t.includes("240 个月"))).toBe(true);
+    expect(renderedTexts.some((t) => t.includes("3 座"))).toBe(true);
     expect(renderedTexts.some((t) => t.includes("9.2/10"))).toBe(true);
+    expect(renderedTexts.some((t) => t.includes("华语畅销专辑榜"))).toBe(true);
     expect(renderedTexts.some((t) => t.includes("¥56,000"))).toBe(true);
     expect(renderedTexts.some((t) => t.includes("ENCORE 返场封神"))).toBe(true);
     expect(renderedTexts).toContain("STAY FOR THE ENCORE · BAND ARCHIVE");
@@ -300,7 +324,7 @@ describe("exportEndingPoster", () => {
     }
   });
 
-  it("支持四大风格与无专辑/无演出/无时间线的旧档安全渲染", async () => {
+  it("支持四大风格与无作品/无演出/无时间线的旧档安全渲染", async () => {
     const base = createTestGame();
     const genres = ["pop", "indie", "punk", "metal"] as const;
     const templates = [
@@ -314,9 +338,9 @@ describe("exportEndingPoster", () => {
       const styledGame: GameState = {
         ...createEndedGameForPoster(),
         band: { ...base.band, genre: genres[i] },
-        releasedAlbums: [
+        releasedWorks: [
           {
-            ...createEndedGameForPoster().releasedAlbums[0],
+            ...createEndedGameForPoster().releasedWorks[0],
             coverId: templates[i],
           },
         ],
@@ -333,7 +357,7 @@ describe("exportEndingPoster", () => {
       status: "ended",
       endingReason: "playerEnded",
       endingSummary: null,
-      releasedAlbums: [],
+      releasedWorks: [],
       performanceRecords: [],
       history: [],
     };

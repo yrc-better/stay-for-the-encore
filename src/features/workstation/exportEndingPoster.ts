@@ -2,20 +2,18 @@ import {
   resolveProceduralAlbumCover,
   type ProceduralAlbumCoverTemplate,
 } from "../../components/ui/ProceduralAlbumCover";
-import {
-  LEGACY_PORTRAITS,
-  portraitArtwork,
-} from "../../data/artwork";
+import { LEGACY_PORTRAITS, portraitArtwork } from "../../data/artwork";
 import { PLAYER_AVATARS } from "../../data/avatars";
 import { CANDIDATES } from "../../data/candidates";
+import { getBandRankByLevel } from "../../data/eras";
 import {
   calculateBandChemistry,
   type EndingMemberSummary,
   type EndingReason,
   type GameState,
   type Genre,
+  type MemberMood,
   type MemberRole,
-  type MemberStatus,
   type PerformanceRating,
   type TimelineEntry,
   type VenueLevel,
@@ -138,12 +136,11 @@ const VENUE_TIER_LABELS: Readonly<Record<VenueLevel, string>> = {
   5: "LV.5 万人巡演场馆",
 };
 
-const STATUS_RIM_COLORS: Readonly<Record<MemberStatus, string>> = {
-  excellent: "#f0b354",
-  good: "#6ebf8b",
-  normal: "#b9aea0",
-  tired: "#7d96a8",
-  awful: "#e05a54",
+const MOOD_RIM_COLORS: Readonly<Record<MemberMood, string>> = {
+  hyped: "#f0b354",
+  steady: "#6ebf8b",
+  strained: "#e0b354",
+  burnt: "#e05a54",
 };
 
 const MONOGRAM_BACKGROUNDS: readonly string[] = [
@@ -155,7 +152,7 @@ const MONOGRAM_BACKGROUNDS: readonly string[] = [
 ];
 
 interface PosterMemberRow extends EndingMemberSummary {
-  status: MemberStatus;
+  mood: MemberMood;
   avatarId: string;
   isPlayer: boolean;
   portraitSrc?: string;
@@ -282,7 +279,6 @@ export function wrapCanvasText(
 
       if (currentLine.length > 0) {
         if (!pushCurrentLine()) {
-          // Exceeded maxLines: keep currentLine and mark truncated
           lines.push(truncateLineWithEllipsis(ctx, currentLine, maxWidth));
           return lines;
         }
@@ -291,7 +287,6 @@ export function wrapCanvasText(
         }
       }
 
-      // Single token wider than maxWidth: split character by character
       if (measureWidth(ctx, token) > maxWidth) {
         const chars = Array.from(token);
         for (const ch of chars) {
@@ -386,7 +381,8 @@ function drawPill(
   ctx.font = `700 ${fontSize}px ${FONT_SANS}`;
   const displayText =
     options.maxWidth !== undefined
-      ? (wrapCanvasText(ctx, text, options.maxWidth - paddingX * 2, 1)[0] ?? text)
+      ? (wrapCanvasText(ctx, text, options.maxWidth - paddingX * 2, 1)[0] ??
+        text)
       : text;
   const textW = measureWidth(ctx, displayText);
   const pillW = Math.min(
@@ -463,15 +459,15 @@ function formatCurrency(value: number): string {
   return `${sign}¥${Math.abs(safe).toLocaleString("zh-CN")}`;
 }
 
-function clampBelonging(value: number): number {
+function clampBond(value: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.max(0, Math.min(100, Math.round(value)));
 }
 
-function fallbackHeadline(belonging: number): string {
-  if (belonging >= 80) return "仍把乐队视作最重要的归属";
-  if (belonging >= 50) return "带着共同的记忆继续音乐生活";
-  if (belonging >= 20) return "在分歧之后找到了自己的方向";
+function fallbackHeadline(bond: number): string {
+  if (bond >= 80) return "仍把乐队视作最重要的归属";
+  if (bond >= 50) return "带着共同的记忆继续音乐生活";
+  if (bond >= 20) return "在分歧之后找到了自己的方向";
   return "告别漫长拉扯，走向新的生活";
 }
 
@@ -484,9 +480,7 @@ function resolveMemberRows(game: GameState): PosterMemberRow[] {
     .slice(0, 5)
     .map((member, index) => {
       const summary = summaryById.get(member.id);
-      const belonging = clampBelonging(
-        summary?.belonging ?? member.stats.belonging,
-      );
+      const bond = clampBond(summary?.bond ?? member.bond);
       seen.add(member.id);
 
       const portraitResource = member.isPlayer
@@ -517,9 +511,9 @@ function resolveMemberRows(game: GameState): PosterMemberRow[] {
         memberId: member.id,
         name,
         role: summary?.role ?? member.role,
-        headline: summary?.headline.trim() || fallbackHeadline(belonging),
-        belonging,
-        status: member.status,
+        headline: summary?.headline.trim() || fallbackHeadline(bond),
+        bond,
+        mood: member.mood,
         avatarId: member.avatarId,
         isPlayer: member.isPlayer,
         portraitSrc,
@@ -530,14 +524,14 @@ function resolveMemberRows(game: GameState): PosterMemberRow[] {
 
   for (const summary of summaries) {
     if (rows.length >= 5 || seen.has(summary.memberId)) continue;
-    const belonging = clampBelonging(summary.belonging);
+    const bond = clampBond(summary.bond);
     const name = summary.name.trim() || "未署名成员";
     rows.push({
       ...summary,
       name,
-      headline: summary.headline.trim() || fallbackHeadline(belonging),
-      belonging,
-      status: "normal",
+      headline: summary.headline.trim() || fallbackHeadline(bond),
+      bond,
+      mood: "steady",
       avatarId: summary.memberId,
       isPlayer: summary.role === "leader",
       portraitSrc: undefined,
@@ -550,18 +544,18 @@ function resolveMemberRows(game: GameState): PosterMemberRow[] {
   return rows;
 }
 
-function selectRepresentativeAlbum(game: GameState) {
-  const preferredId = game.endingSummary?.representativeAlbumId;
+function selectRepresentativeWork(game: GameState) {
+  const preferredId = game.endingSummary?.representativeWorkId;
   const preferred = preferredId
-    ? game.releasedAlbums.find((album) => album.id === preferredId)
+    ? game.releasedWorks.find((work) => work.id === preferredId)
     : undefined;
   if (preferred) return preferred;
 
-  return [...game.releasedAlbums].sort(
+  return [...game.releasedWorks].sort(
     (left, right) =>
       right.criticScore - left.criticScore ||
-      right.quality - left.quality ||
-      right.listeners - left.listeners ||
+      (right.kind === "album" ? 1 : 0) - (left.kind === "album" ? 1 : 0) ||
+      right.streams - left.streams ||
       left.releasedInMonth - right.releasedInMonth,
   )[0];
 }
@@ -582,7 +576,9 @@ function selectKeyPerformance(game: GameState) {
   )[0];
 }
 
-function selectPosterTimeline(history: readonly TimelineEntry[]): TimelineEntry[] {
+function selectPosterTimeline(
+  history: readonly TimelineEntry[],
+): TimelineEntry[] {
   const meaningful = history.filter(
     (entry) => entry.type !== "action" && entry.type !== "month",
   );
@@ -645,7 +641,7 @@ function drawMiniProceduralVinylSleeve(
   size: number,
   template: ProceduralAlbumCoverTemplate,
   palette: GenrePosterPalette,
-  albumTitle: string,
+  workTitle: string,
 ): void {
   ctx.save();
 
@@ -677,7 +673,6 @@ function drawMiniProceduralVinylSleeve(
   ctx.fillStyle = "#0e0b0a";
   ctx.fill();
 
-  // Clip square sleeve artwork
   drawRoundedRect(ctx, x, y, size, size, 8);
   ctx.clip();
 
@@ -806,29 +801,26 @@ function drawMiniProceduralVinylSleeve(
     }
   }
 
-  // Bottom typography scrim inside mini sleeve
   const scrim = ctx.createLinearGradient(x, y + size * 0.56, x, y + size);
   scrim.addColorStop(0, "rgba(14, 11, 10, 0)");
   scrim.addColorStop(1, "rgba(14, 11, 10, 0.92)");
   ctx.fillStyle = scrim;
   ctx.fillRect(x, y + size * 0.56, size, size * 0.44);
 
-  // Subtle sleeve ring wear
   ctx.beginPath();
   ctx.arc(x + size / 2, y + size / 2, size * 0.45, 0, Math.PI * 2);
   ctx.strokeStyle = "rgba(255, 245, 232, 0.08)";
   ctx.lineWidth = 3;
   ctx.stroke();
 
-  // Mini title printed onto sleeve
   ctx.fillStyle = "#f3ece2";
   ctx.font = `700 13px ${FONT_DISPLAY}`;
   ctx.textAlign = "left";
   ctx.textBaseline = "alphabetic";
-  const sleeveLabel = wrapCanvasText(ctx, albumTitle, size - 20, 1)[0] ?? albumTitle;
+  const sleeveLabel =
+    wrapCanvasText(ctx, workTitle, size - 20, 1)[0] ?? workTitle;
   ctx.fillText(sleeveLabel, x + 10, y + size - 12);
 
-  // Outer crisp border
   ctx.restore();
   ctx.save();
   drawRoundedRect(ctx, x, y, size, size, 8);
@@ -898,11 +890,10 @@ function drawMemberPortraitCircle(
     drawMonogramCircle(ctx, cx, cy, radius, member.monogram, member.monogramBg);
   }
 
-  // Status-colored outer rim aura
   ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy, radius + 3, 0, Math.PI * 2);
-  ctx.strokeStyle = STATUS_RIM_COLORS[member.status];
+  ctx.strokeStyle = MOOD_RIM_COLORS[member.mood];
   ctx.lineWidth = 3;
   ctx.stroke();
   ctx.restore();
@@ -910,7 +901,7 @@ function drawMemberPortraitCircle(
 
 /**
  * Pure client-side HTML5 Canvas renderer generating a 1080×1920 editorial
- * vinyl archive ending poster for Stay for the Encore 2.0.
+ * vinyl archive ending poster for Stay for the Encore 3.0.
  */
 export async function renderEndingPosterToCanvas(
   game: GameState,
@@ -936,13 +927,19 @@ export async function renderEndingPosterToCanvas(
     ? ENDING_REASON_LABELS[reason]
     : "这段乐队生涯已经结束";
   const endingTitle = summary?.title.trim() || "乐队生涯档案";
+  const finalRankTitle =
+    summary?.finalRankTitle?.trim() ||
+    getBandRankByLevel(game.band.rankLevel).title;
+  const awardsWonCount =
+    summary?.awardsWonCount ??
+    game.band.awardsHistory.filter((entry) => entry.awardWon !== null).length;
   const years = Math.max(
     1,
     Math.ceil(Math.max(1, game.calendar.completedMonths) / 12),
   );
   const biography =
     summary?.biography.trim() ||
-    `${game.band.name}共同走过了${years}年，排练室、专辑与舞台记录了这支乐队留下的声音。`;
+    `${game.band.name}共同走过了${years}年，排练室、作品与舞台记录了这支乐队留下的声音。`;
   const tags = Array.from(
     new Set(
       (summary?.tags ?? [])
@@ -951,16 +948,16 @@ export async function renderEndingPosterToCanvas(
     ),
   ).slice(0, 2);
   const chemistryTraits = calculateBandChemistry(game.members);
-  const representativeAlbum = selectRepresentativeAlbum(game);
+  const representativeWork = selectRepresentativeWork(game);
   const keyPerformance = selectKeyPerformance(game);
   const members = resolveMemberRows(game);
   const timeline = selectPosterTimeline(game.history);
-  const totalRoyalties = game.releasedAlbums.reduce(
-    (sum, album) => sum + (Number.isFinite(album.totalRoyalties) ? album.totalRoyalties : 0),
+  const totalRoyalties = game.releasedWorks.reduce(
+    (sum, work) =>
+      sum + (Number.isFinite(work.totalRoyalties) ? work.totalRoyalties : 0),
     0,
   );
 
-  // Load up to 5 member portraits in parallel with safe timeout fallback
   const timeoutMs = options.imageTimeoutMs ?? defaultImageTimeoutMs();
   const loadedPortraits: Array<HTMLImageElement | null> =
     options.skipExternalImages
@@ -1014,7 +1011,6 @@ export async function renderEndingPosterToCanvas(
   ctx.fillStyle = bottomGlow;
   ctx.fillRect(0, 1200, POSTER_WIDTH, 720);
 
-  // Subtle editorial 4-column magazine grid hairlines
   ctx.save();
   ctx.strokeStyle = "rgba(243, 236, 226, 0.035)";
   ctx.lineWidth = 1;
@@ -1027,14 +1023,12 @@ export async function renderEndingPosterToCanvas(
   }
   ctx.restore();
 
-  // Archival outer frame
   ctx.save();
   drawRoundedRect(ctx, 28, 28, POSTER_WIDTH - 56, POSTER_HEIGHT - 56, 12);
   ctx.strokeStyle = "rgba(243, 236, 226, 0.15)";
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  // Top accent bar inside frame
   ctx.fillStyle = palette.primary;
   ctx.fillRect(28, 28, POSTER_WIDTH - 56, 5);
   ctx.restore();
@@ -1074,7 +1068,6 @@ export async function renderEndingPosterToCanvas(
   ctx.fill();
   ctx.restore();
 
-  // Kicker + Band Name + Genre & Span
   ctx.save();
   ctx.fillStyle = palette.highlight;
   ctx.font = `700 17px ${FONT_MONO}`;
@@ -1099,16 +1092,30 @@ export async function renderEndingPosterToCanvas(
     height: 32,
   });
 
+  const rankPillW = drawPill(
+    ctx,
+    finalRankTitle,
+    marginX + genrePillW + 10,
+    subMetaY - 22,
+    {
+      bg: "rgba(240, 190, 92, 0.18)",
+      border: "rgba(240, 190, 92, 0.65)",
+      color: "#ffe29a",
+      fontSize: 15,
+      paddingX: 14,
+      height: 32,
+    },
+  );
+
   ctx.fillStyle = "#b9aea0";
   ctx.font = `600 17px ${FONT_MONO}`;
   ctx.fillText(
     `${years} 年生涯 · ${formatNumber(game.calendar.completedMonths)} 个月`,
-    marginX + genrePillW + 18,
+    marginX + genrePillW + rankPillW + 24,
     subMetaY,
   );
   ctx.restore();
 
-  // Divider below header
   ctx.save();
   ctx.strokeStyle = "rgba(243, 236, 226, 0.14)";
   ctx.lineWidth = 1;
@@ -1118,7 +1125,7 @@ export async function renderEndingPosterToCanvas(
   ctx.stroke();
   ctx.restore();
 
-  // ── Section 2: Giant Ending Title + Reason/Tag/Chemistry Pills + Career Stats Strip ──
+  // ── Section 2: Giant Ending Title + Reason/Tag/Chemistry Pills + Stats Strip ──
   ctx.save();
   const titleFontSize = Array.from(endingTitle).length > 6 ? 58 : 74;
   ctx.fillStyle = "#f3ece2";
@@ -1129,7 +1136,6 @@ export async function renderEndingPosterToCanvas(
   ctx.fillText(wrappedEndingTitle[0] ?? endingTitle, marginX, 344);
   ctx.restore();
 
-  // Pills row: Ending Reason + Tags + Chemistry
   let pillX = marginX;
   const pillY = 368;
   const pillMaxRight = marginX + contentW;
@@ -1146,7 +1152,7 @@ export async function renderEndingPosterToCanvas(
   pillX += reasonW + 10;
 
   for (const tag of tags) {
-    if (pillX + 120 > pillMaxRight) break;
+    if (pillX + 110 > pillMaxRight) break;
     const w = drawPill(ctx, tag, pillX, pillY, {
       bg: palette.softWash,
       border: palette.primary,
@@ -1160,7 +1166,7 @@ export async function renderEndingPosterToCanvas(
   }
 
   for (const trait of chemistryTraits.slice(0, 2)) {
-    if (pillX + 120 > pillMaxRight) break;
+    if (pillX + 110 > pillMaxRight) break;
     const w = drawPill(ctx, `✦ ${trait.name}`, pillX, pillY, {
       bg: "rgba(243, 236, 226, 0.08)",
       border: "rgba(243, 236, 226, 0.28)",
@@ -1173,7 +1179,7 @@ export async function renderEndingPosterToCanvas(
     pillX += w + 10;
   }
 
-  // Career Stats Strip (4 columns)
+  // Career Stats Strip (5 columns including Golden Melody Awards)
   const statsY = 424;
   const statsH = 92;
   ctx.save();
@@ -1188,18 +1194,27 @@ export async function renderEndingPosterToCanvas(
     {
       label: "生涯跨度",
       value: `${formatNumber(game.calendar.completedMonths)} 个月`,
+      accent: false,
     },
     {
-      label: "正式专辑",
-      value: `${formatNumber(game.releasedAlbums.length)} 张`,
+      label: "发行作品",
+      value: `${formatNumber(game.releasedWorks.length)} 部`,
+      accent: false,
+    },
+    {
+      label: "金曲大赏",
+      value: `${formatNumber(awardsWonCount)} 座`,
+      accent: awardsWonCount > 0,
     },
     {
       label: "完成演出",
       value: `${formatNumber(game.performanceRecords.length)} 场`,
+      accent: false,
     },
     {
       label: "累计版税",
       value: formatCurrency(totalRoyalties),
+      accent: totalRoyalties > 0,
     },
   ];
   const statColW = contentW / statsItems.length;
@@ -1213,15 +1228,16 @@ export async function renderEndingPosterToCanvas(
       ctx.stroke();
     }
     ctx.fillStyle = "#948779";
-    ctx.font = `700 14px ${FONT_MONO}`;
+    ctx.font = `700 13px ${FONT_MONO}`;
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
-    ctx.fillText(item.label, colX + 20, statsY + 34);
+    ctx.fillText(item.label, colX + 16, statsY + 34);
 
-    ctx.fillStyle = idx === 3 && totalRoyalties > 0 ? palette.highlight : "#f3ece2";
-    ctx.font = `800 24px ${FONT_MONO}`;
-    const safeVal = wrapCanvasText(ctx, item.value, statColW - 32, 1)[0] ?? item.value;
-    ctx.fillText(safeVal, colX + 20, statsY + 69);
+    ctx.fillStyle = item.accent ? palette.highlight : "#f3ece2";
+    ctx.font = `800 22px ${FONT_MONO}`;
+    const safeVal =
+      wrapCanvasText(ctx, item.value, statColW - 26, 1)[0] ?? item.value;
+    ctx.fillText(safeVal, colX + 16, statsY + 69);
   });
   ctx.restore();
 
@@ -1247,7 +1263,6 @@ export async function renderEndingPosterToCanvas(
   ctx.lineWidth = 1;
   ctx.stroke();
 
-  // Accent left stripe
   ctx.fillStyle = palette.primary;
   ctx.fillRect(marginX, bioBoxY + 14, 4, bioBoxH - 28);
 
@@ -1261,13 +1276,13 @@ export async function renderEndingPosterToCanvas(
   });
   ctx.restore();
 
-  // ── Section 4: Representative Album & Key Performance (Two-Column Cards) ──
+  // ── Section 4: Representative Work & Key Performance (Two-Column Cards) ──
   const spotlightY = 764;
   const spotlightH = 268;
   const cardGap = 24;
-  const cardW = (contentW - cardGap) / 2; // 464
+  const cardW = (contentW - cardGap) / 2;
 
-  // Left card: Representative Album
+  // Left card: Representative Work
   ctx.save();
   drawRoundedRect(ctx, marginX, spotlightY, cardW, spotlightH, 10);
   ctx.fillStyle = "rgba(23, 19, 17, 0.85)";
@@ -1278,13 +1293,13 @@ export async function renderEndingPosterToCanvas(
 
   ctx.fillStyle = palette.highlight;
   ctx.font = `700 13px ${FONT_MONO}`;
-  ctx.fillText("ESSENTIAL ALBUM · 代表专辑", marginX + 22, spotlightY + 32);
+  ctx.fillText("ESSENTIAL WORK · 代表作品", marginX + 22, spotlightY + 32);
 
-  if (representativeAlbum) {
+  if (representativeWork) {
     const resolvedCover = resolveProceduralAlbumCover(
-      representativeAlbum.coverId,
+      representativeWork.coverId,
       game.band.genre,
-      `${representativeAlbum.title}|${game.band.name}`,
+      `${representativeWork.title}|${game.band.name}`,
     );
     drawMiniProceduralVinylSleeve(
       ctx,
@@ -1293,7 +1308,7 @@ export async function renderEndingPosterToCanvas(
       126,
       resolvedCover.template,
       palette,
-      representativeAlbum.title,
+      representativeWork.title,
     );
 
     const textX = marginX + 194;
@@ -1301,59 +1316,56 @@ export async function renderEndingPosterToCanvas(
 
     ctx.fillStyle = "#f3ece2";
     ctx.font = `800 22px ${FONT_DISPLAY}`;
-    const albumNameLines = wrapCanvasText(
+    const workNameLines = wrapCanvasText(
       ctx,
-      `《${representativeAlbum.title}》`,
+      `《${representativeWork.title}》`,
       textMaxW,
       2,
     );
-    albumNameLines.forEach((line, idx) => {
+    workNameLines.forEach((line, idx) => {
       ctx.fillText(line, textX, spotlightY + 76 + idx * 27);
     });
 
-    const metaBaseY = spotlightY + (albumNameLines.length > 1 ? 128 : 106);
+    const metaBaseY = spotlightY + (workNameLines.length > 1 ? 128 : 106);
     ctx.fillStyle = "#948779";
     ctx.font = `600 14px ${FONT_MONO}`;
+    const kindLabel = representativeWork.kind === "single" ? "单曲" : "专辑";
     ctx.fillText(
-      formatCareerMonth(representativeAlbum.releasedInMonth),
+      `${kindLabel} · ${formatCareerMonth(representativeWork.releasedInMonth)}`,
       textX,
       metaBaseY,
     );
 
     ctx.fillStyle = "#e0b354";
     ctx.font = `700 15px ${FONT_MONO}`;
-    const criticText = Number.isFinite(representativeAlbum.criticScore)
-      ? ` · 媒体 ${representativeAlbum.criticScore.toFixed(1)}/10`
-      : "";
     ctx.fillText(
-      `★ ${representativeAlbum.quality.toFixed(1)} 星${criticText}`,
+      `★ 乐评 ${representativeWork.criticScore.toFixed(1)}/10`,
       textX,
-      metaBaseY + 26,
+      metaBaseY + 24,
     );
+
+    ctx.fillStyle = palette.highlight;
+    ctx.font = `700 14px ${FONT_SANS}`;
+    const safeChartLabel =
+      wrapCanvasText(ctx, representativeWork.chartLabel, textMaxW, 1)[0] ??
+      representativeWork.chartLabel;
+    ctx.fillText(safeChartLabel, textX, metaBaseY + 46);
 
     ctx.fillStyle = "#b9aea0";
-    ctx.font = `500 14px ${FONT_SANS}`;
-    ctx.fillText(
-      `${formatNumber(representativeAlbum.listeners)} 次首发收听`,
-      textX,
-      metaBaseY + 50,
-    );
+    ctx.font = `500 13px ${FONT_SANS}`;
+    const statsSubLine =
+      representativeWork.totalRoyalties > 0
+        ? `${formatNumber(representativeWork.streams)} 播放 · 版税 ${formatCurrency(representativeWork.totalRoyalties)}`
+        : `${formatNumber(representativeWork.streams)} 次首月播放`;
+    const safeStatsSubLine =
+      wrapCanvasText(ctx, statsSubLine, textMaxW, 1)[0] ?? statsSubLine;
+    ctx.fillText(safeStatsSubLine, textX, metaBaseY + 68);
 
-    if (representativeAlbum.totalRoyalties > 0) {
-      ctx.fillStyle = palette.highlight;
-      ctx.font = `600 13px ${FONT_MONO}`;
-      ctx.fillText(
-        `长尾版税 ${formatCurrency(representativeAlbum.totalRoyalties)}`,
-        textX,
-        metaBaseY + 72,
-      );
-    }
-
-    const blurb = representativeAlbum.criticBlurb?.trim();
-    if (blurb) {
+    const topComment = representativeWork.comments[0]?.text?.trim();
+    if (topComment) {
       ctx.fillStyle = "#c9bfb2";
       ctx.font = `500 14px ${FONT_SANS}`;
-      const blurbLines = wrapCanvasText(ctx, `“${blurb}”`, cardW - 44, 2);
+      const blurbLines = wrapCanvasText(ctx, `“${topComment}”`, cardW - 44, 2);
       blurbLines.forEach((line, idx) => {
         ctx.fillText(line, marginX + 22, spotlightY + 216 + idx * 21);
       });
@@ -1361,13 +1373,13 @@ export async function renderEndingPosterToCanvas(
   } else {
     ctx.fillStyle = "#948779";
     ctx.font = `500 17px ${FONT_SANS}`;
-    const emptyAlbumLines = wrapCanvasText(
+    const emptyWorkLines = wrapCanvasText(
       ctx,
-      "没有留下正式专辑，但排练室里的每一段旋律仍被成员铭记。",
+      "没有留下正式录音作品，但排练室里的每一段旋律仍被成员铭记。",
       cardW - 44,
       3,
     );
-    emptyAlbumLines.forEach((line, idx) => {
+    emptyWorkLines.forEach((line, idx) => {
       ctx.fillText(line, marginX + 22, spotlightY + 112 + idx * 28);
     });
   }
@@ -1455,11 +1467,11 @@ export async function renderEndingPosterToCanvas(
       showMetaY + 28,
     );
 
-    // Subtle decorative stage equalizer bar at bottom of performance card
     const eqY = spotlightY + spotlightH - 22;
     const eqHeights = [10, 18, 14, 24, 16, 28, 20, 15, 22, 12, 19, 9];
     eqHeights.forEach((h, idx) => {
-      ctx.fillStyle = idx % 3 === 0 ? palette.primary : "rgba(243, 236, 226, 0.2)";
+      ctx.fillStyle =
+        idx % 3 === 0 ? palette.primary : "rgba(243, 236, 226, 0.2)";
       ctx.fillRect(rightCardX + 22 + idx * 14, eqY - h, 8, h);
     });
   } else {
@@ -1507,7 +1519,6 @@ export async function renderEndingPosterToCanvas(
     ctx.lineWidth = 1.1;
     ctx.stroke();
 
-    // Circular portrait or crisp monogram fallback
     drawMemberPortraitCircle(
       ctx,
       centerX,
@@ -1517,7 +1528,6 @@ export async function renderEndingPosterToCanvas(
       member,
     );
 
-    // Name & role
     ctx.fillStyle = "#f3ece2";
     ctx.font = `800 18px ${FONT_SANS}`;
     ctx.textAlign = "center";
@@ -1530,7 +1540,6 @@ export async function renderEndingPosterToCanvas(
     ctx.font = `600 12px ${FONT_MONO}`;
     ctx.fillText(ROLE_SHORT_LABELS[member.role], centerX, memberCardsY + 148);
 
-    // Epilogue line (up to 3 lines)
     ctx.fillStyle = "#c9bfb2";
     ctx.font = `500 13px ${FONT_SANS}`;
     ctx.textAlign = "left";
@@ -1544,23 +1553,22 @@ export async function renderEndingPosterToCanvas(
       ctx.fillText(line, cxCard + 12, memberCardsY + 178 + lineIdx * 20);
     });
 
-    // Belonging readout & progress bar
     const barY = memberCardsY + memberCardH - 22;
     const barW = memberCardW - 24;
     ctx.fillStyle = "#948779";
     ctx.font = `700 12px ${FONT_MONO}`;
     ctx.textAlign = "left";
-    ctx.fillText("归属感", cxCard + 12, barY - 10);
+    ctx.fillText("羁绊", cxCard + 12, barY - 10);
 
     ctx.fillStyle = palette.highlight;
     ctx.textAlign = "right";
-    ctx.fillText(`${member.belonging}`, cxCard + memberCardW - 12, barY - 10);
+    ctx.fillText(`${member.bond}`, cxCard + memberCardW - 12, barY - 10);
 
     drawRoundedRect(ctx, cxCard + 12, barY, barW, 6, 3);
     ctx.fillStyle = "rgba(243, 236, 226, 0.14)";
     ctx.fill();
 
-    const fillW = Math.max(4, Math.round((barW * member.belonging) / 100));
+    const fillW = Math.max(4, Math.round((barW * member.bond) / 100));
     drawRoundedRect(ctx, cxCard + 12, barY, fillW, 6, 3);
     ctx.fillStyle = palette.primary;
     ctx.fill();
@@ -1583,7 +1591,6 @@ export async function renderEndingPosterToCanvas(
   const rowStep = 56;
   ctx.save();
   if (timeline.length > 0) {
-    // Vertical connector spine
     if (timeline.length > 1) {
       ctx.strokeStyle = "rgba(243, 236, 226, 0.16)";
       ctx.lineWidth = 1.5;
@@ -1599,7 +1606,6 @@ export async function renderEndingPosterToCanvas(
     timeline.forEach((entry, idx) => {
       const rowY = timelineTopY + idx * rowStep;
 
-      // Numbered circle marker
       ctx.beginPath();
       ctx.arc(marginX + 16, rowY + 16, 14, 0, Math.PI * 2);
       ctx.fillStyle = "#171311";
@@ -1614,14 +1620,12 @@ export async function renderEndingPosterToCanvas(
       ctx.textBaseline = "middle";
       ctx.fillText(String(idx + 1).padStart(2, "0"), marginX + 16, rowY + 17);
 
-      // Date column
       ctx.fillStyle = "#948779";
       ctx.font = `600 14px ${FONT_MONO}`;
       ctx.textAlign = "left";
       ctx.textBaseline = "alphabetic";
       ctx.fillText(formatCareerMonth(entry.month), marginX + 44, rowY + 21);
 
-      // Title + concise description
       const textStartX = marginX + 196;
       const textWidth = contentW - 196;
       ctx.fillStyle = "#f3ece2";
@@ -1640,7 +1644,11 @@ export async function renderEndingPosterToCanvas(
   } else {
     ctx.fillStyle = "#948779";
     ctx.font = `500 16px ${FONT_SANS}`;
-    ctx.fillText("这份旧档案没有保留可读取的时间线。", marginX, timelineTopY + 24);
+    ctx.fillText(
+      "这份旧档案没有保留可读取的时间线。",
+      marginX,
+      timelineTopY + 24,
+    );
   }
   ctx.restore();
 
@@ -1673,7 +1681,6 @@ export async function renderEndingPosterToCanvas(
     footerY + 62,
   );
 
-  // Right stamp badge
   const editionBadge =
     reason === "twentiethAnniversary"
       ? "20TH ANNIVERSARY EDITION · 33⅓ RPM"

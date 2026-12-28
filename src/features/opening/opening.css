@@ -735,10 +735,24 @@
   font-size: 0.59rem;
 }
 
-.opening-lineup-preview__meters {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.45rem var(--bb-space-4);
+.opening-lineup-preview__passives {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.36rem;
+}
+
+.opening-passive-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--bb-color-positive-border);
+  border-radius: var(--bb-radius-pill);
+  color: var(--bb-color-positive);
+  background: var(--bb-color-positive-soft);
+  font-family: var(--bb-font-mono);
+  font-size: 0.66rem;
+  font-weight: 750;
 }
 
 .opening-lineup-preview__chemistry {
@@ -904,16 +918,70 @@
   background: rgb(255 255 255 / 2.5%);
 }
 
-.opening-candidate__stats {
+.opening-candidate__talent {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--bb-space-3) var(--bb-space-4);
-  padding-top: var(--bb-space-3);
-  border-top: 1px solid var(--bb-color-border);
+  gap: 0.36rem;
+  padding: 0.68rem 0.74rem;
+  border: 1px solid var(--bb-color-accent-border);
+  border-radius: var(--bb-radius-control);
+  background:
+    linear-gradient(145deg, rgb(224 142 69 / 12%), transparent 60%),
+    rgb(255 255 255 / 2%);
 }
 
-.opening-candidate__stats .bb-attribute:last-child {
-  grid-column: 1 / -1;
+.opening-candidate__talent-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+
+.opening-candidate__talent-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  color: var(--bb-color-accent-hover);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.opening-candidate__talent-summary {
+  margin: 0;
+  color: var(--bb-color-text);
+  font-size: 0.74rem;
+  line-height: 1.5;
+}
+
+.opening-candidate__talent-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem;
+}
+
+.opening-candidate__talent-chips span {
+  padding: 0.12rem 0.42rem;
+  border: 1px solid var(--bb-color-positive-border);
+  border-radius: var(--bb-radius-pill);
+  color: var(--bb-color-positive);
+  background: var(--bb-color-positive-soft);
+  font-family: var(--bb-font-mono);
+  font-size: 0.64rem;
+  font-weight: 750;
+}
+
+.opening-candidate__talent-drawback {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 0.28rem;
+  margin: 0;
+  color: var(--bb-color-warning);
+  font-size: 0.68rem;
+  line-height: 1.42;
+}
+
+.opening-candidate__talent-drawback svg {
+  flex: 0 0 auto;
+  margin-top: 0.14rem;
 }
 
 .opening-naming {

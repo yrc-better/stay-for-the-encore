@@ -1,11 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CANDIDATES_BY_ROLE } from "../../data/candidates";
-import {
-  calculateBandAttributes,
-  PROTAGONIST_INITIAL_STATS,
-  type Member,
-} from "../../domain";
 import { OpeningFlow } from "./OpeningFlow";
 
 describe("OpeningFlow", () => {
@@ -23,7 +18,7 @@ describe("OpeningFlow", () => {
     ).toBeInTheDocument();
   });
 
-  it("returns a complete domain NewGameInput after confirmation", async () => {
+  it("returns a complete v4 domain NewGameInput with talentId after confirmation", async () => {
     const user = userEvent.setup();
     const onComplete = vi.fn();
     render(<OpeningFlow onComplete={onComplete} />);
@@ -57,21 +52,21 @@ describe("OpeningFlow", () => {
         selectedMembers: [
           expect.objectContaining({
             id: "gu-yanchuan",
-            stats: expect.objectContaining({
-              creativity: 58,
-              popularity: 31,
-            }),
+            talentId: "gu-yanchuan",
             traits: ["完美主义", "可靠"],
           }),
-          expect.objectContaining({ id: "xu-zhiyao" }),
-          expect.objectContaining({ id: "wei-xingzhi" }),
-          expect.objectContaining({ id: "chen-xingyao" }),
+          expect.objectContaining({ id: "xu-zhiyao", talentId: "xu-zhiyao" }),
+          expect.objectContaining({ id: "wei-xingzhi", talentId: "wei-xingzhi" }),
+          expect.objectContaining({
+            id: "chen-xingyao",
+            talentId: "chen-xingyao",
+          }),
         ],
       }),
     );
   });
 
-  it("renders a live lineup preview and projected band attributes during recruitment steps", async () => {
+  it("候选人卡片展示专属乐手天赋与缺点，并在阵容预览条实时叠加团队天赋被动", async () => {
     const user = userEvent.setup();
     render(
       <OpeningFlow
@@ -86,75 +81,31 @@ describe("OpeningFlow", () => {
     );
 
     const preview = screen.getByRole("region", {
-      name: "已选阵容与乐队初态预测",
+      name: "已选阵容与天赋构筑预览",
     });
     expect(within(preview).getByText("1 / 5 人")).toBeInTheDocument();
     expect(within(preview).getByText("林遥")).toBeInTheDocument();
 
-    const firstGuitarist = CANDIDATES_BY_ROLE.leadGuitar[0];
-    await user.click(
-      screen.getByRole("button", { name: new RegExp(firstGuitarist.name) }),
-    );
+    // Protagonist baseline talent passives
+    const passiveStrip = within(preview).getByLabelText("已叠加团队天赋被动");
+    expect(within(passiveStrip).getByText("安可 +6%")).toBeInTheDocument();
+    expect(within(passiveStrip).getByText("聚餐羁绊 +1")).toBeInTheDocument();
+
+    // Candidate card shows v4 talent block instead of old 5 stat progressbars
+    const firstGuitarist = CANDIDATES_BY_ROLE.leadGuitar[0]; // gu-yanchuan
+    const card = screen.getByRole("button", {
+      name: new RegExp(firstGuitarist.name),
+    });
+    expect(within(card).getByText("双琴校准")).toBeInTheDocument();
+    expect(within(card).getByText("主创保底 +1.1分")).toBeInTheDocument();
+    expect(within(card).getByText("排练演奏 +2")).toBeInTheDocument();
+    expect(within(card).queryByRole("progressbar")).not.toBeInTheDocument();
+
+    await user.click(card);
 
     expect(within(preview).getByText("2 / 5 人")).toBeInTheDocument();
     expect(within(preview).getByText(firstGuitarist.name)).toBeInTheDocument();
-
-    const expectedMembers: Member[] = [
-      {
-        id: "player",
-        name: "林遥",
-        age: 22,
-        role: "leader",
-        avatarId: "player-midnight",
-        biography: "",
-        quote: "",
-        traits: [],
-        stats: { ...PROTAGONIST_INITIAL_STATS },
-        isPlayer: true,
-        status: "normal",
-        hiddenTags: [],
-      },
-      {
-        id: firstGuitarist.id,
-        name: firstGuitarist.name,
-        age: firstGuitarist.age,
-        role: firstGuitarist.role,
-        avatarId: firstGuitarist.id,
-        biography: firstGuitarist.biography,
-        quote: firstGuitarist.quote,
-        traits: firstGuitarist.tags.map((tag) => tag.label),
-        stats: {
-          professional: firstGuitarist.stats.professional,
-          creativity: firstGuitarist.stats.creation,
-          performance: firstGuitarist.stats.performance,
-          popularity: firstGuitarist.stats.heat,
-          belonging: firstGuitarist.stats.belonging,
-        },
-        isPlayer: false,
-        status: "normal",
-        hiddenTags: [],
-      },
-    ];
-    const expected = calculateBandAttributes(expectedMembers, {
-      basePopularity: 0,
-      funds: 10_000,
-      conflictPenalty: 0,
-      temporaryTeamBonus: 0,
-    });
-
-    const forecast = within(preview).getByLabelText("预计乐队四维");
-    expect(
-      within(forecast).getByRole("progressbar", { name: "创作力" }),
-    ).toHaveAttribute("aria-valuenow", String(expected.creativity));
-    expect(
-      within(forecast).getByRole("progressbar", { name: "演奏力" }),
-    ).toHaveAttribute("aria-valuenow", String(expected.musicianship));
-    expect(
-      within(forecast).getByRole("progressbar", { name: "舞台力" }),
-    ).toHaveAttribute("aria-valuenow", String(expected.stagecraft));
-    expect(
-      within(forecast).getByRole("progressbar", { name: "团魂" }),
-    ).toHaveAttribute("aria-valuenow", String(expected.teamSpirit));
+    expect(within(passiveStrip).getByText("排练演奏 +2")).toBeInTheDocument();
   });
 
   it("supports going back from a restored opening state", async () => {
@@ -171,7 +122,7 @@ describe("OpeningFlow", () => {
     );
 
     expect(
-      screen.queryByRole("region", { name: "已选阵容与乐队初态预测" }),
+      screen.queryByRole("region", { name: "已选阵容与天赋构筑预览" }),
     ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "返回" }));
