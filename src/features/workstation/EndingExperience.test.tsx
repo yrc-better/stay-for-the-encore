@@ -3,6 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as soundEngine from "../../audio/soundEngine";
 import { resolvePublicPath } from "../../config/runtime";
+import {
+  resolveAlbumCover,
+  resolveStagePortraitArtwork,
+  resolveVenueArtwork,
+} from "../../data/artwork";
 import type { GameState } from "../../domain";
 import { createTestGame } from "../../test/fixtures";
 import { EndingExperience } from "./EndingExperience";
@@ -224,8 +229,13 @@ describe("EndingExperience", () => {
       name: "潮汐背面 专辑《逆流而上》封面",
     });
     expect(workCover).toHaveAttribute("data-template", "stage-light");
+    expect(workCover).toHaveAttribute("data-cover-mode", "illustrated");
     expect(workCover).toHaveAttribute("data-genre", "indie");
     expect(workCover).toHaveAttribute("data-vinyl-sleeve", "true");
+    expect(workCover.querySelector("img.bb-vinyl-cover__photo")).toHaveAttribute(
+      "src",
+      resolveAlbumCover("indie-stage-light")?.src,
+    );
     expect(
       dialog.querySelector(
         `img[src="${resolvePublicPath("/assets/venues/level-5.webp")}"]`,
@@ -248,6 +258,13 @@ describe("EndingExperience", () => {
     expect(within(memberList).getByText("羁绊 84")).toBeInTheDocument();
     for (const member of game.members) {
       expect(within(memberList).getByText(member.name)).toBeInTheDocument();
+      const stageArtwork = resolveStagePortraitArtwork(
+        member.avatarId || member.id,
+      );
+      expect(stageArtwork).toBeDefined();
+      expect(
+        memberList.querySelector(`img[src="${stageArtwork!.src}"]`),
+      ).toBeInTheDocument();
     }
 
     const returnButton = within(dialog).getByRole("button", {
@@ -362,5 +379,47 @@ describe("EndingExperience", () => {
     expect(
       within(dialog).queryByRole("button", { name: "重新组建乐队" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("舞台高光立绘不可用时优雅回退至基础/旧版立绘，并支持一级专属场地关键演出插画", () => {
+    const base = createEndedGame();
+    const withLegacyMember: GameState = {
+      ...base,
+      members: base.members.map((member, index) =>
+        index === 1
+          ? { ...member, id: "legacy-lin-xia", avatarId: "legacy-lin-xia" }
+          : member,
+      ),
+      performanceRecords: [
+        {
+          ...base.performanceRecords[0],
+          id: "show-coastline",
+          title: "海岸线酒吧告别之夜",
+          venueLevel: 1,
+        },
+      ],
+      endingSummary: base.endingSummary
+        ? {
+            ...base.endingSummary,
+            keyPerformanceId: "show-coastline",
+          }
+        : null,
+    };
+
+    render(
+      <EndingExperience game={withLegacyMember} onReturnHome={() => undefined} />,
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "潮汐背面生涯档案" });
+    expect(
+      dialog.querySelector(
+        `img[src="${resolvePublicPath("/assets/portraits/legacy/legacy-lin-xia.webp")}"]`,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      dialog.querySelector(
+        `img[src="${resolveVenueArtwork("coastline-bar", 1).src}"]`,
+      ),
+    ).toBeInTheDocument();
   });
 });

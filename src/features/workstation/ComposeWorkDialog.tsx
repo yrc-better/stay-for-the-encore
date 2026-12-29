@@ -17,9 +17,12 @@ import {
   ProceduralAlbumCover,
   PROCEDURAL_ALBUM_COVER_TEMPLATES,
   StatusBadge,
-  formatAlbumCoverId,
+  formatIllustratedAlbumCoverId,
+  formatProceduralOnlyCoverId,
+  resolveIllustratedCoverVariant,
 } from "../../components";
 import {
+  ALBUM_COVER_VARIANTS,
   LEGACY_PORTRAITS,
   portraitArtwork,
   type ArtworkResource,
@@ -172,8 +175,11 @@ export function ComposeWorkDialog({
   const [featuredSingleIds, setFeaturedSingleIds] = useState<string[]>([]);
 
   const [releaseTitle, setReleaseTitle] = useState("");
+  const [coverTab, setCoverTab] = useState<"illustrated" | "procedural">(
+    "illustrated",
+  );
   const [coverId, setCoverId] = useState(() =>
-    formatAlbumCoverId(game.band.genre, PROCEDURAL_ALBUM_COVER_TEMPLATES[0].id),
+    formatIllustratedAlbumCoverId(game.band.genre, ALBUM_COVER_VARIANTS[0].id),
   );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -195,11 +201,12 @@ export function ComposeWorkDialog({
     setErrorMessage(null);
     if (activeWork) {
       setReleaseTitle(activeWork.workingTitle);
+      setCoverTab("illustrated");
       setCoverId(
-        formatAlbumCoverId(
+        formatIllustratedAlbumCoverId(
           game.band.genre,
-          PROCEDURAL_ALBUM_COVER_TEMPLATES[
-            game.releasedWorks.length % PROCEDURAL_ALBUM_COVER_TEMPLATES.length
+          ALBUM_COVER_VARIANTS[
+            game.releasedWorks.length % ALBUM_COVER_VARIANTS.length
           ].id,
         ),
       );
@@ -349,6 +356,22 @@ export function ComposeWorkDialog({
       coverId.length > 0 &&
       game.band.funds >= fee;
 
+    const selectedIllustratedVariant = resolveIllustratedCoverVariant(coverId);
+    const selectedIllustratedMeta = selectedIllustratedVariant
+      ? ALBUM_COVER_VARIANTS.find(
+          (item) => item.id === selectedIllustratedVariant,
+        )
+      : undefined;
+    const selectedProceduralMeta = PROCEDURAL_ALBUM_COVER_TEMPLATES.find(
+      (template) =>
+        formatProceduralOnlyCoverId(game.band.genre, template.id) === coverId,
+    );
+    const selectedCoverSummary = selectedIllustratedMeta
+      ? `手绘 · ${selectedIllustratedMeta.label}`
+      : selectedProceduralMeta
+        ? `几何 · ${selectedProceduralMeta.label}`
+        : coverId;
+
     return (
       <Dialog
         open={open}
@@ -428,45 +451,121 @@ export function ComposeWorkDialog({
           </div>
 
           <fieldset className="cw-fieldset">
-            <legend>选择封面版式（全部 6 款实时预览标题与队名）</legend>
-            <div className="cw-cover-grid">
-              {PROCEDURAL_ALBUM_COVER_TEMPLATES.map((template) => {
-                const resolvedCoverId = formatAlbumCoverId(
-                  game.band.genre,
-                  template.id,
-                );
-                const selected = coverId === resolvedCoverId;
-                return (
-                  <label
-                    key={template.id}
-                    className="cw-cover-card"
-                    data-selected={selected}
-                  >
-                    <input
-                      type="radio"
-                      name="cw-release-cover"
-                      checked={selected}
-                      onChange={() => {
-                        triggerSound("uiClick");
-                        setCoverId(resolvedCoverId);
-                      }}
-                    />
-                    <span className="cw-cover-card__preview">
-                      <ProceduralAlbumCover
-                        title={releaseTitle.trim() || activeWork.workingTitle}
-                        bandName={game.band.name}
-                        genre={game.band.genre}
-                        coverId={resolvedCoverId}
-                        releaseLabel={releaseLabel}
-                        size="fill"
-                      />
-                    </span>
-                    <strong>{template.label}</strong>
-                    <small>{template.description}</small>
-                  </label>
-                );
-              })}
+            <div className="cw-cover-header">
+              <legend>选择唱片封面（实时预览标题与队名）</legend>
+              <div
+                className="cw-cover-tabs"
+                role="tablist"
+                aria-label="封面风格分类"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={coverTab === "illustrated"}
+                  className="cw-cover-tab"
+                  onClick={() => {
+                    triggerSound("uiClick");
+                    setCoverTab("illustrated");
+                  }}
+                >
+                  手绘唱片封面 ({ALBUM_COVER_VARIANTS.length})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={coverTab === "procedural"}
+                  className="cw-cover-tab"
+                  onClick={() => {
+                    triggerSound("uiClick");
+                    setCoverTab("procedural");
+                  }}
+                >
+                  几何印刷模板 ({PROCEDURAL_ALBUM_COVER_TEMPLATES.length})
+                </button>
+              </div>
+              <span className="cw-cover-selected-note">
+                当前已选：{selectedCoverSummary}
+              </span>
             </div>
+
+            {coverTab === "illustrated" ? (
+              <div className="cw-cover-grid cw-cover-grid--illustrated">
+                {ALBUM_COVER_VARIANTS.map((variant) => {
+                  const resolvedCoverId = formatIllustratedAlbumCoverId(
+                    game.band.genre,
+                    variant.id,
+                  );
+                  const selected = coverId === resolvedCoverId;
+                  return (
+                    <label
+                      key={variant.id}
+                      className="cw-cover-card cw-cover-card--illustrated"
+                      data-selected={selected}
+                    >
+                      <input
+                        type="radio"
+                        name="cw-release-cover"
+                        checked={selected}
+                        onChange={() => {
+                          triggerSound("uiClick");
+                          setCoverId(resolvedCoverId);
+                        }}
+                      />
+                      <span className="cw-cover-card__preview">
+                        <ProceduralAlbumCover
+                          title={releaseTitle.trim() || activeWork.workingTitle}
+                          bandName={game.band.name}
+                          genre={game.band.genre}
+                          coverId={resolvedCoverId}
+                          releaseLabel={releaseLabel}
+                          size="fill"
+                        />
+                      </span>
+                      <strong>{variant.label}</strong>
+                    </label>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="cw-cover-grid">
+                {PROCEDURAL_ALBUM_COVER_TEMPLATES.map((template) => {
+                  const resolvedCoverId = formatProceduralOnlyCoverId(
+                    game.band.genre,
+                    template.id,
+                  );
+                  const selected = coverId === resolvedCoverId;
+                  return (
+                    <label
+                      key={template.id}
+                      className="cw-cover-card"
+                      data-selected={selected}
+                    >
+                      <input
+                        type="radio"
+                        name="cw-release-cover"
+                        checked={selected}
+                        onChange={() => {
+                          triggerSound("uiClick");
+                          setCoverId(resolvedCoverId);
+                        }}
+                      />
+                      <span className="cw-cover-card__preview">
+                        <ProceduralAlbumCover
+                          title={releaseTitle.trim() || activeWork.workingTitle}
+                          bandName={game.band.name}
+                          genre={game.band.genre}
+                          coverId={resolvedCoverId}
+                          releaseLabel={releaseLabel}
+                          size="fill"
+                        />
+                      </span>
+                      <strong>{template.label}</strong>
+                      <small>{template.description}</small>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
           </fieldset>
         </div>
       </Dialog>
@@ -481,9 +580,11 @@ export function ComposeWorkDialog({
       (member) => member.id === activeWork.leadWriterMemberId,
     );
     const leadTalent = leadWriter ? selectMemberTalent(leadWriter) : null;
-    const previewCoverId = formatAlbumCoverId(
+    const previewCoverId = formatIllustratedAlbumCoverId(
       game.band.genre,
-      PROCEDURAL_ALBUM_COVER_TEMPLATES[0].id,
+      ALBUM_COVER_VARIANTS[
+        game.releasedWorks.length % ALBUM_COVER_VARIANTS.length
+      ].id,
     );
     const nextStepNumber = activeWork.stepsCompleted + 1;
     const willFinishNext = nextStepNumber >= activeWork.totalSteps;

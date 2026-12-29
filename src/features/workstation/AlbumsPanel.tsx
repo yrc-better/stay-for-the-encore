@@ -11,10 +11,10 @@ import {
   Button,
   Panel,
   ProceduralAlbumCover,
-  PROCEDURAL_ALBUM_COVER_TEMPLATES,
   StatusBadge,
-  formatAlbumCoverId,
+  formatIllustratedAlbumCoverId,
 } from "../../components";
+import { ALBUM_COVER_VARIANTS } from "../../data/artwork";
 import { getMusicEraById } from "../../data/eras";
 import {
   INSPIRATIONS_BY_ID,
@@ -127,9 +127,11 @@ function ActiveWorkSection({
   );
   const leadTalent = leadWriter ? selectMemberTalent(leadWriter) : null;
   const studioFee = albumStepStudioCost(game, work);
-  const previewCoverId = formatAlbumCoverId(
+  const previewCoverId = formatIllustratedAlbumCoverId(
     game.band.genre,
-    PROCEDURAL_ALBUM_COVER_TEMPLATES[0].id,
+    ALBUM_COVER_VARIANTS[
+      game.releasedWorks.length % ALBUM_COVER_VARIANTS.length
+    ].id,
   );
 
   return (

@@ -18,7 +18,7 @@ import {
   StatusBadge,
 } from "../components";
 import { resolvePublicPath } from "../config/runtime";
-import { OPENING_ARTWORK } from "../data";
+import { OG_HERO_ARTWORK, OPENING_ARTWORK } from "../data";
 import type { ExportResult, SaveResult } from "../persistence";
 
 interface HomeScreenProps {
@@ -133,6 +133,17 @@ export function HomeScreen({
           description="一万元起家、每月 3 AP。告别繁琐填表，用灵感词条、队友天赋与时代风口打出属于你们的声音。"
           accent
         >
+          <div className="home-case__hero">
+            <ArtworkImage
+              artwork={OG_HERO_ARTWORK}
+              className="home-case__hero-art"
+              eager
+              style={{ objectPosition: "56% 36%" }}
+            />
+            <span className="home-case__hero-caption" aria-hidden="true">
+              ROOFTOP ENCORE · 5-PIECE INDIE BAND
+            </span>
+          </div>
           <div className="home-case__status">
             <StatusBadge tone="accent">6 档乐队咖位</StatusBadge>
             <StatusBadge tone="info">灵感写歌开盲盒</StatusBadge>

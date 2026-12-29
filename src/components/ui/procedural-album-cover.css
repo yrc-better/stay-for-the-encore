@@ -49,10 +49,27 @@
     border-color var(--bb-duration-normal, 220ms) ease;
 }
 
+.bb-vinyl-cover__photo {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+}
+
 .bb-vinyl-cover__svg {
   display: block;
   width: 100%;
   height: 100%;
+}
+
+.bb-vinyl-cover__svg--overlay {
+  position: relative;
+  z-index: 1;
 }
 
 .bb-vinyl-cover__disc {

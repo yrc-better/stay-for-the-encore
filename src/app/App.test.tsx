@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { OG_HERO_ARTWORK, OPENING_ARTWORK } from "../data";
 import type { EventContent } from "../data/types";
 import { prepareMonthEvent } from "../domain";
 import { useGameStore } from "../store";
@@ -58,6 +59,23 @@ describe("月初流程、去弹窗通告板与 4 时代事件加权", () => {
       lastMonthSummary: null,
       lastError: null,
     });
+  });
+
+  it("首页同时呈现左侧毕业之夜氛围插画与右侧巡演护照顶部的五人天台 OG 主视觉", () => {
+    const { container } = render(<App />);
+
+    expect(
+      container.querySelector(
+        `img[src="${OPENING_ARTWORK.graduationNight.src}"]`,
+      ),
+    ).toBeInTheDocument();
+
+    const ogHero = screen.getByRole("img", { name: OG_HERO_ARTWORK.alt });
+    expect(ogHero).toBeInTheDocument();
+    expect(ogHero.querySelector("img")).toHaveAttribute(
+      "src",
+      OG_HERO_ARTWORK.src,
+    );
   });
 
   it("随机事件关闭后不再强制弹出本月机会弹窗，而是直接内联在右栏通告板并可一键跳转", async () => {

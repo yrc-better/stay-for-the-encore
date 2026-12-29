@@ -1,4 +1,9 @@
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
+import {
+  ALBUM_COVER_VARIANTS,
+  resolveAlbumCover,
+  type AlbumCoverVariant,
+} from "../../data/artwork";
 import type { GenreId } from "../../data/types";
 import { classNames } from "./classNames";
 import "./procedural-album-cover.css";
@@ -122,6 +127,43 @@ export function formatAlbumCoverId(
   template: ProceduralAlbumCoverTemplate,
 ): string {
   return `${genre}-${template}`;
+}
+
+export function formatIllustratedAlbumCoverId(
+  genre: GenreId,
+  variant: AlbumCoverVariant,
+): string {
+  return `${genre}-${variant}`;
+}
+
+const ILLUSTRATED_VARIANT_IDS: ReadonlySet<string> = new Set(
+  ALBUM_COVER_VARIANTS.map((item) => item.id),
+);
+
+export function formatProceduralOnlyCoverId(
+  genre: GenreId,
+  template: ProceduralAlbumCoverTemplate,
+): string {
+  if (ILLUSTRATED_VARIANT_IDS.has(template)) {
+    return `procedural-${template}`;
+  }
+  return formatAlbumCoverId(genre, template);
+}
+
+export function resolveIllustratedCoverVariant(
+  coverId: string | null | undefined,
+): AlbumCoverVariant | undefined {
+  if (!coverId) {
+    return undefined;
+  }
+  const normalized = coverId.trim().toLowerCase();
+  if (ILLUSTRATED_VARIANT_IDS.has(normalized)) {
+    return normalized as AlbumCoverVariant;
+  }
+  const stripped = normalized.replace(/^(?:indie|pop|punk|metal)-/u, "");
+  return ILLUSTRATED_VARIANT_IDS.has(stripped)
+    ? (stripped as AlbumCoverVariant)
+    : undefined;
 }
 
 export function resolveProceduralAlbumCover(
@@ -817,6 +859,17 @@ export function ProceduralAlbumCover({
     genre,
     `${safeTitle}|${safeBandName}`,
   );
+  const illustratedArtwork = resolveAlbumCover(coverId);
+  const illustratedVariant = illustratedArtwork
+    ? resolveIllustratedCoverVariant(coverId)
+    : undefined;
+  const [imageFailed, setImageFailed] = useState(false);
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [illustratedArtwork?.src]);
+
+  const showIllustratedArtwork = Boolean(illustratedArtwork) && !imageFailed;
   const palette = GENRE_PALETTES[resolved.genre];
   const { lines: titleLines, fontSize } = splitCoverTitle(safeTitle);
   const displayBand = truncateText(safeBandName, 14);
@@ -833,6 +886,8 @@ export function ProceduralAlbumCover({
       aria-label={decorative ? undefined : computedAriaLabel}
       aria-hidden={decorative || undefined}
       data-template={resolved.template}
+      data-cover-mode={showIllustratedArtwork ? "illustrated" : "procedural"}
+      data-cover-variant={illustratedVariant}
       data-genre={resolved.genre}
       data-size={size}
       data-vinyl-sleeve={showVinylSleeve}
@@ -901,76 +956,181 @@ export function ProceduralAlbumCover({
       )}
 
       <div className="bb-vinyl-cover__sleeve">
+        {showIllustratedArtwork && illustratedArtwork && (
+          <img
+            className="bb-vinyl-cover__photo"
+            src={illustratedArtwork.src}
+            srcSet={illustratedArtwork.srcSet}
+            sizes={illustratedArtwork.sizes}
+            alt=""
+            aria-hidden="true"
+            width={illustratedArtwork.width}
+            height={illustratedArtwork.height}
+            loading="lazy"
+            decoding="async"
+            style={
+              illustratedArtwork.focalPoint
+                ? { objectPosition: illustratedArtwork.focalPoint }
+                : undefined
+            }
+            onError={() => setImageFailed(true)}
+          />
+        )}
+
         <svg
-          className="bb-vinyl-cover__svg"
+          className={classNames(
+            "bb-vinyl-cover__svg",
+            showIllustratedArtwork && "bb-vinyl-cover__svg--overlay",
+          )}
           viewBox="0 0 400 400"
           focusable="false"
         >
           <defs>
+            {!showIllustratedArtwork && (
+              <>
+                <linearGradient
+                  id={`${uid}-bg`}
+                  x1="0%"
+                  y1="0%"
+                  x2="100%"
+                  y2="100%"
+                >
+                  <stop offset="0%" stopColor={palette.bgMid} />
+                  <stop offset="54%" stopColor={palette.bgBase} />
+                  <stop offset="100%" stopColor={palette.bgDeep} />
+                </linearGradient>
+                <linearGradient
+                  id={`${uid}-beam-a`}
+                  x1="50%"
+                  y1="0%"
+                  x2="50%"
+                  y2="100%"
+                >
+                  <stop
+                    offset="0%"
+                    stopColor={palette.primary}
+                    stopOpacity="0.62"
+                  />
+                  <stop
+                    offset="72%"
+                    stopColor={palette.primary}
+                    stopOpacity="0.12"
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor={palette.primary}
+                    stopOpacity="0"
+                  />
+                </linearGradient>
+                <linearGradient
+                  id={`${uid}-beam-b`}
+                  x1="50%"
+                  y1="0%"
+                  x2="50%"
+                  y2="100%"
+                >
+                  <stop
+                    offset="0%"
+                    stopColor={palette.highlight}
+                    stopOpacity="0.54"
+                  />
+                  <stop
+                    offset="68%"
+                    stopColor={palette.secondary}
+                    stopOpacity="0.14"
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor={palette.secondary}
+                    stopOpacity="0"
+                  />
+                </linearGradient>
+                <linearGradient
+                  id={`${uid}-sky`}
+                  x1="0%"
+                  y1="0%"
+                  x2="0%"
+                  y2="100%"
+                >
+                  <stop offset="0%" stopColor={palette.bgDeep} />
+                  <stop offset="68%" stopColor={palette.bgMid} />
+                  <stop
+                    offset="100%"
+                    stopColor={palette.primary}
+                    stopOpacity="0.48"
+                  />
+                </linearGradient>
+                <linearGradient
+                  id={`${uid}-sun`}
+                  x1="0%"
+                  y1="0%"
+                  x2="0%"
+                  y2="100%"
+                >
+                  <stop offset="0%" stopColor={palette.highlight} />
+                  <stop offset="55%" stopColor={palette.primary} />
+                  <stop offset="100%" stopColor={palette.secondary} />
+                </linearGradient>
+                <radialGradient
+                  id={`${uid}-eclipse`}
+                  cx="50%"
+                  cy="50%"
+                  r="50%"
+                >
+                  <stop
+                    offset="0%"
+                    stopColor={palette.highlight}
+                    stopOpacity="0.6"
+                  />
+                  <stop
+                    offset="52%"
+                    stopColor={palette.primary}
+                    stopOpacity="0.32"
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor={palette.primary}
+                    stopOpacity="0"
+                  />
+                </radialGradient>
+                <linearGradient
+                  id={`${uid}-slab`}
+                  x1="0%"
+                  y1="0%"
+                  x2="100%"
+                  y2="100%"
+                >
+                  <stop
+                    offset="0%"
+                    stopColor={palette.secondary}
+                    stopOpacity="0.52"
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor={palette.bgBase}
+                    stopOpacity="0.92"
+                  />
+                </linearGradient>
+              </>
+            )}
             <linearGradient
-              id={`${uid}-bg`}
+              id={`${uid}-top-scrim`}
               x1="0%"
               y1="0%"
-              x2="100%"
-              y2="100%"
-            >
-              <stop offset="0%" stopColor={palette.bgMid} />
-              <stop offset="54%" stopColor={palette.bgBase} />
-              <stop offset="100%" stopColor={palette.bgDeep} />
-            </linearGradient>
-            <linearGradient
-              id={`${uid}-beam-a`}
-              x1="50%"
-              y1="0%"
-              x2="50%"
-              y2="100%"
-            >
-              <stop offset="0%" stopColor={palette.primary} stopOpacity="0.62" />
-              <stop offset="72%" stopColor={palette.primary} stopOpacity="0.12" />
-              <stop offset="100%" stopColor={palette.primary} stopOpacity="0" />
-            </linearGradient>
-            <linearGradient
-              id={`${uid}-beam-b`}
-              x1="50%"
-              y1="0%"
-              x2="50%"
+              x2="0%"
               y2="100%"
             >
               <stop
                 offset="0%"
-                stopColor={palette.highlight}
-                stopOpacity="0.54"
+                stopColor={palette.bgDeep}
+                stopOpacity={showIllustratedArtwork ? "0.74" : "0.42"}
               />
               <stop
-                offset="68%"
-                stopColor={palette.secondary}
-                stopOpacity="0.14"
+                offset="58%"
+                stopColor={palette.bgDeep}
+                stopOpacity={showIllustratedArtwork ? "0.3" : "0.18"}
               />
-              <stop offset="100%" stopColor={palette.secondary} stopOpacity="0" />
-            </linearGradient>
-            <linearGradient id={`${uid}-sky`} x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor={palette.bgDeep} />
-              <stop offset="68%" stopColor={palette.bgMid} />
-              <stop offset="100%" stopColor={palette.primary} stopOpacity="0.48" />
-            </linearGradient>
-            <linearGradient id={`${uid}-sun`} x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor={palette.highlight} />
-              <stop offset="55%" stopColor={palette.primary} />
-              <stop offset="100%" stopColor={palette.secondary} />
-            </linearGradient>
-            <radialGradient
-              id={`${uid}-eclipse`}
-              cx="50%"
-              cy="50%"
-              r="50%"
-            >
-              <stop offset="0%" stopColor={palette.highlight} stopOpacity="0.6" />
-              <stop offset="52%" stopColor={palette.primary} stopOpacity="0.32" />
-              <stop offset="100%" stopColor={palette.primary} stopOpacity="0" />
-            </radialGradient>
-            <linearGradient id={`${uid}-slab`} x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor={palette.secondary} stopOpacity="0.52" />
-              <stop offset="100%" stopColor={palette.bgBase} stopOpacity="0.92" />
+              <stop offset="100%" stopColor={palette.bgDeep} stopOpacity="0" />
             </linearGradient>
             <linearGradient
               id={`${uid}-scrim`}
@@ -980,8 +1140,21 @@ export function ProceduralAlbumCover({
               y2="100%"
             >
               <stop offset="0%" stopColor={palette.bgDeep} stopOpacity="0" />
-              <stop offset="38%" stopColor={palette.bgDeep} stopOpacity="0.72" />
-              <stop offset="100%" stopColor={palette.bgDeep} stopOpacity="0.94" />
+              <stop
+                offset="38%"
+                stopColor={palette.bgDeep}
+                stopOpacity={showIllustratedArtwork ? "0.62" : "0.72"}
+              />
+              <stop
+                offset="74%"
+                stopColor={palette.bgDeep}
+                stopOpacity={showIllustratedArtwork ? "0.88" : "0.88"}
+              />
+              <stop
+                offset="100%"
+                stopColor={palette.bgDeep}
+                stopOpacity={showIllustratedArtwork ? "0.95" : "0.94"}
+              />
             </linearGradient>
             <filter id={`${uid}-grain`}>
               <feTurbulence
@@ -994,21 +1167,35 @@ export function ProceduralAlbumCover({
             </filter>
           </defs>
 
-          {/* Base sleeve cardboard background */}
-          <rect width="400" height="400" fill={`url(#${uid}-bg)`} />
+          {!showIllustratedArtwork && (
+            <>
+              {/* Base sleeve cardboard background */}
+              <rect width="400" height="400" fill={`url(#${uid}-bg)`} />
 
-          {/* Procedural template illustration */}
-          {renderTemplateArtwork(resolved.template, palette, resolved.seed, uid)}
+              {/* Procedural template illustration */}
+              {renderTemplateArtwork(
+                resolved.template,
+                palette,
+                resolved.seed,
+                uid,
+              )}
+            </>
+          )}
 
-          {/* Readability scrim for typography block */}
-          <rect x="0" y="226" width="400" height="174" fill={`url(#${uid}-scrim)`} />
+          {/* Readability scrims for top & bottom editorial typography */}
+          <rect
+            x="0"
+            y="214"
+            width="400"
+            height="186"
+            fill={`url(#${uid}-scrim)`}
+          />
           <rect
             x="0"
             y="0"
             width="400"
-            height="68"
-            fill={palette.bgDeep}
-            opacity="0.34"
+            height="86"
+            fill={`url(#${uid}-top-scrim)`}
           />
 
           {/* Subtle paper ring-wear impression & spine fold */}
@@ -1018,7 +1205,7 @@ export function ProceduralAlbumCover({
             r="182"
             fill="none"
             stroke="#fff7ea"
-            strokeOpacity="0.065"
+            strokeOpacity={showIllustratedArtwork ? "0.055" : "0.065"}
             strokeWidth="7"
           />
           <circle
@@ -1065,7 +1252,7 @@ export function ProceduralAlbumCover({
             width="400"
             height="400"
             filter={`url(#${uid}-grain)`}
-            opacity="0.09"
+            opacity={showIllustratedArtwork ? "0.045" : "0.09"}
           />
 
           {/* Top editorial strip: band name & catalog release label */}
