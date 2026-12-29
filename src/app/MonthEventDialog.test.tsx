@@ -49,7 +49,7 @@ describe("月初事件弹窗", () => {
     ).toBeInTheDocument();
     expect(
       document.querySelector(
-        `img[src="${resolvePublicPath("/assets/events/pools/life.webp")}"]`,
+        `img[src="${resolvePublicPath("/assets/events/special/rainy-rehearsal.webp")}"]`,
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/归属感 \+1/)).not.toBeInTheDocument();
