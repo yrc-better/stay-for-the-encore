@@ -28,12 +28,14 @@ import {
   LEGACY_PORTRAITS,
   portraitArtwork,
   resolveEndingArtwork,
-  VENUE_ARTWORK,
+  resolveStagePortraitArtwork,
+  resolveVenueArtwork,
   type ArtworkResource,
 } from "../../data/artwork";
 import { PLAYER_AVATARS } from "../../data/avatars";
 import { CANDIDATES } from "../../data/candidates";
 import { getBandRankByLevel } from "../../data/eras";
+import { LEVEL_ONE_VENUES } from "../../data/venues";
 import {
   calculateBandChemistry,
   selectMemberTalent,
@@ -208,6 +210,18 @@ function resolveMembers(game: GameState): MemberFinalView[] {
 function resolveMemberArtwork(
   member: MemberFinalView,
 ): ArtworkResource | undefined {
+  const stagePortrait =
+    resolveStagePortraitArtwork(
+      member.avatarId,
+      "(max-width: 720px) 44vw, 180px",
+    ) ??
+    resolveStagePortraitArtwork(
+      member.memberId,
+      "(max-width: 720px) 44vw, 180px",
+    );
+  if (stagePortrait) {
+    return stagePortrait;
+  }
   const portrait = member.isPlayer
     ? PLAYER_AVATARS.find((avatar) => avatar.id === member.avatarId)?.portrait
     : CANDIDATES.find(
@@ -215,12 +229,26 @@ function resolveMemberArtwork(
           candidate.id === member.avatarId || candidate.id === member.memberId,
       )?.portrait;
   if (portrait?.available) {
-    return portraitArtwork(portrait, "64px");
+    return portraitArtwork(portrait, "120px");
   }
   const legacyId = member.avatarId || member.memberId;
   return Object.hasOwn(LEGACY_PORTRAITS, legacyId)
     ? LEGACY_PORTRAITS[legacyId as keyof typeof LEGACY_PORTRAITS]
     : undefined;
+}
+
+function resolveKeyPerformanceVenueArtwork(
+  performance: GameState["performanceRecords"][number],
+): ArtworkResource {
+  if (performance.venueLevel === 1) {
+    const matched = LEVEL_ONE_VENUES.find((venue) =>
+      performance.title.includes(venue.name),
+    );
+    if (matched) {
+      return resolveVenueArtwork(matched.id, performance.venueLevel);
+    }
+  }
+  return resolveVenueArtwork(performance.venueLevel, performance.venueLevel);
 }
 
 function selectRepresentativeWork(game: GameState) {
@@ -641,7 +669,7 @@ export function EndingExperience({
             {keyPerformance ? (
               <div className="ending-experience__feature-card">
                 <ArtworkImage
-                  artwork={VENUE_ARTWORK[keyPerformance.venueLevel]}
+                  artwork={resolveKeyPerformanceVenueArtwork(keyPerformance)}
                   className="ending-experience__feature-mark"
                   sizes="72px"
                 />
@@ -694,7 +722,7 @@ export function EndingExperience({
                   <header>
                     <PortraitPlaceholder
                       name={member.name}
-                      size="sm"
+                      size="lg"
                       src={artwork?.src}
                       srcSet={artwork?.srcSet}
                       sizes={artwork?.sizes}

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ALBUM_COVER_VARIANTS, resolveAlbumCover } from "../../data/artwork";
 import { AttributeMeter } from "./AttributeMeter";
 import { ArtworkImage } from "./ArtworkImage";
 import { Button } from "./Button";
@@ -9,6 +10,8 @@ import {
   PROCEDURAL_ALBUM_COVER_TEMPLATES,
   ProceduralAlbumCover,
   formatAlbumCoverId,
+  formatIllustratedAlbumCoverId,
+  formatProceduralOnlyCoverId,
   resolveProceduralAlbumCover,
 } from "./ProceduralAlbumCover";
 import { ProceduralAlbumCover as ExportedProceduralAlbumCover } from "..";
@@ -221,5 +224,78 @@ describe("UI foundation", () => {
     const filterIds = filters.map((el) => el.getAttribute("id"));
     expect(filterIds).toHaveLength(6);
     expect(new Set(filterIds).size).toBe(6);
+  });
+
+  it("renders all 12 illustrated indie album covers with typography scrim and falls back to procedural SVG on image error", () => {
+    expect(ALBUM_COVER_VARIANTS).toHaveLength(12);
+
+    const { container } = render(
+      <div>
+        {ALBUM_COVER_VARIANTS.map((variant, idx) => (
+          <ProceduralAlbumCover
+            key={variant.id}
+            title={`手绘专辑 ${idx + 1}`}
+            bandName="潮汐背面"
+            genre="indie"
+            coverId={formatIllustratedAlbumCoverId("indie", variant.id)}
+            releaseLabel={`Y01 · LP${String(idx + 1).padStart(2, "0")}`}
+          />
+        ))}
+      </div>,
+    );
+
+    const covers = container.querySelectorAll(".bb-vinyl-cover");
+    expect(covers).toHaveLength(12);
+    for (const [idx, variant] of ALBUM_COVER_VARIANTS.entries()) {
+      const coverEl = covers[idx];
+      expect(coverEl).toHaveAttribute("data-cover-mode", "illustrated");
+      expect(coverEl).toHaveAttribute("data-cover-variant", variant.id);
+      const photo = coverEl.querySelector("img.bb-vinyl-cover__photo");
+      const expectedArtwork = resolveAlbumCover(`indie-${variant.id}`);
+      expect(photo).toHaveAttribute("src", expectedArtwork?.src);
+    }
+
+    // Trigger image error on the first illustrated cover -> graceful procedural fallback
+    const firstCover = covers[0];
+    const firstPhoto = firstCover.querySelector("img.bb-vinyl-cover__photo")!;
+    fireEvent.error(firstPhoto);
+    expect(firstCover).toHaveAttribute("data-cover-mode", "procedural");
+    expect(
+      firstCover.querySelector("img.bb-vinyl-cover__photo"),
+    ).not.toBeInTheDocument();
+
+    // Procedural-only and legacy non-illustrated cover IDs stay procedural
+    const { container: proceduralContainer } = render(
+      <div>
+        <ProceduralAlbumCover
+          title="几何测试"
+          bandName="潮汐背面"
+          genre="indie"
+          coverId={formatProceduralOnlyCoverId("indie", "stage-light")}
+        />
+        <ProceduralAlbumCover
+          title="复古测试"
+          bandName="潮汐背面"
+          genre="indie"
+          coverId="indie-halftone"
+        />
+        <ProceduralAlbumCover
+          title="胶带测试"
+          bandName="潮汐背面"
+          genre="indie"
+          coverId="indie-tape"
+        />
+      </div>,
+    );
+
+    const proceduralCovers =
+      proceduralContainer.querySelectorAll(".bb-vinyl-cover");
+    expect(proceduralCovers).toHaveLength(3);
+    for (const el of proceduralCovers) {
+      expect(el).toHaveAttribute("data-cover-mode", "procedural");
+      expect(
+        el.querySelector("img.bb-vinyl-cover__photo"),
+      ).not.toBeInTheDocument();
+    }
   });
 });

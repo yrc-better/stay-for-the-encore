@@ -1,6 +1,12 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  resolveEquipmentArtwork,
+  resolveVenueArtwork,
+} from "../../data/artwork";
+import { EQUIPMENT_CATALOG } from "../../data/career";
+import { LEVEL_ONE_VENUES } from "../../data/venues";
 import { useGameStore } from "../../store";
 import { createTestGame } from "../../test/fixtures";
 import { CareerManagementPanel, CareerPerformancePanel } from "./CareerPanels";
@@ -240,5 +246,114 @@ describe("生涯演出与经营面板", () => {
       />,
     );
     expect(screen.getByText("Encore 成功")).toBeInTheDocument();
+  });
+
+  it("在经营面板展示全部 12 张设备静物插画，并随升级实时更新当前装备与下一档预览图", async () => {
+    const user = userEvent.setup();
+    const game = createTestGame();
+    game.band.funds = 100_000;
+    useGameStore.setState({ game });
+
+    const { container, rerender } = render(
+      <CareerManagementPanel game={game} onMessage={vi.fn()} />,
+    );
+
+    // Every single one of the 12 equipment artworks is rendered in the gear shop
+    for (const option of EQUIPMENT_CATALOG) {
+      const expectedSrc = resolveEquipmentArtwork(option.slot, option.tier).src;
+      expect(
+        container.querySelector(`img[src="${expectedSrc}"]`),
+      ).toBeInTheDocument();
+    }
+
+    // Current equipped summary & next-tier upgrade card display bespoke accessible artworks
+    expect(
+      screen.getByRole("img", {
+        name: resolveEquipmentArtwork("guitar", "starter").alt,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", {
+        name: resolveEquipmentArtwork("guitar", "advanced").alt,
+      }),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "将电吉他升级到进阶" }),
+    );
+    const updatedGame = useGameStore.getState().game!;
+    rerender(<CareerManagementPanel game={updatedGame} onMessage={vi.fn()} />);
+
+    expect(
+      screen.getByRole("img", {
+        name: resolveEquipmentArtwork("guitar", "advanced").alt,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", {
+        name: resolveEquipmentArtwork("guitar", "professional").alt,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("在演出邀约、自主演出卡和场地路线预览中使用三座专属一级场地插画", async () => {
+    const user = userEvent.setup();
+    const game = createTestGame();
+    game.band.funds = 20_000;
+    game.month.performanceInvitations = LEVEL_ONE_VENUES.map((venue, idx) => ({
+      id: `invite-l1-${idx}`,
+      venueId: venue.id,
+      venueName: venue.name,
+      title: `${venue.name}周末专场邀约`,
+      venueLevel: 1 as const,
+      fee: 2_200,
+      basePopularity: 1,
+      actionPointCost: 2 as const,
+      difficulty: 30,
+      expiresAtMonth: 1,
+    }));
+
+    const onPerform = vi.fn();
+    const onQuickPerform = vi.fn();
+    const { container } = render(
+      <CareerPerformancePanel
+        game={game}
+        onPerform={onPerform}
+        onQuickPerform={onQuickPerform}
+        onMessage={vi.fn()}
+      />,
+    );
+
+    for (const venue of LEVEL_ONE_VENUES) {
+      const artwork = resolveVenueArtwork(venue.id, 1);
+      // Rendered on both invitation card and self-hosted venue card
+      expect(
+        container.querySelectorAll(`img[src="${artwork.src}"]`).length,
+      ).toBeGreaterThanOrEqual(2);
+    }
+
+    await user.click(
+      screen.getByRole("button", { name: "亲自盯场：海岸线酒吧自主演出" }),
+    );
+    expect(onPerform).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "selfOrganized",
+        venueId: "coastline-bar",
+        venueLevel: 1,
+      }),
+    );
+
+    // Venue route preview dialog also displays all 3 specific Level-1 venues
+    await user.click(screen.getByRole("button", { name: "解锁场地" }));
+    const dialog = screen.getByRole("dialog", { name: "五级场地路线" });
+    const l1Preview = within(dialog).getByLabelText("一级常驻场地预览");
+    for (const venue of LEVEL_ONE_VENUES) {
+      expect(within(l1Preview).getByText(venue.name)).toBeInTheDocument();
+      expect(
+        l1Preview.querySelector(
+          `img[src="${resolveVenueArtwork(venue.id, 1).src}"]`,
+        ),
+      ).toBeInTheDocument();
+    }
   });
 });

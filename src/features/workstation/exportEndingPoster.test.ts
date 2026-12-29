@@ -269,7 +269,40 @@ describe("exportEndingPoster", () => {
     }
   });
 
-  it("当成员立绘加载成功时在画布绘制全部 5 张头像", async () => {
+  it("当舞台立绘与手绘代表作封面加载成功时在画布绘制全部 5 张舞台头像与 1 张手绘封面", async () => {
+    const requestedSrcs: string[] = [];
+    class SucceedingImage {
+      crossOrigin = "";
+      naturalWidth = 256;
+      naturalHeight = 256;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(value: string) {
+        requestedSrcs.push(value);
+        queueMicrotask(() => {
+          this.onload?.();
+        });
+      }
+    }
+    globalThis.Image = SucceedingImage as unknown as typeof Image;
+
+    const game = createEndedGameForPoster();
+    const dataUrl = await renderEndingPosterToDataUrl(game);
+
+    expect(dataUrl).toBe("data:image/png;base64,MOCKPOSTERDATA");
+    expect(toDataUrlSpy).toHaveBeenCalledWith("image/png");
+    expect(mockContext.state.drawImageCalls).toBe(6);
+    expect(
+      requestedSrcs.filter((src) => src.includes("/assets/portraits/stage/")),
+    ).toHaveLength(5);
+    expect(
+      requestedSrcs.some((src) =>
+        src.endsWith("/assets/albums/indie/night-route.webp"),
+      ),
+    ).toBe(true);
+  });
+
+  it("纯几何封面仅加载 5 张舞台头像，且新增手绘封面在加载成功或失败时均稳定渲染", async () => {
     class SucceedingImage {
       crossOrigin = "";
       naturalWidth = 256;
@@ -284,12 +317,24 @@ describe("exportEndingPoster", () => {
     }
     globalThis.Image = SucceedingImage as unknown as typeof Image;
 
-    const game = createEndedGameForPoster();
-    const dataUrl = await renderEndingPosterToDataUrl(game);
-
-    expect(dataUrl).toBe("data:image/png;base64,MOCKPOSTERDATA");
-    expect(toDataUrlSpy).toHaveBeenCalledWith("image/png");
+    const proceduralGame = createEndedGameForPoster();
+    proceduralGame.releasedWorks[0] = {
+      ...proceduralGame.releasedWorks[0],
+      coverId: "indie-vinyl-ring",
+    };
+    await renderEndingPosterToCanvas(proceduralGame);
     expect(mockContext.state.drawImageCalls).toBe(5);
+
+    mockContext.state.drawImageCalls = 0;
+    const phase2CoverGame = createEndedGameForPoster();
+    phase2CoverGame.releasedWorks[0] = {
+      ...phase2CoverGame.releasedWorks[0],
+      coverId: "indie-rainy-overpass",
+    };
+    const canvas = await renderEndingPosterToCanvas(phase2CoverGame);
+    expect(canvas.width).toBe(1080);
+    expect(canvas.height).toBe(1920);
+    expect(mockContext.state.drawImageCalls).toBe(6);
   });
 
   it("downloadEndingPoster 触发 PNG 锚点下载并返回安全文件名", async () => {

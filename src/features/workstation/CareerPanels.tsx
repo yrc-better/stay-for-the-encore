@@ -24,8 +24,12 @@ import {
   Panel,
   StatusBadge,
 } from "../../components";
-import { VENUE_ARTWORK } from "../../data/artwork";
+import {
+  resolveEquipmentArtwork,
+  resolveVenueArtwork,
+} from "../../data/artwork";
 import { CAREER_VENUE_LEVELS, EQUIPMENT_CATALOG } from "../../data/career";
+import { LEVEL_ONE_VENUES } from "../../data/venues";
 import {
   estimatePerformanceRisk,
   operatingCostForRankLevel,
@@ -38,6 +42,7 @@ import {
   type GameState,
   type PerformancePlan,
   type PerformanceRating,
+  type VenueLevel,
 } from "../../domain";
 import { useGameStore } from "../../store";
 import { getGenreAdvantageSummary } from "./workstationHelpers";
@@ -93,6 +98,29 @@ function ratingTone(rating: PerformanceRating) {
   if (rating === "accident") return "danger" as const;
   if (rating === "barelyCompleted") return "warning" as const;
   return "info" as const;
+}
+
+function resolvePerformanceVenueArtwork(
+  venueId: string | null | undefined,
+  venueLevel: VenueLevel,
+  venueNameOrTitle?: string,
+) {
+  const normalizedId = venueId?.trim().toLowerCase();
+  if (
+    normalizedId &&
+    LEVEL_ONE_VENUES.some((venue) => venue.id === normalizedId)
+  ) {
+    return resolveVenueArtwork(normalizedId, venueLevel);
+  }
+  if (venueLevel === 1 && venueNameOrTitle) {
+    const matched = LEVEL_ONE_VENUES.find((venue) =>
+      venueNameOrTitle.includes(venue.name),
+    );
+    if (matched) {
+      return resolveVenueArtwork(matched.id, venueLevel);
+    }
+  }
+  return resolveVenueArtwork(venueId ?? venueLevel, venueLevel);
 }
 
 function invitationPlan(
@@ -217,9 +245,44 @@ export function CareerPerformancePanel({
     invitation,
     plan: invitationPlan(invitation),
   }));
-  const selfHostedVenues = CAREER_VENUE_LEVELS.filter(
-    (venue) => venue.level <= 3,
-  );
+  const levelOneRule = CAREER_VENUE_LEVELS[0];
+  const selfHostedVenueCards = [
+    ...LEVEL_ONE_VENUES.map((venue) => ({
+      id: venue.id,
+      level: venue.level,
+      name: venue.name,
+      subtitle: `${venue.district} · ${venue.kind}`,
+      description: venue.description,
+      unlockDescription: levelOneRule.unlock.description,
+      plan: {
+        kind: "selfOrganized" as const,
+        venueId: venue.id,
+        venueLevel: venue.level,
+        fee: venue.selfHosted.stableRevenue,
+        basePopularity: venue.basePopularityGain,
+        upfrontCost: venue.selfHosted.upfrontCost,
+        actionPointCost: levelOneRule.actionPointCost,
+        title: `${venue.name}自主演出`,
+      },
+    })),
+    ...CAREER_VENUE_LEVELS.filter(
+      (venue) => venue.level === 2 || venue.level === 3,
+    ).flatMap((venue) => {
+      const plan = selfOrganizedPlan(venue);
+      if (!plan) return [];
+      return [
+        {
+          id: venue.id,
+          level: venue.level,
+          name: venue.name,
+          subtitle: "当前可安排",
+          description: null,
+          unlockDescription: venue.unlock.description,
+          plan,
+        },
+      ];
+    }),
+  ];
   const records = [...game.performanceRecords].reverse();
 
   function submitPlan(plan: PerformancePlan, quick: boolean) {
@@ -296,7 +359,7 @@ export function CareerPerformancePanel({
                     <span>{venue.level}</span>
                   </div>
                   <ArtworkImage
-                    artwork={VENUE_ARTWORK[venue.level]}
+                    artwork={resolveVenueArtwork(venue.id, venue.level)}
                     className="career-venue-art career-venue-art--route"
                     decorative
                     sizes="(max-width: 48rem) calc(100vw - 7rem), 128px"
@@ -331,6 +394,32 @@ export function CareerPerformancePanel({
                         </RouteCondition>
                       )}
                     </ul>
+                    {venue.level === 1 && (
+                      <div
+                        className="career-route__l1-venues"
+                        aria-label="一级常驻场地预览"
+                      >
+                        {LEVEL_ONE_VENUES.map((l1Venue) => (
+                          <div
+                            className="career-route__l1-card"
+                            key={l1Venue.id}
+                          >
+                            <ArtworkImage
+                              artwork={resolveVenueArtwork(
+                                l1Venue.id,
+                                l1Venue.level,
+                              )}
+                              className="career-venue-art career-venue-art--l1-preview"
+                              sizes="(max-width: 48rem) 30vw, 132px"
+                            />
+                            <strong>{l1Venue.name}</strong>
+                            <span>
+                              {l1Venue.district} · {l1Venue.kind}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </li>
               );
@@ -381,7 +470,11 @@ export function CareerPerformancePanel({
                     </span>
                   </div>
                   <ArtworkImage
-                    artwork={VENUE_ARTWORK[invitation.venueLevel]}
+                    artwork={resolvePerformanceVenueArtwork(
+                      invitation.venueId,
+                      invitation.venueLevel,
+                      `${invitation.venueName} ${invitation.title}`,
+                    )}
                     className="career-venue-art career-venue-art--offer"
                   />
                   <div className="career-offer-card__title">
@@ -486,9 +579,8 @@ export function CareerPerformancePanel({
           </span>
         </div>
         <div className="career-card-grid">
-          {selfHostedVenues.map((venue) => {
-            const plan = selfOrganizedPlan(venue);
-            if (!plan) return null;
+          {selfHostedVenueCards.map((venue) => {
+            const { plan } = venue;
             const disabledReason = performanceDisabledReason(game, plan);
             const unlocked = venue.level <= game.band.unlockedVenueLevel;
             const isDisabled = Boolean(disabledReason);
@@ -500,16 +592,19 @@ export function CareerPerformancePanel({
                 key={venue.id}
               >
                 <ArtworkImage
-                  artwork={VENUE_ARTWORK[venue.level]}
+                  artwork={resolveVenueArtwork(venue.id, venue.level)}
                   className="career-venue-art career-venue-art--self"
                 />
                 <div className="career-self-card__header">
                   <span>{venue.level}</span>
                   <div>
                     <h4>{venue.name}</h4>
-                    <p>{unlocked ? "当前可安排" : venue.unlock.description}</p>
+                    <p>{unlocked ? venue.subtitle : venue.unlockDescription}</p>
                   </div>
                 </div>
+                {venue.description && (
+                  <p className="career-self-card__desc">{venue.description}</p>
+                )}
                 <dl className="career-metrics">
                   <div>
                     <dt>前期投入</dt>
@@ -595,7 +690,11 @@ export function CareerPerformancePanel({
             {records.map((record) => (
               <article key={record.id}>
                 <ArtworkImage
-                  artwork={VENUE_ARTWORK[record.venueLevel]}
+                  artwork={resolvePerformanceVenueArtwork(
+                    undefined,
+                    record.venueLevel,
+                    record.title,
+                  )}
                   className="career-venue-art career-venue-art--history"
                   decorative
                   sizes="(max-width: 48rem) calc(100vw - 3rem), 88px"
@@ -1077,9 +1176,18 @@ export function CareerManagementPanel({
           const tradeIn = Math.round(current.price * 0.5);
           const amountDue = next ? next.price - tradeIn : 0;
           const refund = Math.round(current.price * 0.5);
+          const currentArtwork = resolveEquipmentArtwork(slot, currentTier);
+          const nextArtwork = nextTier
+            ? resolveEquipmentArtwork(slot, nextTier)
+            : undefined;
 
           return (
-            <article className="career-equipment-card" key={slot}>
+            <article
+              className="career-equipment-card"
+              data-slot={slot}
+              data-tier={currentTier}
+              key={slot}
+            >
               <div className="career-equipment-card__heading">
                 <span>{EQUIPMENT_SLOT_ICONS[slot]}</span>
                 <div>
@@ -1090,28 +1198,44 @@ export function CareerManagementPanel({
                   {EQUIPMENT_TIER_LABELS[currentTier]}
                 </StatusBadge>
               </div>
-              <dl className="career-equipment-bonuses">
-                <div>
-                  <dt>作品判定</dt>
-                  <dd>+{current.hiddenModifiers.albumCheckBonus}</dd>
-                </div>
-                <div>
-                  <dt>演出判定</dt>
-                  <dd>+{current.hiddenModifiers.performanceCheckBonus}</dd>
-                </div>
-                <div>
-                  <dt>排练收益</dt>
-                  <dd>+{current.hiddenModifiers.trainingCheckBonus}</dd>
-                </div>
-              </dl>
-              {next && nextTier ? (
+              <div className="career-equipment-showcase">
+                <ArtworkImage
+                  artwork={currentArtwork}
+                  className="career-equipment-art career-equipment-art--current"
+                  sizes="(max-width: 48rem) 42vw, 136px"
+                />
+                <dl className="career-equipment-bonuses career-equipment-bonuses--stacked">
+                  <div>
+                    <dt>作品判定</dt>
+                    <dd>+{current.hiddenModifiers.albumCheckBonus}</dd>
+                  </div>
+                  <div>
+                    <dt>演出判定</dt>
+                    <dd>+{current.hiddenModifiers.performanceCheckBonus}</dd>
+                  </div>
+                  <div>
+                    <dt>排练收益</dt>
+                    <dd>+{current.hiddenModifiers.trainingCheckBonus}</dd>
+                  </div>
+                </dl>
+              </div>
+              {next && nextTier && nextArtwork ? (
                 <div className="career-upgrade-preview">
-                  <span>下一档</span>
-                  <strong>{next.displayName}</strong>
-                  <small>
-                    标价 {formatCurrency(next.price)}，旧设备折价{" "}
-                    {formatCurrency(tradeIn)}
-                  </small>
+                  <div className="career-upgrade-preview__head">
+                    <ArtworkImage
+                      artwork={nextArtwork}
+                      className="career-equipment-art career-equipment-art--upgrade"
+                      sizes="80px"
+                    />
+                    <div className="career-upgrade-preview__copy">
+                      <span>下一档 · {next.tierLabel}</span>
+                      <strong>{next.displayName}</strong>
+                      <small>
+                        标价 {formatCurrency(next.price)}，旧设备折价{" "}
+                        {formatCurrency(tradeIn)}
+                      </small>
+                    </div>
+                  </div>
                   <Button
                     variant="primary"
                     size="sm"
@@ -1134,6 +1258,48 @@ export function CareerManagementPanel({
                   已达到顶级设备
                 </div>
               )}
+              <div className="career-equipment-rack-block">
+                <p className="career-equipment-rack__label">
+                  {current.slotLabel}四档藏品图鉴
+                </p>
+                <ol
+                  className="career-equipment-rack"
+                  aria-label={`${current.slotLabel}四档设备图鉴`}
+                >
+                  {EQUIPMENT_TIER_ORDER.map((tier, tierIndex) => {
+                    const tierOption = equipmentOption(slot, tier);
+                    if (!tierOption) return null;
+                    const tierState =
+                      tierIndex === currentIndex
+                        ? "current"
+                        : tierIndex < currentIndex
+                          ? "owned"
+                          : tierIndex === currentIndex + 1
+                            ? "next"
+                            : "locked";
+                    return (
+                      <li
+                        key={tierOption.id}
+                        className="career-equipment-rack__item"
+                        data-tier-state={tierState}
+                        title={`${tierOption.tierLabel} · ${tierOption.displayName}（${
+                          tierOption.price > 0
+                            ? formatCurrency(tierOption.price)
+                            : "初始配置"
+                        }）`}
+                      >
+                        <ArtworkImage
+                          artwork={resolveEquipmentArtwork(slot, tier)}
+                          className="career-equipment-art career-equipment-art--rack"
+                          decorative
+                          sizes="68px"
+                        />
+                        <span>{EQUIPMENT_TIER_LABELS[tier]}</span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
               <Button
                 variant="ghost"
                 size="sm"

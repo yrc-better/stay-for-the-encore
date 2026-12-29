@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { resolveAlbumCover } from "../../data/artwork";
 import type { GameState, ReleasedWork } from "../../domain";
 import { createTestGame } from "../../test/fixtures";
 import { ReleaseBlindBoxModal } from "./ReleaseBlindBoxModal";
@@ -87,9 +88,15 @@ describe("ReleaseBlindBoxModal", () => {
     });
 
     expect(onPlaySound).toHaveBeenCalledWith("showLegendary");
-    expect(
-      within(dialog).getByRole("img", { name: "潮汐背面 专辑《暴雨末班车》封面" }),
-    ).toHaveAttribute("data-vinyl-sleeve", "true");
+    const cover = within(dialog).getByRole("img", {
+      name: "潮汐背面 专辑《暴雨末班车》封面",
+    });
+    expect(cover).toHaveAttribute("data-vinyl-sleeve", "true");
+    expect(cover).toHaveAttribute("data-cover-mode", "illustrated");
+    expect(cover.querySelector("img.bb-vinyl-cover__photo")).toHaveAttribute(
+      "src",
+      resolveAlbumCover("indie-night-route")?.src,
+    );
 
     expect(within(dialog).getByText("9.1")).toBeInTheDocument();
     expect(within(dialog).getByText("神作")).toBeInTheDocument();
@@ -167,5 +174,53 @@ describe("ReleaseBlindBoxModal", () => {
       <ReleaseBlindBoxModal game={base} open onClose={vi.fn()} />,
     );
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("支持新增手绘封面（如 midnight-mart）与几何印刷模板封面（如 indie-vinyl-ring）", () => {
+    const { rerender } = render(
+      <ReleaseBlindBoxModal
+        game={createGameWithPendingRelease({
+          id: "work-midnight-mart",
+          title: "三点便利店",
+          coverId: "indie-midnight-mart",
+        })}
+        open
+        onClose={vi.fn()}
+        onPlaySound={vi.fn()}
+      />,
+    );
+
+    const illustratedCover = screen.getByRole("img", {
+      name: "潮汐背面 专辑《三点便利店》封面",
+    });
+    expect(illustratedCover).toHaveAttribute("data-cover-mode", "illustrated");
+    expect(illustratedCover).toHaveAttribute(
+      "data-cover-variant",
+      "midnight-mart",
+    );
+    expect(
+      illustratedCover.querySelector("img.bb-vinyl-cover__photo"),
+    ).toHaveAttribute("src", resolveAlbumCover("indie-midnight-mart")?.src);
+
+    rerender(
+      <ReleaseBlindBoxModal
+        game={createGameWithPendingRelease({
+          id: "work-vinyl-ring",
+          title: "同心圆实验",
+          coverId: "indie-vinyl-ring",
+        })}
+        open
+        onClose={vi.fn()}
+        onPlaySound={vi.fn()}
+      />,
+    );
+
+    const proceduralCover = screen.getByRole("img", {
+      name: "潮汐背面 专辑《同心圆实验》封面",
+    });
+    expect(proceduralCover).toHaveAttribute("data-cover-mode", "procedural");
+    expect(
+      proceduralCover.querySelector("img.bb-vinyl-cover__photo"),
+    ).not.toBeInTheDocument();
   });
 });

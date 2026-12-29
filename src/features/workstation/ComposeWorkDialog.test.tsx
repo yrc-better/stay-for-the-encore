@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PROCEDURAL_ALBUM_COVER_TEMPLATES } from "../../components";
+import { ALBUM_COVER_VARIANTS, resolveAlbumCover } from "../../data/artwork";
 import { useGameStore } from "../../store/gameStore";
 import { createTestGame } from "../../test/fixtures";
 import { AlbumsPanel } from "./AlbumsPanel";
@@ -98,7 +99,7 @@ describe("ComposeWorkDialog", () => {
     ]);
   });
 
-  it("State B（推进）与 State C（0 AP 立即发行并展示全部 6 款封面模板）全流程打通", async () => {
+  it("State B（推进）与 State C（0 AP 立即发行并支持 12 款手绘封面 + 6 款几何模板切换）全流程打通", async () => {
     const user = userEvent.setup();
     const base = createTestGame();
     const stateInProgress = {
@@ -136,9 +137,40 @@ describe("ComposeWorkDialog", () => {
     const releaseDialog = screen.getByRole("dialog", {
       name: /发行单曲.*0 AP/,
     });
-    const coverRadios = within(releaseDialog).getAllByRole("radio");
-    expect(coverRadios).toHaveLength(PROCEDURAL_ALBUM_COVER_TEMPLATES.length);
-    expect(coverRadios).toHaveLength(6);
+
+    // Default tab shows all 12 illustrated indie record sleeves
+    const illustratedTab = within(releaseDialog).getByRole("tab", {
+      name: "手绘唱片封面 (12)",
+    });
+    const proceduralTab = within(releaseDialog).getByRole("tab", {
+      name: "几何印刷模板 (6)",
+    });
+    expect(illustratedTab).toHaveAttribute("aria-selected", "true");
+    const illustratedRadios = within(releaseDialog).getAllByRole("radio");
+    expect(illustratedRadios).toHaveLength(ALBUM_COVER_VARIANTS.length);
+    expect(illustratedRadios).toHaveLength(12);
+    expect(
+      releaseDialog.querySelectorAll("img.bb-vinyl-cover__photo"),
+    ).toHaveLength(12);
+
+    // Switching to geometric print tab shows all 6 procedural templates
+    await user.click(proceduralTab);
+    expect(proceduralTab).toHaveAttribute("aria-selected", "true");
+    const proceduralRadios = within(releaseDialog).getAllByRole("radio");
+    expect(proceduralRadios).toHaveLength(
+      PROCEDURAL_ALBUM_COVER_TEMPLATES.length,
+    );
+    expect(proceduralRadios).toHaveLength(6);
+    expect(
+      releaseDialog.querySelectorAll("img.bb-vinyl-cover__photo"),
+    ).toHaveLength(0);
+
+    // Switch back to illustrated sleeves and pick a new Phase 2 cover (雨夜立交桥)
+    await user.click(illustratedTab);
+    await user.click(within(releaseDialog).getByText("雨夜立交桥"));
+    expect(
+      within(releaseDialog).getByText("当前已选：手绘 · 雨夜立交桥"),
+    ).toBeInTheDocument();
 
     const titleInput = within(releaseDialog).getByLabelText("正式单曲名");
     await user.clear(titleInput);
@@ -155,6 +187,7 @@ describe("ComposeWorkDialog", () => {
     expect(afterRelease.activeWork).toBeNull();
     expect(afterRelease.releasedWorks).toHaveLength(1);
     expect(afterRelease.releasedWorks[0].title).toBe("凌晨环线");
+    expect(afterRelease.releasedWorks[0].coverId).toBe("indie-rainy-overpass");
     expect(afterRelease.pendingReleaseWorkId).toBe(
       afterRelease.releasedWorks[0].id,
     );
@@ -266,10 +299,23 @@ describe("AlbumsPanel (v4 Works & Inspiration Pocket)", () => {
       game.band.inspirations[0].instanceId,
     );
 
-    // Filter discography tabs
+    // Filter discography tabs & verify illustrated vs procedural cover rendering
     expect(screen.getByText("《首单样本》")).toBeInTheDocument();
     expect(screen.getByText("《首专样本》")).toBeInTheDocument();
     expect(screen.getByText("年度最佳专辑")).toBeInTheDocument();
+
+    const singleCover = screen.getByRole("img", {
+      name: "潮汐背面 专辑《首单样本》封面",
+    });
+    expect(singleCover).toHaveAttribute("data-cover-mode", "illustrated");
+    expect(
+      singleCover.querySelector("img.bb-vinyl-cover__photo"),
+    ).toHaveAttribute("src", resolveAlbumCover("indie-stage-light")?.src);
+
+    const albumCover = screen.getByRole("img", {
+      name: "潮汐背面 专辑《首专样本》封面",
+    });
+    expect(albumCover).toHaveAttribute("data-cover-mode", "procedural");
 
     await user.click(screen.getByRole("button", { name: "单曲（1）" }));
     expect(screen.getByText("《首单样本》")).toBeInTheDocument();

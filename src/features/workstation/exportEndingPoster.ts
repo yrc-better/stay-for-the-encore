@@ -2,7 +2,12 @@ import {
   resolveProceduralAlbumCover,
   type ProceduralAlbumCoverTemplate,
 } from "../../components/ui/ProceduralAlbumCover";
-import { LEGACY_PORTRAITS, portraitArtwork } from "../../data/artwork";
+import {
+  LEGACY_PORTRAITS,
+  portraitArtwork,
+  resolveAlbumCover,
+  resolveStagePortraitArtwork,
+} from "../../data/artwork";
 import { PLAYER_AVATARS } from "../../data/avatars";
 import { CANDIDATES } from "../../data/candidates";
 import { getBandRankByLevel } from "../../data/eras";
@@ -464,10 +469,14 @@ function resolveMemberRows(game: GameState): PosterMemberRow[] {
               candidate.id === member.avatarId || candidate.id === member.id,
           )?.portrait;
 
-      let portraitSrc: string | undefined;
-      if (portraitResource?.available) {
+      const stagePortrait =
+        resolveStagePortraitArtwork(member.avatarId, "96px") ??
+        resolveStagePortraitArtwork(member.id, "96px");
+
+      let portraitSrc: string | undefined = stagePortrait?.src;
+      if (!portraitSrc && portraitResource?.available) {
         portraitSrc = portraitArtwork(portraitResource, "96px").src;
-      } else {
+      } else if (!portraitSrc) {
         const legacyId = member.avatarId || member.id;
         if (Object.hasOwn(LEGACY_PORTRAITS, legacyId)) {
           portraitSrc =
@@ -615,6 +624,7 @@ function drawMiniProceduralVinylSleeve(
   template: ProceduralAlbumCoverTemplate,
   palette: GenrePosterPalette,
   workTitle: string,
+  coverImage?: HTMLImageElement | null,
 ): void {
   ctx.save();
 
@@ -649,128 +659,140 @@ function drawMiniProceduralVinylSleeve(
   drawRoundedRect(ctx, x, y, size, size, 8);
   ctx.clip();
 
-  const bgGrad = ctx.createLinearGradient(x, y, x + size, y + size);
-  bgGrad.addColorStop(0, palette.sleeveMid);
-  bgGrad.addColorStop(0.55, palette.sleeveBase);
-  bgGrad.addColorStop(1, palette.sleeveDeep);
-  ctx.fillStyle = bgGrad;
-  ctx.fillRect(x, y, size, size);
+  let drewIllustratedCover = false;
+  if (coverImage) {
+    try {
+      ctx.drawImage(coverImage, x, y, size, size);
+      drewIllustratedCover = true;
+    } catch {
+      drewIllustratedCover = false;
+    }
+  }
 
-  switch (template) {
-    case "stage-light": {
-      ctx.fillStyle = palette.softWash;
-      ctx.beginPath();
-      ctx.moveTo(x + size * 0.28, y + 12);
-      ctx.lineTo(x + 4, y + size);
-      ctx.lineTo(x + size * 0.72, y + size);
-      ctx.closePath();
-      ctx.fill();
+  if (!drewIllustratedCover) {
+    const bgGrad = ctx.createLinearGradient(x, y, x + size, y + size);
+    bgGrad.addColorStop(0, palette.sleeveMid);
+    bgGrad.addColorStop(0.55, palette.sleeveBase);
+    bgGrad.addColorStop(1, palette.sleeveDeep);
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(x, y, size, size);
 
-      ctx.fillStyle = "rgba(255, 224, 178, 0.18)";
-      ctx.beginPath();
-      ctx.moveTo(x + size * 0.72, y + 12);
-      ctx.lineTo(x + size * 0.25, y + size);
-      ctx.lineTo(x + size - 4, y + size);
-      ctx.closePath();
-      ctx.fill();
-
-      for (const ratio of [0.28, 0.72]) {
+    switch (template) {
+      case "stage-light": {
+        ctx.fillStyle = palette.softWash;
         ctx.beginPath();
-        ctx.arc(x + size * ratio, y + 14, 3.5, 0, Math.PI * 2);
+        ctx.moveTo(x + size * 0.28, y + 12);
+        ctx.lineTo(x + 4, y + size);
+        ctx.lineTo(x + size * 0.72, y + size);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "rgba(255, 224, 178, 0.18)";
+        ctx.beginPath();
+        ctx.moveTo(x + size * 0.72, y + 12);
+        ctx.lineTo(x + size * 0.25, y + size);
+        ctx.lineTo(x + size - 4, y + size);
+        ctx.closePath();
+        ctx.fill();
+
+        for (const ratio of [0.28, 0.72]) {
+          ctx.beginPath();
+          ctx.arc(x + size * ratio, y + 14, 3.5, 0, Math.PI * 2);
+          ctx.fillStyle = palette.highlight;
+          ctx.fill();
+        }
+        break;
+      }
+
+      case "city-noise": {
+        const bars = [0.35, 0.58, 0.8, 0.45, 0.92, 0.65, 0.74, 0.5, 0.84, 0.4];
+        const barW = (size - 24) / bars.length;
+        bars.forEach((ratio, idx) => {
+          const bh = ratio * (size * 0.54);
+          const bx = x + 12 + idx * barW;
+          const by = y + size * 0.76 - bh;
+          ctx.fillStyle = idx % 3 === 1 ? palette.primary : palette.secondary;
+          ctx.globalAlpha = idx % 3 === 1 ? 0.85 : 0.42;
+          ctx.fillRect(bx, by, Math.max(3, barW - 3), bh);
+        });
+        ctx.globalAlpha = 1;
+        break;
+      }
+
+      case "night-route": {
+        const horizonY = y + size * 0.55;
+        ctx.beginPath();
+        ctx.arc(x + size / 2, horizonY - 6, size * 0.2, 0, Math.PI * 2);
+        ctx.fillStyle = palette.primary;
+        ctx.fill();
+        ctx.fillStyle = palette.sleeveDeep;
+        ctx.fillRect(x, horizonY, size, size - (horizonY - y));
+        ctx.strokeStyle = palette.highlight;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x, horizonY);
+        ctx.lineTo(x + size, horizonY);
+        ctx.stroke();
+
+        ctx.strokeStyle = palette.primary;
+        ctx.beginPath();
+        ctx.moveTo(x + size / 2, horizonY);
+        ctx.lineTo(x + 12, y + size);
+        ctx.moveTo(x + size / 2, horizonY);
+        ctx.lineTo(x + size - 12, y + size);
+        ctx.stroke();
+        break;
+      }
+
+      case "vinyl-ring": {
+        const cx = x + size * 0.56;
+        const cy = y + size * 0.44;
+        for (const r of [size * 0.36, size * 0.27, size * 0.18]) {
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.strokeStyle =
+            r > size * 0.3 ? palette.primary : "rgba(243, 236, 226, 0.36)";
+          ctx.lineWidth = r > size * 0.3 ? 2.5 : 1.1;
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.arc(cx, cy, size * 0.08, 0, Math.PI * 2);
         ctx.fillStyle = palette.highlight;
         ctx.fill();
+        break;
       }
-      break;
-    }
 
-    case "city-noise": {
-      const bars = [0.35, 0.58, 0.8, 0.45, 0.92, 0.65, 0.74, 0.5, 0.84, 0.4];
-      const barW = (size - 24) / bars.length;
-      bars.forEach((ratio, idx) => {
-        const bh = ratio * (size * 0.54);
-        const bx = x + 12 + idx * barW;
-        const by = y + size * 0.76 - bh;
-        ctx.fillStyle = idx % 3 === 1 ? palette.primary : palette.secondary;
-        ctx.globalAlpha = idx % 3 === 1 ? 0.85 : 0.42;
-        ctx.fillRect(bx, by, Math.max(3, barW - 3), bh);
-      });
-      ctx.globalAlpha = 1;
-      break;
-    }
+      case "tape-collage": {
+        ctx.save();
+        ctx.translate(x + size / 2, y + size * 0.44);
+        ctx.rotate(-0.2);
+        ctx.fillStyle = palette.primary;
+        ctx.fillRect(-size * 0.44, -12, size * 0.88, 22);
+        ctx.rotate(0.32);
+        ctx.fillStyle = palette.secondary;
+        ctx.fillRect(-size * 0.38, 4, size * 0.76, 16);
+        ctx.restore();
+        break;
+      }
 
-    case "night-route": {
-      const horizonY = y + size * 0.55;
-      ctx.beginPath();
-      ctx.arc(x + size / 2, horizonY - 6, size * 0.2, 0, Math.PI * 2);
-      ctx.fillStyle = palette.primary;
-      ctx.fill();
-      ctx.fillStyle = palette.sleeveDeep;
-      ctx.fillRect(x, horizonY, size, size - (horizonY - y));
-      ctx.strokeStyle = palette.highlight;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(x, horizonY);
-      ctx.lineTo(x + size, horizonY);
-      ctx.stroke();
-
-      ctx.strokeStyle = palette.primary;
-      ctx.beginPath();
-      ctx.moveTo(x + size / 2, horizonY);
-      ctx.lineTo(x + 12, y + size);
-      ctx.moveTo(x + size / 2, horizonY);
-      ctx.lineTo(x + size - 12, y + size);
-      ctx.stroke();
-      break;
-    }
-
-    case "vinyl-ring": {
-      const cx = x + size * 0.56;
-      const cy = y + size * 0.44;
-      for (const r of [size * 0.36, size * 0.27, size * 0.18]) {
+      case "monolith": {
         ctx.beginPath();
-        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.strokeStyle =
-          r > size * 0.3 ? palette.primary : "rgba(243, 236, 226, 0.36)";
-        ctx.lineWidth = r > size * 0.3 ? 2.5 : 1.1;
+        ctx.arc(x + size / 2, y + size * 0.34, size * 0.26, 0, Math.PI * 2);
+        ctx.fillStyle = palette.softWash;
+        ctx.fill();
+        ctx.fillStyle = palette.sleeveDeep;
+        ctx.strokeStyle = palette.secondary;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(x + size * 0.4, y + size * 0.18);
+        ctx.lineTo(x + size * 0.6, y + size * 0.18);
+        ctx.lineTo(x + size * 0.65, y + size * 0.76);
+        ctx.lineTo(x + size * 0.35, y + size * 0.76);
+        ctx.closePath();
+        ctx.fill();
         ctx.stroke();
+        break;
       }
-      ctx.beginPath();
-      ctx.arc(cx, cy, size * 0.08, 0, Math.PI * 2);
-      ctx.fillStyle = palette.highlight;
-      ctx.fill();
-      break;
-    }
-
-    case "tape-collage": {
-      ctx.save();
-      ctx.translate(x + size / 2, y + size * 0.44);
-      ctx.rotate(-0.2);
-      ctx.fillStyle = palette.primary;
-      ctx.fillRect(-size * 0.44, -12, size * 0.88, 22);
-      ctx.rotate(0.32);
-      ctx.fillStyle = palette.secondary;
-      ctx.fillRect(-size * 0.38, 4, size * 0.76, 16);
-      ctx.restore();
-      break;
-    }
-
-    case "monolith": {
-      ctx.beginPath();
-      ctx.arc(x + size / 2, y + size * 0.34, size * 0.26, 0, Math.PI * 2);
-      ctx.fillStyle = palette.softWash;
-      ctx.fill();
-      ctx.fillStyle = palette.sleeveDeep;
-      ctx.strokeStyle = palette.secondary;
-      ctx.lineWidth = 1.4;
-      ctx.beginPath();
-      ctx.moveTo(x + size * 0.4, y + size * 0.18);
-      ctx.lineTo(x + size * 0.6, y + size * 0.18);
-      ctx.lineTo(x + size * 0.65, y + size * 0.76);
-      ctx.lineTo(x + size * 0.35, y + size * 0.76);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      break;
     }
   }
 
@@ -933,14 +955,22 @@ export async function renderEndingPosterToCanvas(
   );
 
   const timeoutMs = options.imageTimeoutMs ?? defaultImageTimeoutMs();
-  const loadedPortraits: Array<HTMLImageElement | null> =
-    options.skipExternalImages
-      ? members.map(() => null)
-      : await Promise.all(
+  const representativeCoverArtwork = representativeWork
+    ? resolveAlbumCover(representativeWork.coverId)
+    : undefined;
+  const [loadedPortraits, loadedCoverImage]: [
+    Array<HTMLImageElement | null>,
+    HTMLImageElement | null,
+  ] = options.skipExternalImages
+    ? [members.map(() => null), null]
+    : await Promise.all([
+        Promise.all(
           members.map((member) =>
             tryLoadPortraitImage(member.portraitSrc, timeoutMs),
           ),
-        );
+        ),
+        tryLoadPortraitImage(representativeCoverArtwork?.src, timeoutMs),
+      ]);
 
   const marginX = 64;
   const contentW = POSTER_WIDTH - marginX * 2; // 952
@@ -1283,6 +1313,7 @@ export async function renderEndingPosterToCanvas(
       resolvedCover.template,
       palette,
       representativeWork.title,
+      loadedCoverImage,
     );
 
     const textX = marginX + 194;
