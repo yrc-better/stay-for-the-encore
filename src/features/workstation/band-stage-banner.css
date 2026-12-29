@@ -238,6 +238,39 @@
     0 0 18px color-mix(in srgb, var(--bb-color-accent-soft) 90%, transparent);
 }
 
+.stage-banner__member-card[data-portrait-mode="stage"] {
+  overflow: hidden;
+  border-color: rgb(244 190 92 / 62%);
+  background:
+    radial-gradient(
+      ellipse 88% 62% at 50% 0%,
+      rgb(244 190 92 / 26%),
+      rgb(88 181 168 / 12%) 56%,
+      transparent 82%
+    ),
+    linear-gradient(180deg, rgb(24 18 14 / 80%), rgb(14 11 10 / 88%));
+  box-shadow:
+    0 10px 24px rgb(0 0 0 / 44%),
+    0 0 18px rgb(244 190 92 / 22%),
+    0 0 28px rgb(88 181 168 / 14%),
+    inset 0 1px 0 rgb(255 228 164 / 36%);
+}
+
+.stage-banner__member-card[data-portrait-mode="stage"]::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2px;
+  content: "";
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(244 190 92 / 92%) 34%,
+    rgb(88 181 168 / 86%) 68%,
+    transparent
+  );
+  pointer-events: none;
+}
+
 /* Crisp Framed Character Portraits + Subtle Mood Rim Aura */
 .stage-banner__avatar-aura {
   position: relative;
@@ -267,6 +300,19 @@
   box-shadow:
     0 0 0 2px rgb(244 190 92 / 86%),
     0 0 18px rgb(240 164 78 / 45%);
+}
+
+.stage-banner__member-card[data-portrait-mode="stage"]
+  .stage-banner__avatar-aura {
+  box-shadow:
+    0 0 0 2px rgb(244 190 92 / 94%),
+    0 0 15px rgb(244 190 92 / 54%),
+    0 0 26px rgb(88 181 168 / 36%);
+}
+
+.stage-banner__member-card[data-portrait-mode="stage"]
+  .stage-banner__portrait {
+  border-color: rgb(255 228 164 / 45%);
 }
 
 .stage-banner__avatar-aura[data-mood="steady"] {

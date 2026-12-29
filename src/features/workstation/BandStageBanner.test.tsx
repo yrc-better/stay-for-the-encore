@@ -147,8 +147,120 @@ describe("BandStageBanner", () => {
       ).toBeInTheDocument();
     }
 
+    // Hyped member renders Stage Spotlight Portrait with stage glow mode
+    expect(
+      container.querySelectorAll('.stage-banner__member-card[data-portrait-mode="stage"]'),
+    ).toHaveLength(1);
+    expect(
+      container.querySelector(
+        `img[src="${resolvePublicPath("/assets/portraits/stage/player-midnight-stage.webp")}"]`,
+      ),
+    ).toBeInTheDocument();
+
     const roster = screen.getByRole("list", { name: "乐队五人阵容场景" });
     expect(within(roster).queryAllByRole("button")).toHaveLength(0);
+  });
+
+  it("亢奋队友切换舞台高光立绘，且一级场馆在最近演过特定一级场地后显示对应场馆背景", () => {
+    const base = createTestGame();
+    const coastlineGame: GameState = {
+      ...base,
+      calendar: {
+        ...base.calendar,
+        completedMonths: 2,
+        year: 1,
+        month: 3,
+      },
+      band: {
+        ...base.band,
+        unlockedVenueLevel: 1,
+      },
+      members: base.members.map((member, index) => ({
+        ...member,
+        mood: index === 1 ? "hyped" : "steady",
+      })),
+      performanceRecords: [
+        {
+          id: "show-1",
+          month: 2,
+          title: "海岸线酒吧自主演出",
+          kind: "selfOrganized",
+          venueLevel: 1,
+          rating: "steady",
+          difference: 6,
+          grossPayment: 3_000,
+          upfrontCost: 2_000,
+          netPayment: 1_000,
+          popularityChange: 2,
+          excellent: false,
+        },
+      ],
+    };
+
+    const { container, rerender } = render(
+      <BandStageBanner game={coastlineGame} />,
+    );
+
+    expect(
+      container.querySelector(
+        `img[src="${resolvePublicPath("/assets/venues/level-1-coastline-bar.webp")}"]`,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("1 级 · 海岸线酒吧")).toBeInTheDocument();
+
+    const hypedTeammate = coastlineGame.members[1];
+    expect(
+      container.querySelector(
+        `img[src="${resolvePublicPath(`/assets/portraits/stage/${hypedTeammate.avatarId}-stage.webp`)}"]`,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      container.querySelectorAll(
+        '.stage-banner__member-card[data-portrait-mode="stage"]',
+      ),
+    ).toHaveLength(1);
+    expect(
+      container.querySelectorAll(
+        '.stage-banner__member-card[data-portrait-mode="rehearsal"]',
+      ),
+    ).toHaveLength(4);
+
+    // Explicit venueId on performance record also resolves specific Level-1 venue
+    const warehouseRecord = {
+      ...coastlineGame.performanceRecords[0],
+      id: "show-2",
+      title: "周末小型拼盘",
+      venueId: "distortion-warehouse",
+    };
+    rerender(
+      <BandStageBanner
+        game={{
+          ...coastlineGame,
+          performanceRecords: [warehouseRecord],
+        }}
+      />,
+    );
+    expect(
+      container.querySelector(
+        `img[src="${resolvePublicPath("/assets/venues/level-1-distortion-warehouse.webp")}"]`,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("1 级 · 失真仓库")).toBeInTheDocument();
+
+    // Once Level 2+ is unlocked, keep higher venue tier backdrop instead of Level-1 bar
+    rerender(
+      <BandStageBanner
+        game={{
+          ...coastlineGame,
+          band: { ...coastlineGame.band, unlockedVenueLevel: 2 },
+        }}
+      />,
+    );
+    expect(
+      container.querySelector(
+        `img[src="${resolvePublicPath("/assets/venues/level-2.webp")}"]`,
+      ),
+    ).toBeInTheDocument();
   });
 
   it("情境对白按群聊、危机、待发作品、爆单、低精力、周年与时代确定性响应", () => {

@@ -10,9 +10,12 @@ import { ArtworkImage, PortraitPlaceholder, StatusBadge } from "../../components
 import {
   ERA_ARTWORK,
   OPENING_ARTWORK,
-  VENUE_ARTWORK,
+  resolveVenueArtwork,
+  SPECIFIC_VENUE_ARTWORK,
+  type SpecificVenueId,
 } from "../../data/artwork";
 import { CAREER_VENUE_LEVELS } from "../../data/career";
+import { LEVEL_ONE_VENUES } from "../../data/venues";
 import {
   calculateBandChemistry,
   selectAbsoluteMonth,
@@ -21,6 +24,7 @@ import {
   type GameState,
   type Member,
   type MusicEraId,
+  type PerformanceRecord,
   type VenueLevel,
 } from "../../domain";
 import {
@@ -30,6 +34,7 @@ import {
   moodTone,
   resolveMemberPortraitArtwork,
   resolveMemberPortraitResource,
+  resolveMemberStagePortraitArtwork,
   ROLE_SHORT_LABELS,
   WORK_KIND_LABELS,
 } from "./workstationHelpers";
@@ -412,6 +417,26 @@ function bannerHeadline(game: GameState): string {
   return `${rank.title}阶段稳步向前，迎着时代浪潮冲击更高咖位`;
 }
 
+function resolveSpecificLevelOneVenue(
+  record: PerformanceRecord | undefined,
+): (typeof LEVEL_ONE_VENUES)[number] | undefined {
+  if (!record) return undefined;
+  const explicitVenueId =
+    "venueId" in record && typeof record.venueId === "string"
+      ? record.venueId.trim().toLowerCase()
+      : undefined;
+  if (explicitVenueId && Object.hasOwn(SPECIFIC_VENUE_ARTWORK, explicitVenueId)) {
+    return LEVEL_ONE_VENUES.find(
+      (venue) => venue.id === (explicitVenueId as SpecificVenueId),
+    );
+  }
+  const normalizedTitle = record.title.toLowerCase();
+  return LEVEL_ONE_VENUES.find(
+    (venue) =>
+      record.title.includes(venue.name) || normalizedTitle.includes(venue.id),
+  );
+}
+
 export function BandStageBanner({
   game,
   onSelectMember,
@@ -421,9 +446,21 @@ export function BandStageBanner({
     game.performanceRecords.length === 0 &&
     game.band.unlockedVenueLevel === 1;
 
+  const lastShow =
+    game.performanceRecords[game.performanceRecords.length - 1];
+  const recentSpecificLevelOneVenue =
+    !isFirstRehearsal && game.band.unlockedVenueLevel === 1
+      ? resolveSpecificLevelOneVenue(lastShow)
+      : undefined;
+
   const backdropArtwork = isFirstRehearsal
     ? OPENING_ARTWORK.firstRehearsal
-    : VENUE_ARTWORK[game.band.unlockedVenueLevel];
+    : recentSpecificLevelOneVenue
+      ? resolveVenueArtwork(
+          recentSpecificLevelOneVenue.id,
+          game.band.unlockedVenueLevel,
+        )
+      : resolveVenueArtwork(game.band.unlockedVenueLevel);
 
   const currentEra = selectCurrentEra(game);
   const eraArtwork = ERA_ARTWORK[game.band.currentEraId];
@@ -437,7 +474,9 @@ export function BandStageBanner({
 
   const venueTierBadgeLabel = isFirstRehearsal
     ? "1 级 · 初次排练室"
-    : `${game.band.unlockedVenueLevel} 级 · ${VENUE_SHORT_NAMES[game.band.unlockedVenueLevel]}`;
+    : recentSpecificLevelOneVenue
+      ? `1 级 · ${recentSpecificLevelOneVenue.name}`
+      : `${game.band.unlockedVenueLevel} 级 · ${VENUE_SHORT_NAMES[game.band.unlockedVenueLevel]}`;
 
   return (
     <section
@@ -445,6 +484,7 @@ export function BandStageBanner({
       data-genre={game.band.genre}
       data-era={game.band.currentEraId}
       data-venue-level={game.band.unlockedVenueLevel}
+      data-venue-id={recentSpecificLevelOneVenue?.id}
       data-scene-mode={isFirstRehearsal ? "rehearsal" : "stage"}
       aria-label={`${game.band.name}排练室与舞台场景窗`}
     >
@@ -514,10 +554,15 @@ export function BandStageBanner({
           aria-label="乐队五人阵容场景"
         >
           {game.members.map((member) => {
-            const artwork = resolveMemberPortraitArtwork(
-              member,
-              "(max-width: 720px) 28vw, 120px",
-            );
+            const portraitSizes = "(max-width: 720px) 28vw, 120px";
+            const stageArtwork =
+              member.mood === "hyped"
+                ? resolveMemberStagePortraitArtwork(member, portraitSizes)
+                : undefined;
+            const artwork =
+              stageArtwork ??
+              resolveMemberPortraitArtwork(member, portraitSizes);
+            const portraitMode = stageArtwork ? "stage" : "rehearsal";
             const resource = resolveMemberPortraitResource(member);
             const isSpeaking = member.id === speech.speaker.id;
             const roleLabel = ROLE_SHORT_LABELS[member.role];
@@ -574,6 +619,7 @@ export function BandStageBanner({
                     className="stage-banner__member-card stage-banner__member-card--interactive"
                     data-mood={member.mood}
                     data-speaking={isSpeaking}
+                    data-portrait-mode={portraitMode}
                     onClick={() => {
                       playSound("uiClick");
                       onSelectMember(member.id);
@@ -596,6 +642,7 @@ export function BandStageBanner({
                   className="stage-banner__member-card"
                   data-mood={member.mood}
                   data-speaking={isSpeaking}
+                  data-portrait-mode={portraitMode}
                 >
                   {innerContent}
                 </div>

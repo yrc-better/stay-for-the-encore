@@ -11,7 +11,7 @@ import {
   AUDIO_SETTINGS_STORAGE_KEY,
   resetSoundEngine,
 } from "../../audio/soundEngine";
-import { FEEDBACK_API_URL } from "../../config/runtime";
+import { FEEDBACK_API_URL, resolvePublicPath } from "../../config/runtime";
 import { useGameStore } from "../../store";
 import { createTestGame } from "../../test/fixtures";
 import {
@@ -843,5 +843,243 @@ describe("后台工作站 Plan A（4-Tab 零重复精简架构）", () => {
     expect(
       screen.queryByRole("dialog", { name: "月末结算小票" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("限定机缘贴纸卡为标志性奇遇渲染拍立得横幅插画，其余卡片保持无图样式", () => {
+    const base = createTestGame();
+    useGameStore.setState({
+      game: {
+        ...base,
+        month: {
+          ...base.month,
+          monthlySurpriseActions: [
+            {
+              templateId: "bathhouse-nap",
+              title: "核销快过期的洗浴券",
+              badge: "深夜补觉",
+              description: "五个人穿着浴服倒在休息厅集体睡了个回笼觉。",
+              apCost: 1,
+              fundsCost: 0,
+              energyDelta: 24,
+              effects: { bondAll: 4 },
+              resultCopy: "谁也没提排练，醒来后腰都不酸了。",
+            },
+            {
+              templateId: "wedding-interlude",
+              title: "给前同事婚礼垫场",
+              badge: "随份子",
+              description: "新娘让你们在上热菜前唱一首，报酬当场结。",
+              apCost: 1,
+              fundsCost: 500,
+              energyDelta: -8,
+              effects: { funds: 3_800 },
+              resultCopy: "司仪结账时直夸你们懂事。",
+            },
+          ],
+        },
+      },
+    });
+
+    renderWorkstation();
+
+    const illustratedCard = screen.getByRole("article", {
+      name: "限定机缘：核销快过期的洗浴券",
+    });
+    expect(illustratedCard).toHaveAttribute("data-has-artwork", "true");
+    expect(
+      illustratedCard.querySelector(
+        `img[src="${resolvePublicPath("/assets/surprises/bathhouse-nap.webp")}"]`,
+      ),
+    ).toBeInTheDocument();
+
+    const textOnlyCard = screen.getByRole("article", {
+      name: "限定机缘：给前同事婚礼垫场",
+    });
+    expect(textOnlyCard).toHaveAttribute("data-has-artwork", "false");
+    expect(textOnlyCard.querySelector("img")).toBeNull();
+  });
+
+  it("成员面板支持排练态与舞台态立绘切换（亢奋成员默认舞台高光）及全员一键切换", async () => {
+    const user = userEvent.setup();
+    const base = createTestGame();
+    useGameStore.setState({
+      game: {
+        ...base,
+        members: base.members.map((member, index) => ({
+          ...member,
+          mood: index === 1 ? "hyped" : "steady",
+        })),
+      },
+    });
+
+    const { container } = render(<Workstation />);
+    await user.click(screen.getByRole("tab", { name: /^乐队/ }));
+
+    const rosterSection = screen.getByRole("region", {
+      name: "乐队成员天赋与羁绊",
+    });
+    const memberCards = rosterSection.querySelectorAll(".mp-member-card");
+    expect(memberCards).toHaveLength(5);
+
+    const playerCard = memberCards[0] as HTMLElement;
+    const hypedCard = memberCards[1] as HTMLElement;
+
+    // Hyped member defaults to stage portrait; steady leader defaults to rehearsal portrait
+    expect(hypedCard).toHaveAttribute("data-portrait-mode", "stage");
+    expect(within(hypedCard).getByText("舞台高光")).toBeInTheDocument();
+    expect(
+      hypedCard.querySelector(
+        `img[src="${resolvePublicPath(`/assets/portraits/stage/${base.members[1].avatarId}-stage.webp`)}"]`,
+      ),
+    ).toBeInTheDocument();
+
+    expect(playerCard).toHaveAttribute("data-portrait-mode", "rehearsal");
+    expect(within(playerCard).getByText("排练日常")).toBeInTheDocument();
+
+    // Toggle player card from rehearsal -> stage
+    await user.click(
+      within(playerCard).getByRole("button", { name: /切换 林遥 立绘模式/ }),
+    );
+    expect(playerCard).toHaveAttribute("data-portrait-mode", "stage");
+    expect(within(playerCard).getByText("舞台高光")).toBeInTheDocument();
+    expect(
+      playerCard.querySelector(
+        `img[src="${resolvePublicPath("/assets/portraits/stage/player-midnight-stage.webp")}"]`,
+      ),
+    ).toBeInTheDocument();
+
+    // Batch header switch: all -> rehearsal, then all -> stage
+    const batchSwitch = screen.getByRole("group", { name: "全员立绘模式切换" });
+    await user.click(within(batchSwitch).getByRole("button", { name: "排练态" }));
+    expect(
+      container.querySelectorAll('.mp-member-card[data-portrait-mode="rehearsal"]'),
+    ).toHaveLength(5);
+
+    await user.click(within(batchSwitch).getByRole("button", { name: "舞台态" }));
+    expect(
+      container.querySelectorAll('.mp-member-card[data-portrait-mode="stage"]'),
+    ).toHaveLength(5);
+  });
+
+  it("LiveShowModal 解析特定一级场馆背景、16:9 舞台名场面插画（含回退）及五人舞台高光阵容条", () => {
+    const base = createTestGame();
+    useGameStore.setState({
+      game: {
+        ...base,
+        month: {
+          ...base.month,
+          activePerformance: {
+            plan: {
+              kind: "invited",
+              venueId: "coastline-bar",
+              venueLevel: 1,
+              fee: 1_800,
+              basePopularity: 1,
+              actionPointCost: 2,
+              title: "海岸线酒吧演出邀约",
+            },
+            stage: "moment",
+            approach: "steadySetlist",
+            momentId: "snapped-high-e",
+            momentTitle: "高音弦在副歌前崩断",
+            momentText: "主音吉他在推弦顶点啪的一声绷断了一弦。",
+            momentOptions: [
+              {
+                id: "reposition-solo",
+                label: "临场换把位顶完 Solo",
+                hint: "演奏力检定",
+                checkStat: "musicianship",
+                difficultyDelta: 6,
+                statusDelta: 0,
+                belongingDelta: 1,
+                popularityBonus: 1,
+              },
+            ],
+            chosenMomentOptionId: null,
+            momentOutcomeText: null,
+            accumulatedDifferenceBonus: 3,
+            accumulatedPopularityBonus: 0,
+            accumulatedBelongingDelta: 0,
+            accumulatedStatusDelta: 0,
+            preliminaryDifference: null,
+            preliminaryRating: null,
+            encoreAttempted: false,
+            encoreSucceeded: null,
+          },
+        },
+      },
+    });
+
+    renderWorkstation();
+
+    const dialog = screen.getByRole("dialog", { name: "海岸线酒吧演出邀约" });
+
+    // Specific Level-1 venue backdrop
+    expect(
+      dialog.querySelector(
+        `.live-show__hero-art img[src="${resolvePublicPath("/assets/venues/level-1-coastline-bar.webp")}"]`,
+      ),
+    ).toBeInTheDocument();
+
+    // Performing 5-piece band strip uses Stage Spotlight Portraits
+    const bandStrip = within(dialog).getByRole("list", { name: "登台演出阵容" });
+    expect(within(bandStrip).getAllByRole("listitem")).toHaveLength(5);
+    expect(
+      bandStrip.querySelectorAll(
+        '.live-show__band-member[data-portrait-mode="stage"]',
+      ),
+    ).toHaveLength(5);
+    expect(
+      bandStrip.querySelector(
+        `img[src="${resolvePublicPath("/assets/portraits/stage/player-midnight-stage.webp")}"]`,
+      ),
+    ).toBeInTheDocument();
+
+    // Bespoke 16:9 Live Show Moment artwork
+    const momentScene = dialog.querySelector(".live-show__moment-scene");
+    expect(momentScene).toHaveAttribute("data-artwork-source", "moment");
+    expect(
+      momentScene?.querySelector(
+        `img[src="${resolvePublicPath("/assets/live/snapped-high-e.webp")}"]`,
+      ),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText("舞台名场面")).toBeInTheDocument();
+
+    // Non-illustrated moment falls back cleanly to specific venue artwork
+    act(() => {
+      const current = useGameStore.getState().game!;
+      useGameStore.setState({
+        game: {
+          ...current,
+          month: {
+            ...current.month,
+            activePerformance: {
+              ...current.month.activePerformance!,
+              plan: {
+                ...current.month.activePerformance!.plan,
+                venueId: "north-city-hall",
+                title: "北城大学礼堂演出邀约",
+              },
+              momentId: "feedback-howl",
+              momentTitle: "返听音箱刺耳回授",
+            },
+          },
+        },
+      });
+    });
+
+    const updatedDialog = screen.getByRole("dialog", {
+      name: "北城大学礼堂演出邀约",
+    });
+    const fallbackScene = updatedDialog.querySelector(
+      ".live-show__moment-scene",
+    );
+    expect(fallbackScene).toHaveAttribute("data-artwork-source", "venue");
+    expect(
+      fallbackScene?.querySelector(
+        `img[src="${resolvePublicPath("/assets/venues/level-1-north-city-hall.webp")}"]`,
+      ),
+    ).toBeInTheDocument();
+    expect(within(updatedDialog).getByText("现场直击")).toBeInTheDocument();
   });
 });

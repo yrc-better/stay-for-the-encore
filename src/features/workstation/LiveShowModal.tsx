@@ -14,8 +14,19 @@ import {
   WarningCircleIcon,
 } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
-import { ArtworkImage, Button, Dialog, StatusBadge } from "../../components";
-import { VENUE_ARTWORK } from "../../data/artwork";
+import {
+  ArtworkImage,
+  Button,
+  Dialog,
+  PortraitPlaceholder,
+  StatusBadge,
+} from "../../components";
+import {
+  resolveLiveMomentArtwork,
+  resolveVenueArtwork,
+  type ArtworkResource,
+} from "../../data/artwork";
+import { LEVEL_ONE_VENUES } from "../../data/venues";
 import {
   STYLE_MODIFIERS,
   clamp,
@@ -29,14 +40,21 @@ import {
   type GameState,
   type LiveMomentCheckStat,
   type PerformanceApproach,
+  type PerformancePlan,
   type PerformanceRating,
   type PerformanceRecord,
 } from "../../domain";
 import { useGameStore } from "../../store";
 import {
   formatCurrency,
+  MOOD_LABELS,
+  moodTone,
   presentFeedbackEffects,
   RARITY_LABELS,
+  resolveMemberPortraitArtwork,
+  resolveMemberPortraitResource,
+  resolveMemberStagePortraitArtwork,
+  ROLE_SHORT_LABELS,
   type WorkstationSoundCue,
 } from "./workstationHelpers";
 import "./live-show-modal.css";
@@ -159,6 +177,23 @@ function soundForRating(
   return "actionComplete";
 }
 
+function resolveSessionVenueArtwork(plan: PerformancePlan): ArtworkResource {
+  if (plan.venueId) {
+    return resolveVenueArtwork(plan.venueId, plan.venueLevel);
+  }
+  if (plan.venueLevel === 1 && plan.title) {
+    const normalizedTitle = plan.title.toLowerCase();
+    const matchedVenue = LEVEL_ONE_VENUES.find(
+      (venue) =>
+        plan.title?.includes(venue.name) || normalizedTitle.includes(venue.id),
+    );
+    if (matchedVenue) {
+      return resolveVenueArtwork(matchedVenue.id, plan.venueLevel);
+    }
+  }
+  return resolveVenueArtwork(plan.venueLevel, plan.venueLevel);
+}
+
 export function LiveShowModal({
   game,
   onPlaySound,
@@ -199,7 +234,11 @@ export function LiveShowModal({
   }
 
   const plan = displaySession.plan;
-  const venueArtwork = VENUE_ARTWORK[plan.venueLevel];
+  const venueArtwork = resolveSessionVenueArtwork(plan);
+  const bespokeMomentArtwork = resolveLiveMomentArtwork(
+    displaySession.momentId,
+  );
+  const momentSceneArtwork = bespokeMomentArtwork ?? venueArtwork;
   const latestWork =
     game.releasedWorks.length > 0
       ? game.releasedWorks[game.releasedWorks.length - 1]
@@ -347,25 +386,80 @@ export function LiveShowModal({
             artwork={venueArtwork}
             className="live-show__hero-art"
             decorative
+            eager
           />
           <div className="live-show__hero-overlay">
-            <div className="live-show__hero-badges">
-              <StatusBadge tone="accent">{plan.venueLevel} 级场地</StatusBadge>
-              <StatusBadge tone="neutral" showIcon={false}>
-                {plan.kind === "invited" ? "正式邀约" : "自主主办"}
-              </StatusBadge>
-              {displaySession.approach && (
-                <StatusBadge tone="info" showIcon={false}>
-                  {APPROACH_LABELS[displaySession.approach]}
+            <div className="live-show__hero-top">
+              <div className="live-show__hero-badges">
+                <StatusBadge tone="accent">{plan.venueLevel} 级场地</StatusBadge>
+                <StatusBadge tone="neutral" showIcon={false}>
+                  {plan.kind === "invited" ? "正式邀约" : "自主主办"}
                 </StatusBadge>
-              )}
+                {displaySession.approach && (
+                  <StatusBadge tone="info" showIcon={false}>
+                    {APPROACH_LABELS[displaySession.approach]}
+                  </StatusBadge>
+                )}
+              </div>
+              <div className="live-show__hero-meta">
+                <span>基准报酬 {formatCurrency(plan.fee)}</span>
+                <span>人气基准 +{plan.basePopularity}</span>
+                {(plan.upfrontCost ?? 0) > 0 && (
+                  <span>
+                    已投入场租 {formatCurrency(plan.upfrontCost ?? 0)}
+                  </span>
+                )}
+              </div>
             </div>
-            <div className="live-show__hero-meta">
-              <span>基准报酬 {formatCurrency(plan.fee)}</span>
-              <span>人气基准 +{plan.basePopularity}</span>
-              {(plan.upfrontCost ?? 0) > 0 && (
-                <span>已投入场租 {formatCurrency(plan.upfrontCost ?? 0)}</span>
-              )}
+
+            <div
+              className="live-show__band-strip"
+              role="list"
+              aria-label="登台演出阵容"
+            >
+              {game.members.map((member) => {
+                const portraitSizes = "(max-width: 720px) 18vw, 88px";
+                const stageArtwork = resolveMemberStagePortraitArtwork(
+                  member,
+                  portraitSizes,
+                );
+                const artwork =
+                  stageArtwork ??
+                  resolveMemberPortraitArtwork(member, portraitSizes);
+                const resource = resolveMemberPortraitResource(member);
+                const roleLabel = ROLE_SHORT_LABELS[member.role];
+                const moodLabel = MOOD_LABELS[member.mood];
+
+                return (
+                  <div
+                    key={member.id}
+                    role="listitem"
+                    className="live-show__band-member"
+                    data-mood={member.mood}
+                    data-portrait-mode={stageArtwork ? "stage" : "rehearsal"}
+                  >
+                    <span className="live-show__band-portrait-ring">
+                      <PortraitPlaceholder
+                        name={member.name}
+                        size="sm"
+                        src={artwork?.src}
+                        srcSet={artwork?.srcSet}
+                        sizes={artwork?.sizes}
+                        objectPosition={artwork?.focalPoint}
+                        alt={artwork?.alt ?? resource?.alt ?? member.name}
+                        fallback={resource?.placeholder}
+                        statusTone={moodTone(member.mood)}
+                        statusLabel={moodLabel}
+                        className="live-show__band-portrait"
+                      />
+                    </span>
+                    <span className="live-show__band-member-meta">
+                      <strong>{member.name}</strong>
+                      <span>{roleLabel}</span>
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </section>
@@ -481,9 +575,29 @@ export function LiveShowModal({
         {displaySession.stage === "moment" && (
           <section className="live-show__stage" aria-label="处理现场突发瞬间">
             <div className="live-show__moment-spotlight">
-              <p className="live-show__kicker">STEP 2 · LIVE MOMENT</p>
-              <h3>{displaySession.momentTitle}</h3>
-              <p>{displaySession.momentText}</p>
+              <figure
+                className="live-show__moment-scene"
+                data-artwork-source={bespokeMomentArtwork ? "moment" : "venue"}
+                data-moment-id={displaySession.momentId ?? undefined}
+              >
+                <ArtworkImage
+                  artwork={momentSceneArtwork}
+                  className="live-show__moment-art"
+                  sizes="(max-width: 720px) 92vw, 720px"
+                  eager
+                />
+                <figcaption className="live-show__moment-scene-tag">
+                  <SparkleIcon size={12} weight="fill" aria-hidden="true" />
+                  <span>
+                    {bespokeMomentArtwork ? "舞台名场面" : "现场直击"}
+                  </span>
+                </figcaption>
+              </figure>
+              <div className="live-show__moment-copy">
+                <p className="live-show__kicker">STEP 2 · LIVE MOMENT</p>
+                <h3>{displaySession.momentTitle}</h3>
+                <p>{displaySession.momentText}</p>
+              </div>
             </div>
 
             <div className="live-show__moment-options">

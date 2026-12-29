@@ -15,6 +15,7 @@ import { ACTIONS } from "../../data/actions";
 import {
   LEGACY_PORTRAITS,
   portraitArtwork,
+  resolveStagePortraitArtwork,
   type ArtworkResource,
 } from "../../data/artwork";
 import { PLAYER_AVATARS } from "../../data/avatars";
@@ -579,10 +580,27 @@ export function resolveMemberPortraitResource(
       )?.portrait;
 }
 
-export function resolveMemberPortraitArtwork(
+export function resolveMemberStagePortraitArtwork(
   member: Member,
   sizes = "(max-width: 720px) 18vw, 96px",
 ): ArtworkResource | undefined {
+  return (
+    resolveStagePortraitArtwork(member.avatarId || member.id, sizes) ??
+    resolveStagePortraitArtwork(member.id, sizes)
+  );
+}
+
+export function resolveMemberPortraitArtwork(
+  member: Member,
+  sizes = "(max-width: 720px) 18vw, 96px",
+  preferStage = false,
+): ArtworkResource | undefined {
+  if (preferStage) {
+    const stageArtwork = resolveMemberStagePortraitArtwork(member, sizes);
+    if (stageArtwork) {
+      return stageArtwork;
+    }
+  }
   const resource = resolveMemberPortraitResource(member);
   if (resource?.available) {
     return portraitArtwork(resource, sizes);
@@ -596,12 +614,14 @@ export function resolveMemberPortraitArtwork(
 export function WorkstationPortrait({
   member,
   size,
+  preferStage = false,
 }: {
   member: Member;
   size: "sm" | "md" | "lg";
+  preferStage?: boolean;
 }) {
   const resource = resolveMemberPortraitResource(member);
-  const artwork = resolveMemberPortraitArtwork(member);
+  const artwork = resolveMemberPortraitArtwork(member, undefined, preferStage);
 
   return (
     <PortraitPlaceholder

@@ -4,8 +4,9 @@ import {
   SparkleIcon,
   WarningCircleIcon,
 } from "@phosphor-icons/react";
-import { Button, StatusBadge } from "../../components";
+import { ArtworkImage, Button, StatusBadge } from "../../components";
 import { ACTIONS } from "../../data/actions";
+import { resolveSurpriseArtwork } from "../../data/artwork";
 import {
   albumStepStudioCost,
   MAX_INSPIRATIONS,
@@ -173,14 +174,25 @@ function SurpriseActionCard({
   else if (notEnoughFunds) buttonLabel = "预付资金不足";
 
   const chips = surpriseEffectChips(card);
+  const artwork = resolveSurpriseArtwork(card.templateId);
 
   return (
     <article
       className="ws-surprise-card"
       data-used={used}
+      data-has-artwork={Boolean(artwork)}
       aria-label={`限定机缘：${card.title}`}
     >
       <span className="ws-surprise-card__tape" aria-hidden="true" />
+      {artwork && (
+        <div className="ws-surprise-card__media">
+          <ArtworkImage
+            artwork={artwork}
+            className="ws-surprise-card__artwork"
+            sizes="(max-width: 720px) 90vw, 420px"
+          />
+        </div>
+      )}
       <div className="ws-surprise-card__head">
         <div className="ws-surprise-card__badges">
           <StatusBadge

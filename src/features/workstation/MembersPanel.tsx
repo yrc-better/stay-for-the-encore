@@ -4,18 +4,13 @@ import {
   SparkleIcon,
   WarningCircleIcon,
 } from "@phosphor-icons/react";
+import { useEffect, useState } from "react";
+import { playSound } from "../../audio/soundEngine";
 import {
   AttributeMeter,
   PortraitPlaceholder,
   StatusBadge,
 } from "../../components";
-import {
-  LEGACY_PORTRAITS,
-  portraitArtwork,
-  type ArtworkResource,
-} from "../../data/artwork";
-import { PLAYER_AVATARS } from "../../data/avatars";
-import { CANDIDATES } from "../../data/candidates";
 import type { MemberTalentProfile } from "../../data/memberTalents";
 import {
   calculateBandChemistry,
@@ -31,7 +26,14 @@ import {
   type MemberRole,
   type TeamTalentSummary,
 } from "../../domain";
+import {
+  resolveMemberPortraitArtwork,
+  resolveMemberPortraitResource,
+  resolveMemberStagePortraitArtwork,
+} from "./workstationHelpers";
 import "./annual-recap.css";
+
+type PortraitViewMode = "rehearsal" | "stage";
 
 export interface MembersPanelProps {
   game: GameState;
@@ -72,21 +74,8 @@ function formatCareerMonth(month: number): string {
   return `第 ${year} 年 ${monthInYear} 月`;
 }
 
-function resolveMemberArtwork(member: Member | undefined): ArtworkResource | undefined {
-  if (!member) return undefined;
-  const portrait = member.isPlayer
-    ? PLAYER_AVATARS.find((avatar) => avatar.id === member.avatarId)?.portrait
-    : CANDIDATES.find(
-        (candidate) =>
-          candidate.id === member.avatarId || candidate.id === member.id,
-      )?.portrait;
-  if (portrait?.available) {
-    return portraitArtwork(portrait, "80px");
-  }
-  const legacyId = member.avatarId || member.id;
-  return Object.hasOwn(LEGACY_PORTRAITS, legacyId)
-    ? LEGACY_PORTRAITS[legacyId as keyof typeof LEGACY_PORTRAITS]
-    : undefined;
+function defaultPortraitMode(member: Member, hasStageArt: boolean): PortraitViewMode {
+  return hasStageArt && member.mood === "hyped" ? "stage" : "rehearsal";
 }
 
 function formatChemistryBonusPills(bonuses: BandChemistryBonuses): string[] {
@@ -175,13 +164,24 @@ function formatTeamPassivePills(summary: TeamTalentSummary): string[] {
 function MemberTalentCard({
   member,
   highlighted,
+  portraitMode,
+  onTogglePortraitMode,
 }: {
   member: Member;
   highlighted: boolean;
+  portraitMode: PortraitViewMode;
+  onTogglePortraitMode: () => void;
 }) {
   const talent = selectMemberTalent(member);
   const mood = MOOD_META[member.mood];
-  const artwork = resolveMemberArtwork(member);
+  const portraitSizes = member.isPlayer ? "112px" : "96px";
+  const stageArtwork = resolveMemberStagePortraitArtwork(member, portraitSizes);
+  const rehearsalArtwork = resolveMemberPortraitArtwork(member, portraitSizes);
+  const resource = resolveMemberPortraitResource(member);
+  const effectiveMode: PortraitViewMode =
+    portraitMode === "stage" && stageArtwork ? "stage" : "rehearsal";
+  const artwork =
+    effectiveMode === "stage" && stageArtwork ? stageArtwork : rehearsalArtwork;
   const effectChips = formatTalentEffectChips(talent);
   const bondTone =
     member.bond >= 75
@@ -197,25 +197,60 @@ function MemberTalentCard({
       className="mp-member-card"
       data-player={member.isPlayer}
       data-highlighted={highlighted}
+      data-portrait-mode={effectiveMode}
     >
       <header className="mp-member-card__head">
-        <PortraitPlaceholder
-          name={member.name}
-          size={member.isPlayer ? "lg" : "md"}
-          src={artwork?.src}
-          srcSet={artwork?.srcSet}
-          sizes={artwork?.sizes}
-          objectPosition={artwork?.focalPoint}
-          alt={artwork?.alt ?? member.name}
-          statusTone={mood.tone === "info" ? "neutral" : mood.tone}
-          statusLabel={`心态：${mood.label}`}
-        />
+        <div className="mp-member-card__portrait-col">
+          <span
+            className="mp-member-card__portrait-frame"
+            data-portrait-mode={effectiveMode}
+          >
+            <PortraitPlaceholder
+              name={member.name}
+              size={member.isPlayer ? "lg" : "md"}
+              src={artwork?.src}
+              srcSet={artwork?.srcSet}
+              sizes={artwork?.sizes}
+              objectPosition={artwork?.focalPoint}
+              alt={artwork?.alt ?? resource?.alt ?? member.name}
+              fallback={resource?.placeholder}
+              statusTone={mood.tone === "info" ? "neutral" : mood.tone}
+              statusLabel={`心态：${mood.label}`}
+            />
+          </span>
+
+          {stageArtwork && (
+            <button
+              type="button"
+              className="mp-portrait-toggle"
+              data-mode={effectiveMode}
+              aria-pressed={effectiveMode === "stage"}
+              aria-label={`切换 ${member.name} 立绘模式（当前：${
+                effectiveMode === "stage" ? "舞台高光" : "排练日常"
+              }）`}
+              onClick={onTogglePortraitMode}
+            >
+              <span data-active={effectiveMode === "rehearsal"}>排练态</span>
+              <span className="mp-portrait-toggle__sep" aria-hidden="true">
+                /
+              </span>
+              <span data-active={effectiveMode === "stage"}>舞台态</span>
+            </button>
+          )}
+        </div>
 
         <div className="mp-member-card__identity">
           <div className="mp-member-card__name-row">
             <h3>{member.name}</h3>
             <StatusBadge tone={mood.tone} showIcon={false}>
               心态：{mood.label}
+            </StatusBadge>
+            <StatusBadge
+              tone={effectiveMode === "stage" ? "accent" : "neutral"}
+              showIcon={false}
+              className="mp-member-card__mode-badge"
+            >
+              {effectiveMode === "stage" ? "舞台高光" : "排练日常"}
             </StatusBadge>
             {member.isPlayer && (
               <StatusBadge tone="accent" showIcon={false}>
@@ -284,12 +319,59 @@ export function MembersPanel({
   game,
   highlightedMemberId,
 }: MembersPanelProps) {
+  const [portraitOverrides, setPortraitOverrides] = useState<
+    Record<string, PortraitViewMode>
+  >({});
+
+  useEffect(() => {
+    setPortraitOverrides({});
+  }, [game.id]);
+
   const player = selectPlayer(game);
   const teammates = selectTeammates(game);
   const chemistryTraits = calculateBandChemistry(game.members);
   const teamPassives = formatTeamPassivePills(selectTeamTalentSummary(game));
   const memberById = new Map(game.members.map((member) => [member.id, member]));
   const chatEntries = [...game.band.groupChatLog].reverse();
+
+  function effectiveModeFor(member: Member): PortraitViewMode {
+    const hasStageArt = Boolean(resolveMemberStagePortraitArtwork(member));
+    if (!hasStageArt) return "rehearsal";
+    return (
+      portraitOverrides[member.id] ?? defaultPortraitMode(member, hasStageArt)
+    );
+  }
+
+  function handleToggleMemberPortrait(member: Member) {
+    const current = effectiveModeFor(member);
+    const next: PortraitViewMode = current === "stage" ? "rehearsal" : "stage";
+    playSound("uiClick");
+    setPortraitOverrides((prev) => ({
+      ...prev,
+      [member.id]: next,
+    }));
+  }
+
+  function handleSetAllPortraitMode(mode: PortraitViewMode) {
+    playSound("uiClick");
+    setPortraitOverrides(
+      Object.fromEntries(game.members.map((member) => [member.id, mode])),
+    );
+  }
+
+  const membersWithStageArt = game.members.filter((member) =>
+    Boolean(resolveMemberStagePortraitArtwork(member)),
+  );
+  const allStageMode =
+    membersWithStageArt.length > 0 &&
+    membersWithStageArt.every(
+      (member) => effectiveModeFor(member) === "stage",
+    );
+  const allRehearsalMode =
+    membersWithStageArt.length > 0 &&
+    membersWithStageArt.every(
+      (member) => effectiveModeFor(member) === "rehearsal",
+    );
 
   return (
     <div className="ws-page-stack">
@@ -301,7 +383,35 @@ export function MembersPanel({
             每位队友都有独一无二的专属乐手天赋、实时心态与羁绊好感；不再有繁琐个人属性刷表，排练、写歌与宵夜都将由全队默契共同驱动。
           </p>
         </div>
-        <StatusBadge tone="info">{game.members.length} 名正式成员</StatusBadge>
+        <div className="mp-header-controls">
+          {membersWithStageArt.length > 0 && (
+            <div
+              className="mp-batch-portrait-switch"
+              role="group"
+              aria-label="全员立绘模式切换"
+            >
+              <button
+                type="button"
+                className="mp-batch-portrait-switch__btn"
+                data-active={allRehearsalMode}
+                aria-pressed={allRehearsalMode}
+                onClick={() => handleSetAllPortraitMode("rehearsal")}
+              >
+                排练态
+              </button>
+              <button
+                type="button"
+                className="mp-batch-portrait-switch__btn"
+                data-active={allStageMode}
+                aria-pressed={allStageMode}
+                onClick={() => handleSetAllPortraitMode("stage")}
+              >
+                舞台态
+              </button>
+            </div>
+          )}
+          <StatusBadge tone="info">{game.members.length} 名正式成员</StatusBadge>
+        </div>
       </header>
 
       <div className="mp-synergy-grid">
@@ -382,12 +492,16 @@ export function MembersPanel({
         <MemberTalentCard
           member={player}
           highlighted={highlightedMemberId === player.id}
+          portraitMode={effectiveModeFor(player)}
+          onTogglePortraitMode={() => handleToggleMemberPortrait(player)}
         />
         {teammates.map((member) => (
           <MemberTalentCard
             key={member.id}
             member={member}
             highlighted={highlightedMemberId === member.id}
+            portraitMode={effectiveModeFor(member)}
+            onTogglePortraitMode={() => handleToggleMemberPortrait(member)}
           />
         ))}
       </section>
@@ -409,7 +523,9 @@ export function MembersPanel({
           <ol className="mp-chat-list" aria-label="乐队微信群消息">
             {chatEntries.map((entry) => {
               const speaker = memberById.get(entry.memberId);
-              const artwork = resolveMemberArtwork(speaker);
+              const artwork = speaker
+                ? resolveMemberPortraitArtwork(speaker, "64px")
+                : undefined;
               return (
                 <li key={entry.id} className="mp-chat-item">
                   <PortraitPlaceholder
